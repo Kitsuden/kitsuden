@@ -4430,7 +4430,6 @@ const es = {
     queueWaiting: "{n} en espera",
     queueDead: "{n} muertos",
     storage: "Almacenamiento",
-    synced: "Revisado",
   },
   health: {
     description:

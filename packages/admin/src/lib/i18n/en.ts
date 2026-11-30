@@ -4405,7 +4405,6 @@ const en = {
     queueWaiting: "{n} waiting",
     queueDead: "{n} dead",
     storage: "Storage",
-    synced: "Checked",
   },
   health: {
     description:
