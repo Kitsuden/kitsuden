@@ -11,10 +11,12 @@ import { operations as auditOps, type AuditApi } from "./kons/audit";
 import { operations as automationOps, type AutomationApi } from "./kons/automation";
 import { operations as blocksOps, type BlocksApi } from "./kons/blocks";
 import { operations as brainOps, type BrainApi } from "./kons/brain";
+import { operations as configOps, type ConfigApi } from "./kons/config";
 import { operations as connectionsOps, type ConnectionsApi } from "./kons/connections";
 import { operations as datasetsOps, type DatasetsApi } from "./kons/datasets";
 import { operations as externalMcpOps, type ExternalMcpApi } from "./kons/external-mcp";
 import { operations as externalMcpOauthOps, type ExternalMcpOauthApi } from "./kons/external-mcp-oauth";
+import { operations as healthOps, type HealthApi } from "./kons/health";
 import { operations as mediaOps, type MediaApi } from "./kons/media";
 import { operations as modelsOps, type ModelsApi } from "./kons/models";
 import { operations as oauthOps, type OauthApi } from "./kons/oauth";
@@ -36,10 +38,12 @@ export * as Audit from "./kons/audit";
 export * as Automation from "./kons/automation";
 export * as Blocks from "./kons/blocks";
 export * as Brain from "./kons/brain";
+export * as Config from "./kons/config";
 export * as Connections from "./kons/connections";
 export * as Datasets from "./kons/datasets";
 export * as ExternalMcp from "./kons/external-mcp";
 export * as ExternalMcpOauth from "./kons/external-mcp-oauth";
+export * as Health from "./kons/health";
 export * as Media from "./kons/media";
 export * as Models from "./kons/models";
 export * as Oauth from "./kons/oauth";
@@ -80,6 +84,8 @@ export interface KitsudenKons {
   readonly blocks: BlocksApi;
   /** kon-brain: Agent memory: notes with an owner (private by default, optionally shared), connections with provenance, claims with evidence, OKF export and graphify import. */
   readonly brain: BrainApi;
+  /** kon-config: Each kon's settings as a form: what the grimoire declares and what the panel saved. */
+  readonly config: ConfigApi;
   /** kon-connections: Accounts at other services (Google, Microsoft, API keys) that kons use without seeing a credential. */
   readonly connections: ConnectionsApi;
   /** kon-datasets: Dynamic data collections with automatic REST API */
@@ -88,6 +94,8 @@ export interface KitsudenKons {
   readonly externalMcp: ExternalMcpApi;
   /** kon-external-mcp-oauth: The OAuth redirect of external MCP servers. */
   readonly externalMcpOauth: ExternalMcpOauthApi;
+  /** kon-health: How the API itself is doing: SLOs, latency, alerts, pool and memory (administrators only). */
+  readonly health: HealthApi;
   /** kon-media: Media file management with S3/MinIO storage */
   readonly media: MediaApi;
   /** kon-models: The models declared with defineModel in the mounted kons (for the admin panel). */
@@ -123,10 +131,12 @@ export const KONS = {
   automation: automationOps,
   blocks: blocksOps,
   brain: brainOps,
+  config: configOps,
   connections: connectionsOps,
   datasets: datasetsOps,
   externalMcp: externalMcpOps,
   externalMcpOauth: externalMcpOauthOps,
+  health: healthOps,
   media: mediaOps,
   models: modelsOps,
   oauth: oauthOps,

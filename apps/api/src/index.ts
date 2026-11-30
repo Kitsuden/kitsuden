@@ -179,8 +179,10 @@ import { docsRoutes } from "./routes/docs";
 import { dynamicDocsRouter } from "./routes/docs-dynamic";
 import { functionsRoutes } from "./routes/functions";
 import { graphqlRoutes, invalidateGraphQLCache } from "./routes/graphql";
+import { healthRoutes } from "./routes/health";
 import { inlineRelationsRoutes } from "./routes/inline-relations";
 import konAssetsRoutes from "./routes/kon-assets";
+import { konConfigRoutes } from "./routes/kon-config";
 import { mailRoutes } from "./routes/mail";
 import { mcpRoutes } from "./routes/mcp";
 import {
@@ -1197,6 +1199,9 @@ app.route(EXTERNAL_MCP_ROUTE, externalMcpRoutes);
 app.route(EXTERNAL_MCP_OAUTH_ROUTE, externalMcpOAuthRoutes);
 // Logged requests: actor, kon, operation, database time, blocks.
 app.route("/api/admin/requests", tracesRoutes);
+// The API's own health for the panel: SLOs, latency, alerts, pool and memory.
+app.route("/api/admin/health", healthRoutes);
+app.route("/api/admin/kon-config", konConfigRoutes);
 // The agent audit hash chain: verify it and read its head (lib/audit-chain.ts).
 app.route(AUDIT_CHAIN_ROUTE, auditChainRoutes);
 // Agent identities, keys, scopes, quotas and sponsors are changed by humans

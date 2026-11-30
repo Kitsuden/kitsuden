@@ -91,6 +91,7 @@ import {
 } from "./installed-kons";
 import { checkKonCompatibility } from "./kitsuden-compat";
 import { konActivationGuard, trackStartupKon } from "./kon-activation";
+import { layerKonConfig, savedKonConfig } from "./kon-config";
 import { konEntities } from "./kon-entities";
 import { registerKonRouter } from "./kon-routes";
 import { konSecrets } from "./kon-secrets";
@@ -604,7 +605,7 @@ export function createKonContext(): KonContext {
 /**
  * Get the currently active grimoire from database.
  */
-async function getActiveGrimoire(): Promise<string | null> {
+export async function getActiveGrimoire(): Promise<string | null> {
   try {
     const [settings] = await db.select().from(siteSettings).limit(1);
     return (
@@ -784,6 +785,34 @@ export async function getGrimoireKons(
  * must not bring down startup: without configuration, each kon uses its defaults, which
  * is exactly what happens when there is no active grimoire.
  */
+/** The settings each kon was built with in this process (grimoire + panel). */
+let runningKonConfig: Record<string, Record<string, unknown>> = {};
+export function getRunningKonConfig(): Record<string, Record<string, unknown>> {
+  return runningKonConfig;
+}
+
+/**
+ * What administrators saved from the panel, per kon. A database that cannot be read leaves
+ * the grimoire's settings alone: startup must not depend on this.
+ */
+export async function panelKonConfig(): Promise<Record<string, Record<string, unknown>>> {
+  try {
+    const rows = await db
+      .select({ key: modulesTable.key, settings: modulesTable.settings })
+      .from(modulesTable);
+    const out: Record<string, Record<string, unknown>> = {};
+    for (const row of rows) {
+      const saved = savedKonConfig(row.settings);
+      // A row may still carry the legacy key without the prefix (`broadcast`).
+      if (Object.keys(saved).length > 0) out[konIdOf(row.key)] = saved;
+    }
+    return out;
+  } catch (err) {
+    console.warn("  ⚠️  Could not read the kons' saved settings:", messageOf(err));
+    return {};
+  }
+}
+
 export async function getGrimoireKonConfig(
   grimoireId: string,
   workspaceRoot?: string
@@ -1183,11 +1212,14 @@ export async function loadKons(app: Hono<any>, existingContext?: KonContext): Pr
   // Get dynamic grimoire kon keys for proper mounting
   const grimoireKonKeys = await getGrimoireKonKeys(activeGrimoire);
 
-  // The grimoire's opinion on each kon, BEFORE instantiating routers: a
+  // The grimoire's opinion on each kon, then what an administrator saved from the panel
+  // (`modules.settings.config`, see lib/kon-config.ts), BEFORE instantiating routers: a
   // kon reads its configuration when constructed, not afterwards.
-  context.konConfig = activeGrimoire
-    ? await getGrimoireKonConfig(activeGrimoire, workspaceRoot)
-    : {};
+  context.konConfig = layerKonConfig(
+    activeGrimoire ? await getGrimoireKonConfig(activeGrimoire, workspaceRoot) : {},
+    await panelKonConfig()
+  );
+  runningKonConfig = context.konConfig;
 
   const loaded: string[] = [];
   const failed: string[] = [];

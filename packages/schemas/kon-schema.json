@@ -212,6 +212,35 @@
     "toggle": {
       "type": "object"
     },
+    "konConfigSchema": {
+      "type": "object",
+      "description": "The kon's settings, as the panel's form draws them (Kons, the kon, Settings). Each key is what `konSetting(ctx, konId, key)` reads. Values come from the active grimoire's `konConfig`, then from what an administrator saved in the panel; they apply on the next start. A key is a sentence (a yes/no when the key reads like one: enableX, isX, hasX, showX, useX, allowX; text otherwise) or a typed field.",
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "string", "description": "What the setting does (the short form)." },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": { "enum": ["boolean", "string", "number", "enum"] },
+              "label": {
+                "type": "string",
+                "description": "The field's label (default: the key in words)."
+              },
+              "description": { "type": "string" },
+              "default": { "description": "What the kon does when nobody set it." },
+              "enum": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "The allowed values (type enum)."
+              },
+              "min": { "type": "number" },
+              "max": { "type": "number" }
+            }
+          }
+        ]
+      }
+    },
     "kitsuden": {
       "type": ["string", "object"]
     },
