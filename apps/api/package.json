@@ -72,7 +72,7 @@
     "drizzle-orm": "^0.45.4",
     "graphql": "^16.9.0",
     "graphql-type-json": "^0.3.2",
-    "hono": "4.13.19",
+    "hono": "4.13.23",
     "hono-rate-limiter": "^0.5.4",
     "nodemailer": "^10.6.1",
     "ollama": "^0.6.4",
