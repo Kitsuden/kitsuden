@@ -2,6 +2,8 @@
   Home: what needs attention and what happened, instead of shortcut lists that repeated the
   sidebar.
 
+    Attention       what needs someone today, worst first, each with its button (dead jobs
+                    can be retried on the spot)
     KPIs            pending approvals, agent calls and failure rate (14 days), API requests (24 h)
     Agent activity  calls and failures per day; the busiest agents
     Recent changes  the approvals audit and the agents' audit log: which agent asked, which
@@ -11,9 +13,11 @@
 
   Every block asks only for what this user may read (an editor has no agent logs, request
   traces or system status) and has its own loading, empty and error state. The mapping from
-  the API's answers is in `$lib/dashboard.ts`.
+  the API's answers is in `$lib/dashboard.ts`. The page refreshes itself every 30 s while it is
+  visible, quietly: no skeletons, and a failed refresh keeps what is on screen.
 -->
 <script lang="ts">
+  import { CircleCheck, Inbox, OctagonAlert, TriangleAlert } from "lucide-svelte";
   import { onMount } from "svelte";
 
   import { api } from "$lib/api";
@@ -22,31 +26,35 @@
   import {
     activitySeries,
     activityTotals,
+    attentionItems,
     busiestAgents,
     changesFeed,
+    latencyCheck,
     logsOf,
     requestTotals,
     systemChecks,
     timeAgo,
     type AgentLog,
     type AgentName,
+    type AttentionItem,
     type AuditEvent,
     type CheckState,
     type OperationRow,
     type SystemCheck,
   } from "$lib/dashboard";
+  import { quotaShare, QUOTA_WARN, type HealthReport } from "$lib/health";
   import { localeFormat, t } from "$lib/i18n";
   import { approvals } from "$lib/states/approvals.svelte";
   import { moduleStore } from "$lib/states/modules.svelte";
   import {
     Badge,
+    BarChart,
     BarList,
     Button,
     ChartCard,
     DashboardGrid,
     EmptyState,
     KpiCard,
-    LineChart,
     Skeleton,
     Timeline,
   } from "$lib/tallao";
@@ -58,6 +66,14 @@
 
   type Load<T> = { state: "loading" | "ready" | "error"; data: T; error?: string };
   const loading = <T,>(data: T): Load<T> => ({ state: "loading", data });
+  /** A quiet refresh keeps what is on screen until the new answer arrives. */
+  const begin = <T,>(current: Load<T>, quiet: boolean): Load<T> =>
+    quiet ? current : loading(current.data);
+  /** A quiet refresh that fails keeps the last good answer instead of an error. */
+  const failed = <T,>(current: Load<T>, quiet: boolean, e: unknown, empty: T): Load<T> =>
+    quiet && current.state === "ready"
+      ? current
+      : { state: "error", data: empty, error: message(e) };
 
   let logs = $state<Load<AgentLog[]>>(loading([]));
   let agents = $state<AgentName[]>([]);
@@ -65,15 +81,20 @@
   let requests = $state<Load<OperationRow[]>>(loading([]));
   let tracesOn = $state(true);
   let system = $state<Load<SystemCheck[]>>(loading([]));
+  let deadJobs = $state<Array<{ id: string }> | null>(null);
+  let nearQuota = $state<Array<{ id: string; name: string }>>([]);
+  let updatedAt = $state<Date | null>(null);
+  let retrying = $state(false);
+  let retryNote = $state<string | null>(null);
   let counts = $state<
     Load<Array<{ id: string; label: string; value: number | null; href?: string }>>
   >(loading([]));
 
   const message = (e: unknown) => (e as Error)?.message || t("home.loadFailed");
 
-  async function loadLogs() {
+  async function loadLogs(quiet = false) {
     if (!admin) return;
-    logs = loading(logs.data);
+    logs = begin(logs, quiet);
     try {
       const [body, list] = await Promise.all([
         api.get<unknown>("/api/admin/agents/logs?limit=500"),
@@ -88,24 +109,24 @@
       }));
       logs = { state: "ready", data: logsOf(body) };
     } catch (e) {
-      logs = { state: "error", data: [], error: message(e) };
+      logs = failed(logs, quiet, e, []);
     }
   }
 
-  async function loadAudit() {
+  async function loadAudit(quiet = false) {
     if (!staff) return;
-    audit = loading(audit.data);
+    audit = begin(audit, quiet);
     try {
       const r = await api.get<{ events?: AuditEvent[] }>("/api/approvals/audit?limit=30");
       audit = { state: "ready", data: r.events ?? [] };
     } catch (e) {
-      audit = { state: "error", data: [], error: message(e) };
+      audit = failed(audit, quiet, e, []);
     }
   }
 
-  async function loadRequests() {
+  async function loadRequests(quiet = false) {
     if (!admin) return;
-    requests = loading(requests.data);
+    requests = begin(requests, quiet);
     try {
       const r = await api.get<{ enabled?: boolean; operations?: OperationRow[] }>(
         "/api/admin/requests/summary?hours=24"
@@ -113,12 +134,12 @@
       tracesOn = r.enabled !== false;
       requests = { state: "ready", data: r.operations ?? [] };
     } catch (e) {
-      requests = { state: "error", data: [], error: message(e) };
+      requests = failed(requests, quiet, e, []);
     }
   }
 
-  async function loadSystem() {
-    system = loading(system.data);
+  async function loadSystem(quiet = false) {
+    system = begin(system, quiet);
     const API = import.meta.env.VITE_API_URL ?? "";
     const health = fetch(`${API}/api/health`)
       .then((res) => {
@@ -127,10 +148,12 @@
       })
       .catch(() => false);
     // The queue and the migrations are an administrator's to read.
-    const [apiOnline, queue, status] = await Promise.all([
+    const [apiOnline, queue, status, report] = await Promise.all([
       health,
       admin
-        ? api.get<{ worker: string; dead?: unknown[] }>("/api/admin/queue").catch(() => null)
+        ? api
+            .get<{ worker: string; dead?: Array<{ id: string }> }>("/api/admin/queue")
+            .catch(() => null)
         : undefined,
       admin
         ? api
@@ -139,12 +162,18 @@
             )
             .catch(() => null)
         : undefined,
+      // The agents' quotas (an API older than /api/admin/health answers 404: none listed).
+      admin ? api.get<HealthReport>("/api/admin/health").catch(() => null) : null,
     ]);
     system = { state: "ready", data: systemChecks({ apiOnline, queue, status }) };
+    deadJobs = queue ? (queue.dead ?? []) : null;
+    nearQuota = (report?.rateLimits?.agents ?? [])
+      .filter((a) => quotaShare(a) >= QUOTA_WARN)
+      .map((a) => ({ id: a.id, name: a.name }));
   }
 
-  async function loadCounts() {
-    counts = loading(counts.data);
+  async function loadCounts(quiet = false) {
+    counts = begin(counts, quiet);
     const kon = (key: string) => !admin || moduleStore.activeKon(key);
     const wanted = [
       admin && kon("kon-datasets")
@@ -182,21 +211,51 @@
     };
   }
 
-  function loadAll() {
+  async function loadAll(quiet = false) {
     if (staff) void approvals.refresh();
-    void loadLogs();
-    void loadAudit();
-    void loadRequests();
-    void loadSystem();
-    // The content counts depend on which kons are on: wait for the module list (admin).
-    void (admin ? moduleStore.whenLoaded().catch(() => {}) : Promise.resolve()).then(loadCounts);
+    await Promise.all([
+      loadLogs(quiet),
+      loadAudit(quiet),
+      loadRequests(quiet),
+      loadSystem(quiet),
+      // The content counts depend on which kons are on: wait for the module list (admin).
+      (admin ? moduleStore.whenLoaded().catch(() => {}) : Promise.resolve()).then(() =>
+        loadCounts(quiet)
+      ),
+    ]);
+    updatedAt = new Date();
   }
-  onMount(loadAll);
+
+  const REFRESH_MS = 30_000;
+  onMount(() => {
+    void loadAll();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void loadAll(true);
+    }, REFRESH_MS);
+    return () => clearInterval(timer);
+  });
+
+  /** Puts every dead job back in the queue, then reads the queue again. */
+  async function retryDead() {
+    if (!deadJobs || deadJobs.length === 0 || retrying) return;
+    retrying = true;
+    retryNote = null;
+    const results = await Promise.allSettled(
+      deadJobs.map((job) => api.post(`/api/admin/queue/${job.id}/retry`, {}))
+    );
+    const back = results.filter((r) => r.status === "fulfilled").length;
+    retryNote =
+      back === results.length
+        ? t("home.attnRetried", { n: number(back) })
+        : t("home.attnRetriedSome", { n: number(back), total: number(results.length) });
+    retrying = false;
+    await loadSystem(true);
+  }
 
   const series = $derived(activitySeries(logs.data, DAYS));
   const totals = $derived(activityTotals(series));
   const ranking = $derived(
-    busiestAgents(logs.data, agents).map((row) => ({
+    busiestAgents(logs.data, agents, 5, series[0]?.day).map((row) => ({
       ...row,
       note: row.note ? t("home.failuresNote", { n: row.note }) : undefined,
     }))
@@ -206,7 +265,7 @@
   const feedLines = $derived(
     feed.map((item) => ({
       date: timeAgo(item.at, locale),
-      title: item.title,
+      title: item.count > 1 ? t("home.repeated", { title: item.title, n: item.count }) : item.title,
       description:
         item.agent && item.person
           ? t("home.byAgentAndPerson", { agent: item.agent, person: item.person })
@@ -235,6 +294,7 @@
     deadJobs: () => t("home.checkDeadJobs"),
     kons: () => t("home.checkKons"),
     migrations: () => t("home.checkMigrations"),
+    latency: () => t("home.checkLatency"),
   };
   const STATE_LABEL: Record<CheckState, () => string> = {
     ok: () => t("home.stateOk"),
@@ -249,16 +309,68 @@
     unknown: "default",
   } as const;
   const CHECK_HREF: Partial<Record<SystemCheck["id"], string>> = {
+    api: "/health",
     queue: "/activity?tab=queue",
     deadJobs: "/activity?tab=queue",
     kons: "/kons",
+    latency: "/health",
   };
+  // The slowest route's p95 joins the checks once the request summary is in (admin only).
+  const checks = $derived(
+    admin && requests.state === "ready" && tracesOn && reqs.slowest
+      ? [...system.data, latencyCheck(Number(reqs.slowest.p95_ms))]
+      : system.data
+  );
   const number = (n: number) => n.toLocaleString(locale);
+
+  // ── What needs someone today ─────────────────────────────────────────────────────
+  const attention = $derived(
+    attentionItems({
+      pending: staff ? approvals.pendingItems : null,
+      dead: deadJobs,
+      checks: system.state === "ready" ? system.data : [],
+      serverErrors: admin && requests.state === "ready" && tracesOn ? reqs.errors : null,
+      agentFailures: series[series.length - 1]?.failures ?? 0,
+      nearQuota,
+    })
+  );
+  const attentionLoading = $derived(system.state === "loading");
+  /** "1 server error", "3 server errors": the key with `One` for a count of one. */
+  const counted = (key: string, n: number) => t(n === 1 ? `${key}One` : key, { n: number(n) });
+  const ATTENTION_TEXT: Record<AttentionItem["id"], (item: AttentionItem) => string> = {
+    systemDown: (i) => counted("home.attnSystemDown", i.count),
+    deadJobs: (i) => counted("home.attnDeadJobs", i.count),
+    approvals: (i) => counted("home.attnApprovals", i.count),
+    serverErrors: (i) => counted("home.attnServerErrors", i.count),
+    agentFailures: (i) => counted("home.attnAgentFailures", i.count),
+    quota: (i) =>
+      i.count > 1
+        ? t("home.attnQuotaMany", { name: i.subject ?? "", more: number(i.count - 1) })
+        : t("home.attnQuotaOne", { name: i.subject ?? "" }),
+  };
+  const ATTENTION_GO: Record<AttentionItem["id"], () => string> = {
+    systemDown: () => t("home.attnGoHealth"),
+    deadJobs: () => t("home.attnGoQueue"),
+    approvals: () => t("home.attnGoApprovals"),
+    serverErrors: () => t("home.attnGoRequests"),
+    agentFailures: () => t("home.attnGoActivity"),
+    quota: () => t("home.attnGoLimits"),
+  };
+  const ATTENTION_ICON = { error: OctagonAlert, warning: TriangleAlert, accent: Inbox } as const;
+  const updatedText = $derived(
+    updatedAt ? new Intl.DateTimeFormat(locale, { timeStyle: "medium" }).format(updatedAt) : ""
+  );
 </script>
 
 <Page title={t("shell.home")} description={t("dashboard.overviewOfYourKitsudenCms")}>
   {#snippet actions()}
-    <Button variant="secondary" onclick={loadAll}>{t("dashboard.refresh")}</Button>
+    {#if updatedText}
+      <span class="kitsuden-home-live" data-testid="home-live">
+        <Badge variant="success" size="sm" pulse>{t("home.live")}</Badge>
+        <span>{t("home.updatedAt", { time: updatedText })}</span>
+      </span>
+    {/if}
+    <Button variant="secondary" onclick={() => loadAll()}>{t("dashboard.refresh")}</Button>
     {#if staff && approvals.pendingItems > 0}
       <Button href="/approvals" data-testid="review-approvals">
         {t("home.reviewApprovals", { n: approvals.pendingItems })}
@@ -267,6 +379,50 @@
   {/snippet}
 
   <DashboardGrid columns={4}>
+    <ChartCard
+      title={t("home.attentionTitle")}
+      description={t("home.attentionHint")}
+      span={4}
+      level={2}
+    >
+      {#if attentionLoading}
+        <Skeleton lines={3} />
+      {:else if attention.length === 0}
+        <p class="kitsuden-home-calm" data-testid="attention-none">
+          <CircleCheck size={18} aria-hidden="true" class="kitsuden-home-calm-icon" />
+          {t("home.attentionNone")}
+        </p>
+      {:else}
+        <ul class="kitsuden-home-attention" data-testid="attention">
+          {#each attention as item (item.id)}
+            {@const Icon = ATTENTION_ICON[item.tone]}
+            <li class="kitsuden-home-attention-row kitsuden-home-attention--{item.tone}">
+              <Icon size={18} aria-hidden="true" class="kitsuden-home-attention-icon" />
+              <span class="kitsuden-home-attention-text">{ATTENTION_TEXT[item.id](item)}</span>
+              <span class="kitsuden-home-attention-actions">
+                {#if item.action === "retryDead"}
+                  <Button
+                    size="sm"
+                    onclick={retryDead}
+                    disabled={retrying}
+                    data-testid="retry-dead"
+                  >
+                    {retrying ? t("home.attnRetrying") : t("home.attnRetryAll")}
+                  </Button>
+                {/if}
+                <Button size="sm" variant="secondary" href={item.href}>
+                  {ATTENTION_GO[item.id]()}
+                </Button>
+              </span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if retryNote}
+        <p class="kitsuden-home-note" role="status">{retryNote}</p>
+      {/if}
+    </ChartCard>
+
     {#if staff}
       <KpiCard
         label={t("home.pendingApprovals")}
@@ -343,7 +499,9 @@
             actionHref="/agents"
           />
         {:else}
-          <LineChart
+          <!-- Bars, not a line: daily counts with empty days in between read as a slope on a
+               line chart. -->
+          <BarChart
             data={chartData}
             x="label"
             series={[
@@ -352,7 +510,6 @@
             ]}
             title={t("home.agentActivity")}
             hideTitle
-            area
             height={240}
             {locale}
           />
@@ -429,7 +586,7 @@
         <Skeleton lines={4} />
       {:else}
         <ul class="kitsuden-home-checks" data-testid="system-status">
-          {#each system.data as check (check.id)}
+          {#each checks as check (check.id)}
             <li>
               {#if CHECK_HREF[check.id]}
                 <a href={CHECK_HREF[check.id]}>{CHECK_LABEL[check.id]()}</a>
@@ -447,10 +604,7 @@
         </ul>
         {#if admin && requests.state === "ready" && tracesOn && reqs.slowest}
           <p class="kitsuden-home-note">
-            {t("home.slowest", {
-              route: `${reqs.slowest.method} ${reqs.slowest.route}`,
-              ms: number(Math.round(Number(reqs.slowest.p95_ms))),
-            })}
+            <code>{reqs.slowest.method} {reqs.slowest.route}</code>
             · {t("home.denials", { n: number(reqs.denials) })}
           </p>
         {/if}
@@ -466,6 +620,7 @@
         <svelte:element
           this={item.href ? "a" : "div"}
           class="kitsuden-home-count"
+          class:kitsuden-home-count-zero={item.value === 0}
           href={item.href}
           data-testid="count-{item.id}"
         >
@@ -477,6 +632,63 @@
 </Page>
 
 <style>
+  .kitsuden-home-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+    color: rgb(var(--kitsuden-subtle));
+    font-variant-numeric: tabular-nums;
+  }
+  .kitsuden-home-calm {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: 0.875rem;
+    color: rgb(var(--ta-text-dim));
+  }
+  .kitsuden-home-calm :global(.kitsuden-home-calm-icon) {
+    color: rgb(var(--ta-success));
+  }
+  .kitsuden-home-attention {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .kitsuden-home-attention-row {
+    --tone: var(--ta-accent);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.625rem 0;
+    border-bottom: 1px solid rgb(var(--ta-border) / 0.6);
+  }
+  .kitsuden-home-attention-row:last-child {
+    border-bottom: none;
+  }
+  .kitsuden-home-attention--error {
+    --tone: var(--ta-danger);
+  }
+  .kitsuden-home-attention--warning {
+    --tone: var(--ta-warning);
+  }
+  .kitsuden-home-attention-row :global(.kitsuden-home-attention-icon) {
+    flex-shrink: 0;
+    color: rgb(var(--tone));
+  }
+  .kitsuden-home-attention-text {
+    flex: 1 1 14rem;
+    min-width: 0;
+    font-size: 0.875rem;
+  }
+  .kitsuden-home-attention-actions {
+    display: inline-flex;
+    gap: 0.5rem;
+  }
   .kitsuden-home-kpi {
     min-width: 0;
   }
@@ -486,6 +698,14 @@
     color: inherit;
     text-decoration: none;
     border-radius: var(--ta-radius-lg);
+  }
+  /* Nothing yet: still shown, but quieter than the counts that have something. */
+  .kitsuden-home-count-zero {
+    opacity: 0.55;
+  }
+  .kitsuden-home-count-zero:hover,
+  .kitsuden-home-count-zero:focus-visible {
+    opacity: 1;
   }
   .kitsuden-home-count:focus-visible {
     outline: 2px solid rgb(var(--ta-accent) / 0.6);

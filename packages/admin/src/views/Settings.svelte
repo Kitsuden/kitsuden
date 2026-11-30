@@ -1198,7 +1198,7 @@
                               </span>
                             {/if}
                           </div>
-                          <p class="text-[11px] leading-snug text-kitsuden-text-dim">
+                          <p class="text-xs leading-snug text-kitsuden-text-dim">
                             {field.help}
                           </p>
                           <div class="flex flex-wrap gap-2">
@@ -1281,7 +1281,7 @@
                             type="text"
                           />
                         </Field>
-                        <p class="text-[11px] leading-snug text-kitsuden-text-dim">{field.help}</p>
+                        <p class="text-xs leading-snug text-kitsuden-text-dim">{field.help}</p>
                       </div>
                     {/each}
                   </div>

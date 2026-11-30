@@ -89,16 +89,25 @@ export interface AgentName {
   name: string;
 }
 
-/** Calls per agent, busiest first, each linking to the agent. */
+/**
+ * Calls per agent, busiest first, each linking to the agent. With `since` (the first day of
+ * the activity window, `YYYY-MM-DD`), only the logs from that day on count, so the ranking adds
+ * up to the calls KPI instead of to every log the API returned.
+ */
 export function busiestAgents(
   logs: AgentLog[],
   agents: AgentName[],
-  limit = 5
+  limit = 5,
+  since?: string
 ): Array<{ label: string; value: number; href?: string; note?: string }> {
   const names = new Map(agents.map((a) => [a.id, a.name]));
   const counts = new Map<string, { calls: number; failures: number }>();
   for (const log of logs) {
     if (!log.agentId) continue;
+    if (since) {
+      const day = dayOf(log.createdAt);
+      if (!day || day < since) continue;
+    }
     const c = counts.get(log.agentId) ?? { calls: 0, failures: 0 };
     c.calls += 1;
     if (log.success === false) c.failures += 1;
@@ -138,6 +147,10 @@ export interface FeedItem {
   person?: string;
   tone: "default" | "accent" | "success" | "warning" | "error";
   href?: string;
+  /** How many identical events in a row this item stands for (1 when it is alone). */
+  count: number;
+  /** The oldest of those events; `at` is the newest. */
+  firstAt: string;
 }
 
 const TONE: Array<[RegExp, FeedItem["tone"]]> = [
@@ -149,7 +162,9 @@ const TONE: Array<[RegExp, FeedItem["tone"]]> = [
 
 /**
  * The recent-changes feed: approval and promotion events (which agent asked, which person
- * decided) and, for an administrator, the agents' own audit log. Newest first.
+ * decided) and, for an administrator, the agents' own audit log. Newest first. Identical
+ * events in a row (the same agent signing in nine times) become one item with a count, so a
+ * chatty agent does not push the decisions out of the list.
  */
 export function changesFeed(
   events: AuditEvent[],
@@ -159,7 +174,7 @@ export function changesFeed(
   limit = 12
 ): FeedItem[] {
   const names = new Map(agents.map((a) => [a.id, a.name]));
-  const items: FeedItem[] = events.map((e) => ({
+  const items: Array<Omit<FeedItem, "count" | "firstAt">> = events.map((e) => ({
     id: `audit:${e.id}`,
     at: e.at,
     title: activityLabel(e.action, t),
@@ -181,10 +196,27 @@ export function changesFeed(
       href: log.agentId ? `/agents/${log.agentId}?tab=activity` : "/activity?tab=agents",
     });
   }
-  return items
+  const sorted = items
     .filter((i) => !Number.isNaN(new Date(i.at).getTime()))
-    .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
-    .slice(0, limit);
+    .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+  const same = (a: Omit<FeedItem, "count" | "firstAt">, b: FeedItem) =>
+    a.title === b.title &&
+    a.agent === b.agent &&
+    a.person === b.person &&
+    a.tone === b.tone &&
+    a.href === b.href;
+  const grouped: FeedItem[] = [];
+  for (const item of sorted) {
+    const last = grouped[grouped.length - 1];
+    if (last && same(item, last)) {
+      last.count += 1;
+      last.firstAt = item.at;
+    } else {
+      if (grouped.length === limit) break;
+      grouped.push({ ...item, count: 1, firstAt: item.at });
+    }
+  }
+  return grouped;
 }
 
 export interface OperationRow {
@@ -222,7 +254,7 @@ export function requestTotals(operations: OperationRow[]): {
 export type CheckState = "ok" | "warn" | "down" | "unknown";
 
 export interface SystemCheck {
-  id: "api" | "queue" | "deadJobs" | "kons" | "migrations";
+  id: "api" | "queue" | "deadJobs" | "kons" | "migrations" | "latency";
   state: CheckState;
   /** A number or a short word to show next to the label (jobs, kons, migrations). */
   value?: string;
@@ -282,6 +314,25 @@ export function systemChecks(input: SystemInput): SystemCheck[] {
   return checks;
 }
 
+/** Above this p95, in milliseconds, the slowest route is worth a look. */
+export const SLOW_P95_MS = 1000;
+
+/**
+ * The slowest route's p95 as a status row, so it sits with the other checks instead of in a
+ * footnote. A slow route is "warn", never "down": the API still answers.
+ */
+export function latencyCheck(p95Ms: number | null | undefined): SystemCheck {
+  const ms = Number(p95Ms);
+  if (p95Ms === null || p95Ms === undefined || !Number.isFinite(ms)) {
+    return { id: "latency", state: "unknown" };
+  }
+  return {
+    id: "latency",
+    state: ms > SLOW_P95_MS ? "warn" : "ok",
+    value: `${Math.round(ms)} ms`,
+  };
+}
+
 /** "5 min ago" from a timestamp, through Intl (so it follows the panel's language). */
 export function timeAgo(iso: string, locale: string, now: Date = new Date()): string {
   const then = new Date(iso).getTime();
@@ -293,4 +344,83 @@ export function timeAgo(iso: string, locale: string, now: Date = new Date()): st
   if (abs < 3600) return rtf.format(Math.round(seconds / 60), "minute");
   if (abs < 86400) return rtf.format(Math.round(seconds / 3600), "hour");
   return rtf.format(Math.round(seconds / 86400), "day");
+}
+
+/** Something that needs a person today, with what to do about it. */
+export interface AttentionItem {
+  id: "systemDown" | "deadJobs" | "approvals" | "serverErrors" | "agentFailures" | "quota";
+  tone: "error" | "warning" | "accent";
+  count: number;
+  /** A name the sentence needs (the agent closest to its quota). */
+  subject?: string;
+  href: string;
+  /** A fix the home page can run on the spot, besides going there. */
+  action?: "retryDead";
+}
+
+export interface AttentionInput {
+  /** Proposals waiting for a decision; null when this user cannot see them. */
+  pending: number | null;
+  /** Dead jobs (their ids, to retry them); null when not read. */
+  dead: Array<{ id: string }> | null;
+  checks: SystemCheck[];
+  /** 5xx answers in the last 24 h; null when not read. */
+  serverErrors: number | null;
+  /** Agent calls that failed today (UTC). */
+  agentFailures: number;
+  /** Agents at or past QUOTA_WARN of a quota, closest first. */
+  nearQuota: Array<{ id: string; name: string }>;
+}
+
+const SEVERITY: Record<AttentionItem["tone"], number> = { error: 0, warning: 1, accent: 2 };
+
+/**
+ * The home page's first block: what needs someone today, worst first. Only what has a count
+ * above zero, each with where to go; an empty list means nothing does.
+ */
+export function attentionItems(input: AttentionInput): AttentionItem[] {
+  const items: AttentionItem[] = [];
+  const down = input.checks.filter((c) => c.state === "down");
+  if (down.length > 0) {
+    items.push({ id: "systemDown", tone: "error", count: down.length, href: "/health" });
+  }
+  if (input.dead && input.dead.length > 0) {
+    items.push({
+      id: "deadJobs",
+      tone: "warning",
+      count: input.dead.length,
+      href: "/activity?tab=queue",
+      action: "retryDead",
+    });
+  }
+  if (input.pending && input.pending > 0) {
+    items.push({ id: "approvals", tone: "accent", count: input.pending, href: "/approvals" });
+  }
+  if (input.serverErrors && input.serverErrors > 0) {
+    items.push({
+      id: "serverErrors",
+      tone: "warning",
+      count: input.serverErrors,
+      href: "/activity?tab=requests",
+    });
+  }
+  if (input.agentFailures > 0) {
+    items.push({
+      id: "agentFailures",
+      tone: "warning",
+      count: input.agentFailures,
+      href: "/activity?tab=agents",
+    });
+  }
+  if (input.nearQuota.length > 0) {
+    const [first] = input.nearQuota;
+    items.push({
+      id: "quota",
+      tone: "warning",
+      count: input.nearQuota.length,
+      subject: first!.name,
+      href: `/agents/${first!.id}?tab=limits`,
+    });
+  }
+  return items.sort((a, b) => SEVERITY[a.tone] - SEVERITY[b.tone]);
 }

@@ -101,6 +101,7 @@
         bind:total
         {reloadKey}
         hrefFor={(row) => `${base}/${source!.rowId(row)}`}
+        panel
         newHref={`${base}/new`}
       />
     {/key}

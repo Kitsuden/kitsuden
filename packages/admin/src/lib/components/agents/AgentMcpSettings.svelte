@@ -123,7 +123,7 @@
                   <option value={option}></option>
                 {/each}
               </datalist>
-              <p class="text-[11px] text-kitsuden-subtle mt-1">
+              <p class="text-xs text-kitsuden-subtle mt-1">
                 {t("agentMcpSettings.toolsetHelp")}
               </p>
             </div>
@@ -140,7 +140,7 @@
                   }))}
                 />
               </Field>
-              <p class="text-[11px] text-kitsuden-subtle mt-1">{t("agentMcpSettings.wrapHelp")}</p>
+              <p class="text-xs text-kitsuden-subtle mt-1">{t("agentMcpSettings.wrapHelp")}</p>
             </div>
           </div>
           <SaveBar

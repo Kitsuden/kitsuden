@@ -6,6 +6,11 @@
   topmost one. tallao adds scroll locking, closing on the backdrop, initial
   focus and returning focus on close. With no content (only a title, a
   description and a footer, as a confirmation) it draws no body.
+
+  `canClose`: asked before every close (Escape, the X, the backdrop); `false` keeps it open, for
+  a form with unsaved changes. A second Escape in a row cannot be cancelled (the browser closes
+  the <dialog> itself unless the user did something in between): it is shown again, with the
+  focus where it was.
 -->
 <script lang="ts">
   import { untrack } from "svelte";
@@ -39,6 +44,8 @@
     class?: string;
     onClose?: () => void;
     onOpenChange?: (v: boolean) => void;
+    /** Asked before closing; `false` (or a promise of it) keeps the dialog open. */
+    canClose?: () => boolean | Promise<boolean>;
     children?: import("svelte").Snippet;
     footer?: import("svelte").Snippet;
   }
@@ -60,6 +67,7 @@
     class: className = "",
     onClose,
     onOpenChange,
+    canClose,
     children,
     footer,
   }: Props = $props();
@@ -70,8 +78,37 @@
 
   const widths = { sm: "24rem", md: "28rem", lg: "32rem", xl: "36rem", "2xl": "48rem" };
 
-  function close() {
-    if (!open) return;
+  let asking = false;
+  /** The dialog closed the <dialog> itself (closed, or unmounted): its `close` event is not a request. */
+  let selfClosed = false;
+
+  async function close() {
+    if (!open || asking) return;
+    if (canClose) {
+      const d = dialogEl;
+      const focused =
+        d && d.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+      asking = true;
+      let ok = false;
+      try {
+        ok = await canClose();
+      } catch {
+        ok = false;
+      } finally {
+        asking = false;
+      }
+      if (!ok) {
+        // The browser may have closed the <dialog> already: show it again, focus where it was.
+        if (d && open && !d.open) {
+          if (typeof d.showModal === "function") d.showModal();
+          else d.setAttribute("open", "");
+          (focused?.isConnected ? focused : d.querySelector<HTMLElement>(".ta-dialog"))?.focus({
+            preventScroll: true,
+          });
+        }
+        return;
+      }
+    }
     open = false;
     onOpenChange?.(false);
     onClose?.();
@@ -80,8 +117,8 @@
   // Leaving: a dialog shrinks back, a sheet slides out to its edge (nothing under reduced motion).
   const exit = (node: Element) =>
     placement === "center"
-      ? scaleIn(node, { duration: "fast" })
-      : slide(node, { from: placement, duration: "base" });
+      ? scaleIn(node, {}, { direction: "out" })
+      : slide(node, { from: placement }, { direction: "out" });
 
   /** `autofocus` if there is one; otherwise the first control in the content; otherwise the panel. */
   function focusInitial(d: HTMLDialogElement) {
@@ -108,6 +145,7 @@
     return () => {
       unlock();
       if (d.open) {
+        selfClosed = true;
         if (typeof d.close === "function") d.close();
         else d.removeAttribute("open");
       }
@@ -137,7 +175,10 @@
   aria-describedby={title && description ? `${id}-description` : undefined}
   aria-label={title ? undefined : ariaLabel}
   oncancel={handleCancel}
-  onclose={close}
+  onclose={() => {
+    if (selfClosed) selfClosed = false;
+    else void close();
+  }}
   onclick={handleClick}
 >
   {#if open}
@@ -163,16 +204,18 @@
             stroke-width="2"
             stroke-linecap="round"
             stroke-linejoin="round"
-            aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg
+            aria-hidden="true"
           >
+            <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+          </svg>
         </button>
       {/if}
       {#if title}
         <div class="ta-dialog-header">
           <div>
-            <svelte:element this={`h${titleLevel}`} class="ta-dialog-title" id={`${id}-title`}
-              >{title}</svelte:element
-            >
+            <svelte:element this={`h${titleLevel}`} class="ta-dialog-title" id={`${id}-title`}>
+              {title}
+            </svelte:element>
             {#if description}
               <p class="ta-dialog-description" id={`${id}-description`}>{description}</p>
             {/if}
@@ -188,8 +231,10 @@
                 stroke-width="2"
                 stroke-linecap="round"
                 stroke-linejoin="round"
-                aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg
+                aria-hidden="true"
               >
+                <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+              </svg>
             </button>
           {/if}
         </div>
@@ -386,11 +431,15 @@
     max-height: calc(100dvh - 2rem);
     display: flex;
     flex-direction: column;
-    background: rgb(var(--ta-surface));
-    border: 1px solid rgb(var(--ta-border));
+    background: rgb(var(--ta-float, var(--ta-surface)) / var(--ta-float-alpha, 1));
+    -webkit-backdrop-filter: blur(var(--ta-float-blur, 0px));
+    backdrop-filter: blur(var(--ta-float-blur, 0px));
+    border: 1px solid rgb(var(--ta-float-edge, var(--ta-border)) / var(--ta-float-edge-alpha, 1));
     border-radius: var(--ta-radius-lg);
-    box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.5);
-    animation: ta-dialog-enter var(--ta-duration-base, 180ms) var(--ta-ease-out, ease-out);
+    box-shadow:
+      var(--ta-float-ring, 0 0 #0000),
+      0 25px 50px -12px rgb(0 0 0 / 0.5);
+    animation: ta-dialog-enter var(--ta-duration-enter, 200ms) var(--ta-ease-enter, ease-out);
     outline: none;
   }
 

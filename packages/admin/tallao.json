@@ -76,6 +76,8 @@
     "spinner",
     "split-pane",
     "stat",
+    "status-bar",
+    "status-tile",
     "steps",
     "streaming-text",
     "suggestion-chips",

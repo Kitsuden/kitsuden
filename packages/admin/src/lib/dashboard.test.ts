@@ -4,8 +4,10 @@ import { describe, expect, it } from "vitest";
 import {
   activitySeries,
   activityTotals,
+  attentionItems,
   busiestAgents,
   changesFeed,
+  latencyCheck,
   logsOf,
   requestTotals,
   systemChecks,
@@ -71,6 +73,16 @@ describe("agent logs", () => {
       { label: "a2", value: 1, href: "/agents/a2", note: undefined },
     ]);
     expect(busiestAgents(LOGS, [], 1)).toHaveLength(1);
+  });
+
+  it("with a window start, the ranking only counts the calls inside it", () => {
+    // The KPI counts the activity window; the ranking must add up to the same number.
+    const since = activitySeries(LOGS, 7, NOW)[0]!.day;
+    const rows = busiestAgents(LOGS, [{ id: "a1", name: "Curator" }], 5, since);
+    expect(rows.map((r) => r.value)).toEqual([3, 1]);
+    expect(rows.reduce((n, r) => n + r.value, 0)).toBe(
+      activityTotals(activitySeries(LOGS, 7, NOW)).calls
+    );
   });
 });
 
@@ -169,5 +181,88 @@ describe("requests and system", () => {
     expect(timeAgo("2026-11-10T11:55:00.000Z", "en", NOW)).toBe("5 minutes ago");
     expect(timeAgo("2026-11-09T12:00:00.000Z", "es", NOW)).toBe("ayer");
     expect(timeAgo("nope", "en", NOW)).toBe("");
+  });
+});
+
+describe("recent changes, repeated events", () => {
+  const t = (key: string) => key;
+
+  it("identical events in a row become one item with a count", () => {
+    const logs = [
+      log("2026-11-10", "a1", true, "agent.login"),
+      log("2026-11-09", "a1", true, "agent.login"),
+      log("2026-11-08", "a1", true, "agent.login"),
+      log("2026-11-07", "a1", true, "agent.settings_changed"),
+      log("2026-11-06", "a1", true, "agent.login"),
+    ];
+    const feed = changesFeed([], logs, [{ id: "a1", name: "TCG" }], t);
+    expect(feed.map((i) => i.count)).toEqual([3, 1, 1]);
+    expect(feed[0]!.at).toBe("2026-11-10T08:00:00.000Z");
+    expect(feed[0]!.firstAt).toBe("2026-11-08T08:00:00.000Z");
+  });
+
+  it("the limit counts groups, not events", () => {
+    const logs = Array.from({ length: 30 }, (_, i) =>
+      log(`2026-11-${String(10 + (i % 3)).padStart(2, "0")}`, `a${i % 2}`, true, "agent.login")
+    );
+    const feed = changesFeed([], logs, [], t, 2);
+    expect(feed).toHaveLength(2);
+  });
+});
+
+describe("slowest route", () => {
+  it("is a status row: ok under the threshold, warn above, unknown without data", () => {
+    expect(latencyCheck(327)).toEqual({ id: "latency", state: "ok", value: "327 ms" });
+    expect(latencyCheck(1500.4).state).toBe("warn");
+    expect(latencyCheck(null)).toEqual({ id: "latency", state: "unknown" });
+  });
+});
+
+describe("needs attention", () => {
+  const quiet = {
+    pending: 0,
+    dead: [],
+    checks: [{ id: "api" as const, state: "ok" as const }],
+    serverErrors: 0,
+    agentFailures: 0,
+    nearQuota: [],
+  };
+
+  it("nothing above zero, nothing to show", () => {
+    expect(attentionItems(quiet)).toEqual([]);
+    expect(attentionItems({ ...quiet, pending: null, dead: null, serverErrors: null })).toEqual([]);
+  });
+
+  it("lists what needs someone, worst first, each with where to go", () => {
+    const items = attentionItems({
+      pending: 3,
+      dead: [{ id: "j1" }, { id: "j2" }],
+      checks: [
+        { id: "api", state: "ok" },
+        { id: "queue", state: "down" },
+      ],
+      serverErrors: 1,
+      agentFailures: 4,
+      nearQuota: [
+        { id: "a1", name: "TCG" },
+        { id: "a2", name: "Inti" },
+      ],
+    });
+    expect(items.map((i) => i.id)).toEqual([
+      "systemDown",
+      "deadJobs",
+      "serverErrors",
+      "agentFailures",
+      "quota",
+      "approvals",
+    ]);
+    const byId = Object.fromEntries(items.map((i) => [i.id, i]));
+    expect(byId.deadJobs).toMatchObject({
+      count: 2,
+      action: "retryDead",
+      href: "/activity?tab=queue",
+    });
+    expect(byId.quota).toMatchObject({ count: 2, subject: "TCG", href: "/agents/a1?tab=limits" });
+    expect(byId.approvals).toMatchObject({ count: 3, tone: "accent", href: "/approvals" });
   });
 });

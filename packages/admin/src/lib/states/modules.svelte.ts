@@ -139,6 +139,54 @@ class ModuleStore {
   loaded = $state(false);
 
   /**
+   * The menu's last known kons, so the sidebar draws its Data and Apps groups at once instead
+   * of jumping when `/api/modules` answers. Only what the menu needs is kept (key, name,
+   * category, enabled, icon), and only the administrator's frame calls `hydrate` (an editor
+   * never asks for the list, so a cache would never be replaced). `loaded` stays false: a
+   * caller that needs the real list still waits for it.
+   */
+  static CACHE_KEY = "kitsuden-modules-cache";
+
+  hydrate(): void {
+    if (this.loaded || this.modules.length > 0) return;
+    try {
+      const raw = JSON.parse(localStorage.getItem(ModuleStore.CACHE_KEY) ?? "null");
+      if (Array.isArray(raw)) {
+        this.modules = raw.filter(
+          (m): m is ModuleInfo =>
+            !!m &&
+            typeof m.key === "string" &&
+            typeof m.name === "string" &&
+            typeof m.enabled === "boolean"
+        );
+      }
+    } catch {
+      /* no cache: the menu waits for the list */
+    }
+  }
+
+  #remember(modules: ModuleInfo[]): void {
+    try {
+      localStorage.setItem(
+        ModuleStore.CACHE_KEY,
+        JSON.stringify(
+          modules.map(({ key, name, description, category, enabled, icon, color }) => ({
+            key,
+            name,
+            description,
+            category,
+            enabled,
+            icon,
+            color,
+          }))
+        )
+      );
+    } catch {
+      /* no storage */
+    }
+  }
+
+  /**
    * Waits for the module list WITHOUT asking for it again when someone already has.
    *
    * A caller that did `if (modules.length === 0) await fetchModules()` started a second
@@ -176,6 +224,7 @@ class ModuleStore {
             this.uninstalled = data.categories?.uninstalled?.modules || [];
             this.error = null;
             this.loaded = true;
+            this.#remember(this.modules);
             return;
           }
           transient = res.status >= 500 || res.status === 408 || res.status === 429;
@@ -218,6 +267,7 @@ class ModuleStore {
       if (res.ok) {
         // Update local state immediately — sidebar reacts instantly
         this.modules = this.modules.map((m) => (m.key === key ? { ...m, enabled: newEnabled } : m));
+        this.#remember(this.modules);
 
         /**
          * The kon may be left half-done, and that has to be said.

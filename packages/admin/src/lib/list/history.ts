@@ -219,9 +219,14 @@ export interface HistoryInput {
  * `Change.redacted` and `historyValue`).
  */
 export function changeFields(change: ChangeLike, labels: Record<string, string> = {}): Change[] {
+  // An entry's own field goes by its key (`data.price` → `price`), unless a column has that
+  // name too: the API records an entry's owner both in its data and in its column, and two
+  // fields with one key broke the DiffView (and the record page with it).
+  const columns = new Set(change.changes.map((c) => c.field).filter((f) => !f.startsWith("data.")));
   return change.changes.map((c) => {
-    const field = c.field.replace(/^data\./, "");
-    const label = labels[field] ?? fieldWords(field);
+    const bare = c.field.replace(/^data\./, "");
+    const field = bare !== c.field && columns.has(bare) ? c.field : bare;
+    const label = labels[bare] ?? fieldWords(bare);
     if (c.redacted) {
       return { field, label, redacted: true };
     }

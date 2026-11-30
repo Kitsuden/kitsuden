@@ -4,6 +4,8 @@
   image as a thumbnail, JSON as a short code sample. Empty is a dash, never a blank.
 -->
 <script lang="ts">
+  import { Check, Clock, X } from "lucide-svelte";
+
   import { localeFormat, t } from "$lib/i18n";
   import type { ListField } from "$lib/list/model-filters";
   import { Badge } from "$lib/tallao";
@@ -42,6 +44,12 @@
     return "default";
   });
 
+  /** A slug, key or code reads as an identifier: monospace, like the IDs. */
+  const identifier = $derived(/(^|[_-])(slug|key|code|sku|handle)$/i.test(field.key));
+
+  /** Each status tone has a glyph of its own, so it never rests on colour alone. */
+  const GLYPH = { success: Check, warning: Clock, error: X } as const;
+
   const short = (text: string, max = 80) =>
     text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
@@ -63,7 +71,16 @@
 {:else if date}
   <time datetime={date.iso}>{date.text}</time>
 {:else if field.kind === "select"}
-  <Badge variant={tone} size="sm">{option ?? String(value)}</Badge>
+  {@const Glyph = tone === "default" ? null : GLYPH[tone]}
+  <Badge variant={tone} size="sm">
+    {#if Glyph}<Glyph
+        size={11}
+        strokeWidth={2.5}
+        aria-hidden="true"
+        class="kitsuden-cell-glyph"
+      />{/if}
+    {option ?? String(value)}
+  </Badge>
 {:else if field.kind === "multiselect" && Array.isArray(value)}
   <span class="kitsuden-cell-tags">
     {#each value.slice(0, 3) as item}<Badge size="sm">{String(item)}</Badge>{/each}
@@ -80,10 +97,16 @@
 {:else if field.kind === "id"}
   <code class="kitsuden-cell-code">{short(String(value), 12)}</code>
 {:else}
-  <span class:kitsuden-cell-title={title}>{short(String(value), title ? 120 : 80)}</span>
+  <span class:kitsuden-cell-title={title} class:ta-data={identifier && !title}>
+    {short(String(value), title ? 120 : 80)}
+  </span>
 {/if}
 
 <style>
+  :global(.kitsuden-cell-glyph) {
+    flex-shrink: 0;
+    margin-right: 0.125rem;
+  }
   .kitsuden-cell-empty,
   .kitsuden-cell-more {
     color: rgb(var(--ta-text-dim));

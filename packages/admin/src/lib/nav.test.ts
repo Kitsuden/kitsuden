@@ -44,7 +44,7 @@ describe("sidebar groups", () => {
       home: ["home"],
       data: ["datasets", "models", "media", "pages", "blog"],
       agents: ["approvals", "agents", "activity", "connections"],
-      platform: ["kons", "actions", "brain", "vault"],
+      platform: ["kons", "actions", "brain", "vault", "health"],
       settings: ["settings"],
     });
     // Home and Settings carry no heading; the others are labelled.
@@ -220,7 +220,7 @@ describe("command palette", () => {
       shortcut: "g d",
       description: "shell.groupData",
     });
-    expect(items).toHaveLength(15);
+    expect(items).toHaveLength(16);
   });
 
   it("New … for a dataset, an entry per dataset, a record per model and an agent", () => {
@@ -261,6 +261,7 @@ describe("command palette", () => {
         group: "palette.groupRecent",
         description: "Datasets",
         href: "/datasets/1/entries/9",
+        icon: "recent",
       },
     ]);
   });
