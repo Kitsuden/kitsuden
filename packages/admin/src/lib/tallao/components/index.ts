@@ -55,14 +55,7 @@ export { default as CopyButton } from "./copy-button.svelte";
 export { default as ChatMessage } from "./chat-message.svelte";
 export { default as Pagination } from "./pagination.svelte";
 export { default as DataTable } from "./data-table.svelte";
-export type {
-  DataColumn,
-  DataSort,
-  DataFilters,
-  DataRange,
-  DataFilterControl,
-  DataDensity,
-} from "./data-table.svelte";
+export type { DataColumn, DataSort, DataFilters, DataRange, DataFilterControl, DataDensity } from "./data-table.svelte";
 export { default as Calendar } from "./calendar.svelte";
 export { default as DatePicker } from "./date-picker.svelte";
 export { default as MonthView } from "./month-view.svelte";
@@ -123,7 +116,9 @@ export { default as SaveBar } from "./save-bar.svelte";
 export type { SaveBarAction } from "./save-bar.svelte";
 export { default as DiffView, diffKind } from "./diff-view.svelte";
 export type { DiffChange, DiffKind } from "./diff-view.svelte";
+export type { PromptMention, PromptMentionSource } from "./prompt-input.svelte";
 export { default as Kbd } from "./kbd.svelte";
+export { default as SyncStatus } from "./sync-status.svelte";
 export { default as DescriptionList } from "./description-list.svelte";
 export type { DescriptionItem } from "./description-list.svelte";
 export { default as SavedViews } from "./saved-views.svelte";
@@ -140,5 +135,7 @@ export { default as ContextCards } from "./context-cards.svelte";
 export type { ContextItem } from "./context-cards.svelte";
 export { default as RecommendationCard } from "./recommendation-card.svelte";
 export { default as InsightCard } from "./insight-card.svelte";
+export { default as RollingCounter } from "./rolling-counter.svelte";
 export { default as DateRangePicker } from "./date-range-picker.svelte";
 export type { DateRange, DateRangePreset } from "./date-range-picker.svelte";
+export { default as TagInput } from "./tag-input.svelte";
