@@ -157,6 +157,7 @@ const PLATFORM: NavEntry[] = [
   { id: "actions", path: "/actions", labelKey: "shell.actions", icon: "Zap", jump: "x" },
   { id: "brain", path: "/brain", labelKey: "shell.brain", icon: "Brain", jump: "r" },
   { id: "vault", path: "/vault", labelKey: "shell.vault", icon: "Archive", jump: "v" },
+  { id: "health", path: "/health", labelKey: "shell.health", icon: "HeartPulse", jump: "e" },
 ];
 
 const SETTINGS: NavEntry = {

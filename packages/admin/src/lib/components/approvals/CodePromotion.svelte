@@ -392,7 +392,7 @@
                 <div class="flex items-center gap-2 min-w-0">
                   <GitBranch size={14} class="text-kitsuden-subtle shrink-0" />
                   <span class="text-sm text-kitsuden-text truncate min-w-0">
-                    {v.target.slug} · v{v.versionNumber}
+                    <span class="ta-data">{v.target.slug}</span> · v{v.versionNumber}
                   </span>
                   {#if v.origin !== "agent"}<span class="text-xs text-kitsuden-subtle shrink-0">
                       {t(`promotion.origin_${v.origin}`)}
@@ -401,7 +401,7 @@
                     {t(`promotion.status_${v.status}`)}
                   </Badge>
                 </div>
-                <div class="text-[11px] text-kitsuden-subtle mt-0.5 truncate">
+                <div class="text-xs text-kitsuden-subtle mt-0.5 truncate">
                   {v.agentName ?? v.agentId ?? "—"} · {t(`promotion.mode_${v.mode}`)} ·
                   {t("promotion.testsShort", {
                     passed: String(v.testReport?.passed ?? 0),

@@ -212,7 +212,7 @@
               description: t(`approvals.retentionHelp_${r}`),
             }))}
           />
-          <p class="text-[11px] text-kitsuden-subtle mt-1.5">{t("approvals.retentionHelp")}</p>
+          <p class="text-xs text-kitsuden-subtle mt-1.5">{t("approvals.retentionHelp")}</p>
         </div>
         <form
           id="approvals-ttl-form"
@@ -224,7 +224,7 @@
           <Field label={t("approvals.ttl")} class="max-w-40">
             <NumberInput id="ttl" min={1} max={720} bind:value={ttl} disabled={!editable} />
           </Field>
-          <p class="text-[11px] text-kitsuden-subtle mt-1">{t("approvals.ttlHelp")}</p>
+          <p class="text-xs text-kitsuden-subtle mt-1">{t("approvals.ttlHelp")}</p>
           {#if editable}
             <SaveBar
               form="approvals-ttl-form"
@@ -239,7 +239,7 @@
           {/if}
         </form>
         {#if a.updatedAt}
-          <p class="text-[11px] text-kitsuden-subtle" data-testid="last-change">
+          <p class="text-xs text-kitsuden-subtle" data-testid="last-change">
             {t("approvals.lastChange", {
               name: a.updatedByName ?? a.updatedBy ?? "—",
               date: date(a.updatedAt),

@@ -291,7 +291,7 @@
               <div class="flex flex-wrap gap-1">
                 {#each p.scopes as s (s)}
                   <code
-                    class="text-[11px] px-1.5 py-0.5 rounded-sm bg-kitsuden-border text-kitsuden-text"
+                    class="text-xs px-1.5 py-0.5 rounded-sm bg-kitsuden-border text-kitsuden-text"
                   >
                     {s}
                   </code>
@@ -321,7 +321,7 @@
                 <div class="flex flex-wrap items-center gap-2">
                   <code class="text-xs text-kitsuden-accent">{b.scope}</code>
                   {#if b.operations.length || b.datasets.length}
-                    <span class="text-[11px] text-kitsuden-subtle">
+                    <span class="text-xs text-kitsuden-subtle">
                       {t("agentAccess.opensCount", {
                         ops: b.operations.length,
                         ds: b.datasets.length,
@@ -338,7 +338,7 @@
                     <div class="mt-1 flex flex-wrap gap-1">
                       {#each b.operations as o (o)}
                         <code
-                          class="text-[11px] px-1.5 py-0.5 rounded-sm bg-kitsuden-border text-kitsuden-text-dim"
+                          class="text-xs px-1.5 py-0.5 rounded-sm bg-kitsuden-border text-kitsuden-text-dim"
                         >
                           {o}
                         </code>
@@ -366,7 +366,7 @@
               class="px-3 py-2 cursor-pointer text-sm text-kitsuden-text flex items-center gap-2"
             >
               <span class="font-medium">{k.kon}</span>
-              <code class="text-[11px] text-kitsuden-subtle">kon:{k.kon}:*</code>
+              <code class="text-xs text-kitsuden-subtle">kon:{k.kon}:*</code>
               <span class="ml-auto text-xs text-kitsuden-subtle">
                 {t("agentAccess.selectedCount", {
                   n: k.operations.filter((o) => choiceOf(o.scope) !== "none").length,
@@ -385,7 +385,7 @@
                   </Badge>
                   <div class="min-w-0 flex-1">
                     <div class="text-sm text-kitsuden-text truncate">{o.summary}</div>
-                    <code class="text-[11px] text-kitsuden-subtle break-all">{o.scope}</code>
+                    <code class="text-xs text-kitsuden-subtle break-all">{o.scope}</code>
                   </div>
                   {#if o.sensitive}
                     <Badge variant="error">{t("agentAccess.sensitive")}</Badge>
@@ -437,7 +437,7 @@
                   <TableRow data-testid="ds-{d.slug}">
                     <TableCell class="px-3 py-2 min-w-0">
                       <div class="text-kitsuden-text">{d.name}</div>
-                      <code class="text-[11px] text-kitsuden-subtle">{d.slug}</code>
+                      <code class="text-xs text-kitsuden-subtle">{d.slug}</code>
                     </TableCell>
                     {#each ACTIONS as a (a)}
                       <TableCell class="px-3 py-2">
@@ -552,9 +552,9 @@
                 {#each g.ops as o (o.scope)}
                   <div class="flex flex-wrap items-center gap-2 px-3 py-2 text-sm min-w-0">
                     <Badge variant={STATUS[o.state].kind}>{STATUS[o.state].text()}</Badge>
-                    <span class="font-mono text-[11px] text-kitsuden-subtle">{o.method}</span>
+                    <span class="font-mono text-xs text-kitsuden-subtle">{o.method}</span>
                     <span class="text-kitsuden-text truncate min-w-0">{o.path}</span>
-                    {#if o.by}<code class="ml-auto text-[11px] text-kitsuden-subtle">
+                    {#if o.by}<code class="ml-auto text-xs text-kitsuden-subtle">
                         {t("agentAccess.by", { scope: o.by })}
                       </code>{/if}
                   </div>

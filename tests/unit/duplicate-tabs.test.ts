@@ -58,7 +58,8 @@ describe("discovery does not compete with the manifest", () => {
   });
 
   it("the tabs are the declared views", () => {
-    expect(source).toContain("(grimoireConfig?.views ?? []).map((view) => ({");
+    // The declared views, mapped to tabs (the core's own Settings tab may follow them).
+    expect(source).toMatch(/\(grimoireConfig\?\.views \?\? \[\]\)\s*\.map\(\(view\) => \(\{/);
   });
 });
 

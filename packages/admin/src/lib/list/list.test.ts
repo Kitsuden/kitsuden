@@ -692,6 +692,22 @@ describe("recorded changes in the history", () => {
     ).toEqual([{ field: "name", label: "Name", before: null, after: "x" }]);
   });
 
+  it("an entry field and a column with the same name stay two fields (an entry a person created)", () => {
+    // The API records the owner in the entry's data and in its column.
+    const fields = changeFields(
+      change({
+        action: "create",
+        changes: [
+          { field: "data.name", after: "Alpha" },
+          { field: "data.ownerId", after: "u1" },
+          { field: "ownerId", after: "u1" },
+        ],
+      })
+    );
+    expect(fields.map((f) => f.field)).toEqual(["name", "data.ownerId", "ownerId"]);
+    expect(new Set(fields.map((f) => f.field)).size).toBe(fields.length);
+  });
+
   it("a secret field is listed as changed (not dropped as equal), with no values", () => {
     const secret = changeFields(change())[1]!;
     // DiffView left out two equal "hidden" stand-ins as unchanged; `redacted` is a change.

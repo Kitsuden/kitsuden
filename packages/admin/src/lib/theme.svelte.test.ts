@@ -12,6 +12,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   applyGrimoireTheme,
   contrastRatio,
+  currentTheme,
+  isLightTheme,
+  setTheme,
+  toggleColorScheme,
   onColorFor,
   resetGrimoireTheme,
   themes,
@@ -126,5 +130,54 @@ describe("palette contrast", () => {
     expect(onColorFor("168 85 247")).toBe("9 9 11");
     expect(onColorFor("25 92 228")).toBe("255 255 255");
     expect(onColorFor("250 250 250")).toBe("9 9 11");
+  });
+});
+
+describe("the light/dark switch", () => {
+  afterEach(() => {
+    localStorage.clear();
+    document.documentElement.removeAttribute("style");
+    vi.restoreAllMocks();
+  });
+  const root = () => document.documentElement.style;
+
+  it("goes to latte and back to the panel's own dark palette when none was picked", () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response([]));
+    toggleColorScheme();
+    expect(isLightTheme()).toBe(true);
+    expect(root().getPropertyValue("--kitsuden-bg")).toBe("239 241 245");
+    expect(root().getPropertyValue("--ta-float")).toBe("255 255 255");
+    toggleColorScheme();
+    expect(isLightTheme()).toBe(false);
+    // Latte's variables are gone: style.css (the violet default) shows again.
+    expect(root().getPropertyValue("--kitsuden-bg")).toBe("");
+    expect(root().getPropertyValue("--ta-float")).toBe("");
+    expect(localStorage.getItem("kitsuden-theme")).toBeNull();
+  });
+
+  it("comes back to mocha when mocha was the user's dark palette", () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response([]));
+    setTheme("mocha");
+    toggleColorScheme();
+    expect(currentTheme()).toBe("latte");
+    toggleColorScheme();
+    expect(currentTheme()).toBe("mocha");
+    expect(root().getPropertyValue("--kitsuden-bg")).toBe("17 17 27");
+    expect(localStorage.getItem("kitsuden-theme")).toBe("mocha");
+  });
+
+  it("both themes define the whole floating level", () => {
+    for (const id of ["mocha", "latte"]) {
+      const vars = themes.find((t) => t.id === id)!.cssVars!;
+      for (const key of [
+        "--ta-float",
+        "--ta-float-alpha",
+        "--ta-float-edge",
+        "--ta-float-edge-alpha",
+        "--ta-float-ring",
+      ]) {
+        expect(vars[key], `${id} ${key}`).toBeTruthy();
+      }
+    }
   });
 });

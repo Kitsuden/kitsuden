@@ -251,6 +251,13 @@ export interface Labels {
   value: string;
   /** Note under a flow chart: "{n}" is replaced (SankeyChart). */
   flowsNotDrawn: string;
+  /** The verdicts of a StatusTile, read out with its label (never by colour alone). */
+  statusOk: string;
+  statusWarn: string;
+  statusDown: string;
+  statusUnknown: string;
+  /** Default name of a StatusBar's region. */
+  statusBar: string;
 }
 
 export const en: Labels = {
@@ -425,6 +432,11 @@ export const en: Labels = {
   to: "To",
   value: "Value",
   flowsNotDrawn: "{n} not drawn: it would close a loop",
+  statusOk: "OK",
+  statusWarn: "Check",
+  statusDown: "Down",
+  statusUnknown: "Unknown",
+  statusBar: "Status",
 };
 
 export const es: Labels = {
@@ -599,6 +611,11 @@ export const es: Labels = {
   to: "Hasta",
   value: "Valor",
   flowsNotDrawn: "{n} sin dibujar: cerraría un ciclo",
+  statusOk: "Bien",
+  statusWarn: "Revisar",
+  statusDown: "Caído",
+  statusUnknown: "Desconocido",
+  statusBar: "Estado",
 };
 
 const KEY = Symbol("tallao-labels");

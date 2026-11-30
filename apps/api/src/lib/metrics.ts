@@ -21,6 +21,7 @@ interface MinuteBucket {
   success: number; // status < 500
   serverErrors: number; // 5xx
   clientErrors: number; // 4xx
+  rateLimited: number; // 429, a subset of clientErrors
   latencies: number[]; // bounded reservoir (ms)
   sumLatency: number;
   maxLatency: number;
@@ -33,6 +34,7 @@ function emptyBucket(minute: number): MinuteBucket {
     success: 0,
     serverErrors: 0,
     clientErrors: 0,
+    rateLimited: 0,
     latencies: [],
     sumLatency: 0,
     maxLatency: 0,
@@ -87,6 +89,7 @@ export function recordRequest(input: {
   if (input.status >= 500) b.serverErrors++;
   else if (input.status >= 400) b.clientErrors++;
   else b.success++;
+  if (input.status === 429) b.rateLimited++;
   // 4xx counts as "non-5xx" → availability success of the service (the error
   // is the client's). success = total - serverErrors for the SLI.
 
@@ -179,6 +182,40 @@ export function getMetricsSnapshot(windowMinutes = WINDOW_MINUTES): MetricsSnaps
     },
     throughputPerMin: windowMinutes > 0 ? Math.round(total / windowMinutes) : 0,
   };
+}
+
+export interface MinutePoint {
+  /** Start of the minute, ISO 8601. */
+  at: string;
+  total: number;
+  serverErrors: number;
+  clientErrors: number;
+  /** 429 answers (limiter or agent quota), a subset of `clientErrors`. */
+  rateLimited: number;
+  /** p95 latency of that minute in ms (0 with no requests). */
+  p95: number;
+}
+
+/**
+ * One point per minute of the window, oldest first, minutes without requests as zero: the
+ * series behind the panel's health charts. Same buckets as `getMetricsSnapshot`.
+ */
+export function getMinuteSeries(windowMinutes = WINDOW_MINUTES): MinutePoint[] {
+  const now = currentMinute();
+  const out: MinutePoint[] = [];
+  for (let m = now - windowMinutes + 1; m <= now; m++) {
+    const b = buckets.get(m);
+    const sorted = b ? [...b.latencies].sort((x, y) => x - y) : [];
+    out.push({
+      at: new Date(m * 60000).toISOString(),
+      total: b?.total ?? 0,
+      serverErrors: b?.serverErrors ?? 0,
+      clientErrors: b?.clientErrors ?? 0,
+      rateLimited: b?.rateLimited ?? 0,
+      p95: percentile(sorted, 95),
+    });
+  }
+  return out;
 }
 
 export interface RouteSnapshot {

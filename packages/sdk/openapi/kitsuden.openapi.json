@@ -53,6 +53,10 @@
       "description": "Agent memory: notes with an owner (private by default, optionally shared), connections with provenance, claims with evidence, OKF export and graphify import."
     },
     {
+      "name": "kon-config",
+      "description": "Each kon's settings as a form: what the grimoire declares and what the panel saved."
+    },
+    {
       "name": "kon-connections",
       "description": "Accounts at other services (Google, Microsoft, API keys) that kons use without seeing a credential."
     },
@@ -67,6 +71,10 @@
     {
       "name": "kon-external-mcp-oauth",
       "description": "The OAuth redirect of external MCP servers."
+    },
+    {
+      "name": "kon-health",
+      "description": "How the API itself is doing: SLOs, latency, alerts, pool and memory (administrators only)."
     },
     {
       "name": "kon-media",
@@ -972,6 +980,1139 @@
             "lang": "python",
             "label": "kitsuden (Python)",
             "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.audit.verify_audit_chain()\nif res.ok:\n    print(res.data)"
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Not an MCP tool",
+            "label": "Not an MCP tool",
+            "color": "#6b7280"
+          }
+        ]
+      }
+    },
+    "/admin/health": {
+      "get": {
+        "operationId": "health.health-report",
+        "summary": "API health report (admin)",
+        "description": "Verdict and checks (database, cache, realtime), availability and latency SLOs with the error budget, symptom and cause alerts, the last hour per minute, the busiest routes, the Postgres pool, the process memory and the rate limits (429s in the window, each active agent's use against its quotas). Request numbers are in-memory numbers of this API process.",
+        "tags": [
+          "kon-health",
+          "health"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generatedAt": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "healthy",
+                        "degraded",
+                        "down"
+                      ]
+                    },
+                    "checks": {
+                      "type": "object",
+                      "properties": {
+                        "database": {
+                          "type": "boolean"
+                        },
+                        "cache": {
+                          "type": "boolean"
+                        },
+                        "storage": {
+                          "type": "boolean"
+                        },
+                        "realtime": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "database",
+                        "cache",
+                        "storage",
+                        "realtime"
+                      ]
+                    },
+                    "latency": {
+                      "type": "object",
+                      "properties": {
+                        "database": {
+                          "type": "number"
+                        },
+                        "cache": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "database",
+                        "cache"
+                      ]
+                    },
+                    "slo": {
+                      "type": "object",
+                      "properties": {
+                        "windowMinutes": {
+                          "type": "number"
+                        },
+                        "requests": {
+                          "type": "number"
+                        },
+                        "availability": {
+                          "type": "object",
+                          "properties": {
+                            "sli": {
+                              "type": "number"
+                            },
+                            "slo": {
+                              "type": "number"
+                            },
+                            "met": {
+                              "type": "boolean"
+                            },
+                            "budgetRemaining": {
+                              "type": "number"
+                            },
+                            "burnRate": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "sli",
+                            "slo",
+                            "met",
+                            "budgetRemaining",
+                            "burnRate"
+                          ]
+                        },
+                        "latency": {
+                          "type": "object",
+                          "properties": {
+                            "p50": {
+                              "type": "number"
+                            },
+                            "p95": {
+                              "type": "number"
+                            },
+                            "p99": {
+                              "type": "number"
+                            },
+                            "slo": {
+                              "type": "number"
+                            },
+                            "met": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "p50",
+                            "p95",
+                            "p99",
+                            "slo",
+                            "met"
+                          ]
+                        },
+                        "throughputPerMin": {
+                          "type": "number"
+                        },
+                        "serverErrors": {
+                          "type": "number"
+                        },
+                        "clientErrors": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "windowMinutes",
+                        "requests",
+                        "availability",
+                        "latency",
+                        "throughputPerMin",
+                        "serverErrors",
+                        "clientErrors"
+                      ]
+                    },
+                    "alerts": {
+                      "type": "object",
+                      "properties": {
+                        "paging": {
+                          "type": "boolean"
+                        },
+                        "symptoms": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string"
+                              },
+                              "severity": {
+                                "type": "string",
+                                "enum": [
+                                  "page",
+                                  "ticket",
+                                  "info"
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "number"
+                              },
+                              "threshold": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "severity",
+                              "name",
+                              "message",
+                              "value",
+                              "threshold"
+                            ]
+                          }
+                        },
+                        "causes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string"
+                              },
+                              "severity": {
+                                "type": "string",
+                                "enum": [
+                                  "page",
+                                  "ticket",
+                                  "info"
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "number"
+                              },
+                              "threshold": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "severity",
+                              "name",
+                              "message",
+                              "value",
+                              "threshold"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "paging",
+                        "symptoms",
+                        "causes"
+                      ]
+                    },
+                    "series": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "string"
+                          },
+                          "total": {
+                            "type": "number"
+                          },
+                          "serverErrors": {
+                            "type": "number"
+                          },
+                          "clientErrors": {
+                            "type": "number"
+                          },
+                          "rateLimited": {
+                            "type": "number"
+                          },
+                          "p95": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "total",
+                          "serverErrors",
+                          "clientErrors",
+                          "rateLimited",
+                          "p95"
+                        ]
+                      }
+                    },
+                    "routes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "route": {
+                            "type": "string"
+                          },
+                          "total": {
+                            "type": "number"
+                          },
+                          "serverErrors": {
+                            "type": "number"
+                          },
+                          "avgLatency": {
+                            "type": "number"
+                          },
+                          "maxLatency": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "route",
+                          "total",
+                          "serverErrors",
+                          "avgLatency",
+                          "maxLatency"
+                        ]
+                      }
+                    },
+                    "pool": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "number"
+                            },
+                            "idle": {
+                              "type": "number"
+                            },
+                            "waiting": {
+                              "type": "number"
+                            },
+                            "max": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "idle",
+                            "waiting",
+                            "max"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "process": {
+                      "type": "object",
+                      "properties": {
+                        "uptimeSeconds": {
+                          "type": "number"
+                        },
+                        "heapUsed": {
+                          "type": "number"
+                        },
+                        "heapTotal": {
+                          "type": "number"
+                        },
+                        "rss": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "uptimeSeconds",
+                        "heapUsed",
+                        "heapTotal",
+                        "rss"
+                      ]
+                    },
+                    "rateLimits": {
+                      "type": "object",
+                      "properties": {
+                        "limited": {
+                          "type": "number"
+                        },
+                        "store": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "valkey",
+                                "postgres",
+                                "memory"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "agents": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "requestsThisMinute": {
+                                "type": "number"
+                              },
+                              "requestsPerMinute": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "writesToday": {
+                                "type": "number"
+                              },
+                              "writesPerDay": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "unitsToday": {
+                                "type": "number"
+                              },
+                              "budgetUnitsPerDay": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "requestsThisMinute",
+                              "requestsPerMinute",
+                              "writesToday",
+                              "writesPerDay",
+                              "unitsToday",
+                              "budgetUnitsPerDay"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "limited",
+                        "store",
+                        "agents"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "generatedAt",
+                    "status",
+                    "checks",
+                    "latency",
+                    "slo",
+                    "alerts",
+                    "series",
+                    "routes",
+                    "pool",
+                    "process",
+                    "rateLimits"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`KITSUDEN_E_UNAUTHENTICATED`: Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`KITSUDEN_E_FORBIDDEN`: Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`KITSUDEN_E_RATE_LIMITED`: Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`KITSUDEN_E_INTERNAL`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-kitsuden-operation": {
+          "kon": "kon-health",
+          "id": "health-report",
+          "access": "session",
+          "scope": "kon:health:health-report",
+          "grantedBy": [
+            "kon:health:health-report",
+            "health:*",
+            "admin"
+          ],
+          "roles": [
+            "admin"
+          ],
+          "sensitive": false,
+          "readOnly": true,
+          "idempotent": true,
+          "errors": [
+            "KITSUDEN_E_UNAUTHENTICATED",
+            "KITSUDEN_E_FORBIDDEN",
+            "KITSUDEN_E_RATE_LIMITED",
+            "KITSUDEN_E_INTERNAL"
+          ],
+          "mcp": {
+            "excluded": "Operations panel for administrators: the API's health is read by a human."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "@kitsuden/sdk",
+            "source": "import { createKitsuden } from \"@kitsuden/sdk\";\n\nconst kitsuden = createKitsuden(); // KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nconst res = await kitsuden.health.healthReport();\nif (res.kind === \"ok\") console.log(res.data);"
+          },
+          {
+            "lang": "python",
+            "label": "kitsuden (Python)",
+            "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.health.health_report()\nif res.ok:\n    print(res.data)"
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Not an MCP tool",
+            "label": "Not an MCP tool",
+            "color": "#6b7280"
+          }
+        ]
+      }
+    },
+    "/admin/kon-config/{kon}": {
+      "get": {
+        "operationId": "config.kon-config",
+        "summary": "A kon's settings (admin)",
+        "description": "The form of the kon's settings (its `konConfigSchema` as typed fields), the values the active grimoire declares, the ones saved from the panel, what the kon will be built with on the next start and what this process runs with. `pendingRestart` says the saved values are not running yet.",
+        "tags": [
+          "kon-config",
+          "kons"
+        ],
+        "parameters": [
+          {
+            "name": "kon",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kon": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "boolean",
+                              "string",
+                              "number",
+                              "enum"
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "default": {},
+                          "options": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "min": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "max": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "type",
+                          "label",
+                          "description",
+                          "default",
+                          "options",
+                          "min",
+                          "max"
+                        ]
+                      }
+                    },
+                    "grimoire": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "saved": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "effective": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "running": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "pendingRestart": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "kon",
+                    "name",
+                    "fields",
+                    "grimoire",
+                    "saved",
+                    "effective",
+                    "running",
+                    "pendingRestart"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`KITSUDEN_E_BAD_REQUEST`: Bad request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`KITSUDEN_E_UNAUTHENTICATED`: Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`KITSUDEN_E_FORBIDDEN`: Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`KITSUDEN_E_NOT_FOUND`: Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`KITSUDEN_E_VALIDATION`: Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`KITSUDEN_E_RATE_LIMITED`: Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`KITSUDEN_E_INTERNAL`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-kitsuden-operation": {
+          "kon": "kon-config",
+          "id": "kon-config",
+          "access": "session",
+          "scope": "kon:config:kon-config",
+          "grantedBy": [
+            "kon:config:kon-config",
+            "config:*",
+            "admin"
+          ],
+          "roles": [
+            "admin"
+          ],
+          "sensitive": false,
+          "readOnly": true,
+          "idempotent": true,
+          "errors": [
+            "KITSUDEN_E_VALIDATION",
+            "KITSUDEN_E_BAD_REQUEST",
+            "KITSUDEN_E_NOT_FOUND",
+            "KITSUDEN_E_UNAUTHENTICATED",
+            "KITSUDEN_E_FORBIDDEN",
+            "KITSUDEN_E_RATE_LIMITED",
+            "KITSUDEN_E_INTERNAL"
+          ],
+          "mcp": {
+            "excluded": "A kon's settings switch parts of it on (some open connections to external services): a human administrator sets them."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "@kitsuden/sdk",
+            "source": "import { createKitsuden } from \"@kitsuden/sdk\";\n\nconst kitsuden = createKitsuden(); // KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nconst res = await kitsuden.config.konConfig({ kon: \"<kon>\" });\nif (res.kind === \"ok\") console.log(res.data);"
+          },
+          {
+            "lang": "python",
+            "label": "kitsuden (Python)",
+            "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.config.kon_config(kon=\"<kon>\")\nif res.ok:\n    print(res.data)"
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Not an MCP tool",
+            "label": "Not an MCP tool",
+            "color": "#6b7280"
+          }
+        ]
+      },
+      "put": {
+        "operationId": "config.set-kon-config",
+        "summary": "Save a kon's settings (admin)",
+        "description": "Saves the panel's values for the kon's settings, checked against its `konConfigSchema` (an unknown key or a wrong type is refused with the field's error). `null` clears a value, so the grimoire's or the kon's default applies again. The values replace what was saved before. They take effect on the next start of the API (`pendingRestart`).",
+        "tags": [
+          "kon-config",
+          "kons"
+        ],
+        "parameters": [
+          {
+            "name": "kon",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Optional. Repeating this operation already leaves the same state.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "values": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "values"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kon": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "boolean",
+                              "string",
+                              "number",
+                              "enum"
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "default": {},
+                          "options": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "min": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "max": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "type",
+                          "label",
+                          "description",
+                          "default",
+                          "options",
+                          "min",
+                          "max"
+                        ]
+                      }
+                    },
+                    "grimoire": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "saved": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "effective": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "running": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "pendingRestart": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "kon",
+                    "name",
+                    "fields",
+                    "grimoire",
+                    "saved",
+                    "effective",
+                    "running",
+                    "pendingRestart"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`KITSUDEN_E_BAD_REQUEST`: Bad request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`KITSUDEN_E_UNAUTHENTICATED`: Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`KITSUDEN_E_FORBIDDEN`: Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`KITSUDEN_E_NOT_FOUND`: Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`KITSUDEN_E_VALIDATION`: Validation failed; `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`: Idempotency-Key reused with a different request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`KITSUDEN_E_RATE_LIMITED`: Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`KITSUDEN_E_INTERNAL`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-kitsuden-operation": {
+          "kon": "kon-config",
+          "id": "set-kon-config",
+          "access": "session",
+          "scope": "kon:config:set-kon-config",
+          "grantedBy": [
+            "kon:config:set-kon-config",
+            "config:*",
+            "admin"
+          ],
+          "roles": [
+            "admin"
+          ],
+          "sensitive": false,
+          "readOnly": false,
+          "idempotent": true,
+          "errors": [
+            "KITSUDEN_E_VALIDATION",
+            "KITSUDEN_E_BAD_REQUEST",
+            "KITSUDEN_E_NOT_FOUND",
+            "KITSUDEN_E_UNAUTHENTICATED",
+            "KITSUDEN_E_FORBIDDEN",
+            "KITSUDEN_E_IDEMPOTENCY_KEY_REUSED",
+            "KITSUDEN_E_RATE_LIMITED",
+            "KITSUDEN_E_INTERNAL"
+          ],
+          "mcp": {
+            "excluded": "A kon's settings switch parts of it on (some open connections to external services): a human administrator sets them."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "@kitsuden/sdk",
+            "source": "import { createKitsuden } from \"@kitsuden/sdk\";\n\nconst kitsuden = createKitsuden(); // KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nconst res = await kitsuden.config.setKonConfig({ kon: \"<kon>\", body: { values: {} } });\nif (res.kind === \"ok\") console.log(res.data);"
+          },
+          {
+            "lang": "python",
+            "label": "kitsuden (Python)",
+            "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.config.set_kon_config(kon=\"<kon>\", body={\"values\": {}})\nif res.ok:\n    print(res.data)"
           }
         ],
         "x-badges": [

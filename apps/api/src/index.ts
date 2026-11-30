@@ -179,8 +179,10 @@ import { docsRoutes } from "./routes/docs";
 import { dynamicDocsRouter } from "./routes/docs-dynamic";
 import { functionsRoutes } from "./routes/functions";
 import { graphqlRoutes, invalidateGraphQLCache } from "./routes/graphql";
+import { healthRoutes } from "./routes/health";
 import { inlineRelationsRoutes } from "./routes/inline-relations";
 import konAssetsRoutes from "./routes/kon-assets";
+import { konConfigRoutes } from "./routes/kon-config";
 import { mailRoutes } from "./routes/mail";
 import { mcpRoutes } from "./routes/mcp";
 import {
@@ -1197,6 +1199,9 @@ app.route(EXTERNAL_MCP_ROUTE, externalMcpRoutes);
 app.route(EXTERNAL_MCP_OAUTH_ROUTE, externalMcpOAuthRoutes);
 // Logged requests: actor, kon, operation, database time, blocks.
 app.route("/api/admin/requests", tracesRoutes);
+// The API's own health for the panel: SLOs, latency, alerts, pool and memory.
+app.route("/api/admin/health", healthRoutes);
+app.route("/api/admin/kon-config", konConfigRoutes);
 // The agent audit hash chain: verify it and read its head (lib/audit-chain.ts).
 app.route(AUDIT_CHAIN_ROUTE, auditChainRoutes);
 // Agent identities, keys, scopes, quotas and sponsors are changed by humans
@@ -1349,6 +1354,13 @@ await announceSetupTokenAtBoot();
 
 // ── The configuration seeds the database, and from then on the database rules ──
 //
+// The kons import `@kitsuden/engine`: in the bundle that must be THIS engine, not a
+// second copy from sources (see lib/kon-engine-alias.ts). Before any kon is imported.
+{
+  const { shareEngineWithKons } = await import("./lib/kon-engine-alias");
+  shareEngineWithKons();
+}
+
 // `kitsuden.config.ts` says which kons come on BY DEFAULT; the `modules`
 // table says what is on NOW. Before, both were read as if they were
 // the same, and the file ended up overwriting what the user changed in the

@@ -111,6 +111,16 @@
   const labelStep = $derived(
     Math.max(1, Math.ceil(data.length / Math.max(1, Math.floor(plotWidth / 64))))
   );
+  /**
+   * Which x labels are drawn: every `labelStep`-th one and always the last. The last is anchored
+   * at its end, so it reaches back about a label's width; a regular label closer than one and a
+   * half steps would print over it ("02:27 AM02:32 AM"), and gives way.
+   */
+  const labelled = (i: number) => {
+    const last = data.length - 1;
+    if (i === last) return true;
+    return i % labelStep === 0 && last - i >= Math.ceil(labelStep * 1.5);
+  };
 
   /** A series' path; a gap (missing value) breaks the line instead of inventing a zero. */
   function linePath(si: number) {
@@ -248,7 +258,7 @@
         >
       {/each}
       {#each data as _, i (i)}
-        {#if i % labelStep === 0 || i === data.length - 1}
+        {#if labelled(i)}
           <text
             x={xOf(i)}
             y={height - 8}

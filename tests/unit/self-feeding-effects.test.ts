@@ -59,7 +59,8 @@ describe("the list template does not reload itself", () => {
   });
 
   it("the load does not read the list it has just assigned", () => {
-    const load = source.slice(source.indexOf("async function load()"));
+    // `load()` or `load(quiet = false)`: the body is what matters.
+    const load = source.slice(source.search(/async function load\(/));
     const body = load.slice(0, load.indexOf("\n  }\n") + 4);
     expect(body).toContain("rows = result.rows;");
     // After the assignment, the function works on `result` / local values, not on `rows`.

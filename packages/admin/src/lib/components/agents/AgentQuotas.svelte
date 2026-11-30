@@ -129,7 +129,7 @@
                 valueText={usedText}
                 variant={percentage(q.used, q.limit) >= 90 ? "error" : "default"}
               />
-              <p class="text-[11px] text-kitsuden-subtle">{q.help}</p>
+              <p class="text-xs text-kitsuden-subtle">{q.help}</p>
             </Card>
           {/each}
         </div>
@@ -163,13 +163,13 @@
                       percent: s.r.savedPercent,
                     })}
                   </div>
-                  <p class="text-[11px] text-kitsuden-subtle">
+                  <p class="text-xs text-kitsuden-subtle">
                     {t("agentQuotas.savingsBytes", {
                       saved: integer(s.r.savedBytes),
                       total: integer(s.r.jsonBytes),
                     })}
                   </p>
-                  <p class="text-[11px] text-kitsuden-subtle">
+                  <p class="text-xs text-kitsuden-subtle">
                     {t("agentQuotas.savingsResponses", {
                       count: integer(s.r.responses),
                       compacted: integer(s.r.compacted),

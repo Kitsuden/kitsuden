@@ -722,7 +722,7 @@
                     <a href={"/g/kon-games"} class="hover:text-kitsuden-accent transition-colors">
                       {game.title}
                     </a>
-                    <div class="text-xs text-kitsuden-subtle">/{game.slug}</div>
+                    <div class="text-xs text-kitsuden-subtle ta-data">/{game.slug}</div>
                   </TableCell>
                   <TableCell class="px-4 py-2.5">
                     <Badge variant={statusVariant(game.status)}>{game.status}</Badge>
@@ -915,7 +915,9 @@
                     <TableCell class="px-4 py-2.5 font-medium text-kitsuden-text">
                       {c.title}
                     </TableCell>
-                    <TableCell class="px-4 py-2.5 text-kitsuden-text-dim">/{c.slug}</TableCell>
+                    <TableCell class="px-4 py-2.5 text-kitsuden-text-dim ta-data">
+                      /{c.slug}
+                    </TableCell>
                     <TableCell class="px-4 py-2.5 text-kitsuden-text-dim">
                       {c.displayOrder ?? 0}
                     </TableCell>
@@ -1032,7 +1034,7 @@
                   <TableCell class="px-4 py-2.5 font-medium text-kitsuden-text">
                     {p.name}
                   </TableCell><TableCell class="px-4 py-2.5 text-kitsuden-text-dim">
-                    /{p.slug}
+                    <span class="ta-data">/{p.slug}</span>
                   </TableCell><TableCell class="px-4 py-2.5 text-kitsuden-text-dim">
                     {p.manufacturer || "-"}
                   </TableCell><TableCell class="px-4 py-2.5 text-kitsuden-text-dim">
@@ -1128,7 +1130,9 @@
                   class="border-b border-kitsuden-border/50 hover:bg-kitsuden-muted/10 transition-colors"
                 >
                   <TableCell class="px-4 py-2.5 font-medium text-kitsuden-text">{t.name}</TableCell>
-                  <TableCell class="px-4 py-2.5 text-kitsuden-text-dim">/{t.slug}</TableCell>
+                  <TableCell class="px-4 py-2.5 text-kitsuden-text-dim ta-data">
+                    /{t.slug}
+                  </TableCell>
                   <TableCell class="px-4 py-2.5">
                     {#if t.color}<span class="inline-flex items-center gap-1.5">
                         <span
