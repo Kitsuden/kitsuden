@@ -3,30 +3,34 @@
  *
  * The panel's form reads the kon's `konConfigSchema` as fields, saves what an
  * administrator sets in `modules.settings.config` (keeping the module's other settings),
- * refuses unknown keys and wrong types, and the next start reads the saved values
- * (`panelKonConfig`, layered over the grimoire's in loadKons). The kon used is
- * kon-broadcast, whose schema says what each setting does.
+ * refuses unknown keys and wrong types, and the next start builds each kon with the
+ * grimoire's settings and the saved ones over them (`startupKonConfig`).
  *
- * The test database is shared: the module row is put back as it was.
+ * The kon is a fixture (tests/fixtures/kon-config-fixture: a kon.json and no code), declared
+ * through KITSUDEN_KONS AFTER the app has started, so nothing tries to load it and the test
+ * does not depend on which kons a clone has installed. Its module row is removed afterwards.
  */
+
+import { join } from "node:path";
 
 import { describe, it, expect, beforeAll, afterAll } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
 
 import { db } from "../db";
 import { modules } from "../db/schema";
-import { panelKonConfig } from "../lib/module-loader";
+import { forgetInstalledKons } from "../lib/installed-kons";
+import { panelKonConfig, startupKonConfig } from "../lib/module-loader";
 
 import { isDatabaseAvailable, generateTestId, enterAs } from "./setup";
 
-const KON = "kon-broadcast";
+const KON = "kon-config-fixture";
+const FIXTURE = join(import.meta.dir, "fixtures", KON);
 
 let dbAvailable = false;
 let appInstance: any = null;
 let admin = "";
 let editor = "";
-/** The kon's module row before the tests (null: there was none). */
-let original: typeof modules.$inferSelect | null = null;
+let previousKons: string | undefined;
 const extraKeys: string[] = [];
 
 function req(path: string, cookie: string, opts: RequestInit = {}): Request {
@@ -52,8 +56,8 @@ const put = (values: Record<string, unknown>, cookie = admin) =>
   call(`/${KON}`, cookie, { method: "PUT", body: JSON.stringify({ values }) });
 
 async function row() {
-  const rows = await db.select().from(modules);
-  return rows.find((r) => r.key === KON || r.key === "broadcast") ?? null;
+  const [r] = await db.select().from(modules).where(eq(modules.key, KON));
+  return r ?? null;
 }
 
 describe("Kon settings HTTP (DB)", () => {
@@ -61,7 +65,10 @@ describe("Kon settings HTTP (DB)", () => {
     dbAvailable = await isDatabaseAvailable();
     if (!dbAvailable) return;
     appInstance = (await import("../index")).app;
-    original = await row();
+    // Only now: the app has already loaded its kons, so the fixture is never loaded.
+    previousKons = process.env.KITSUDEN_KONS;
+    process.env.KITSUDEN_KONS = [previousKons, `${KON}=${FIXTURE}`].filter(Boolean).join(",");
+    forgetInstalledKons();
     ({ cookie: admin } = await enterAs(appInstance, {
       email: `kon-config-${generateTestId()}@example.com`,
       password: "TestPassword123!",
@@ -74,19 +81,15 @@ describe("Kon settings HTTP (DB)", () => {
       name: "Kon Config Editor",
       role: "editor",
     }));
-  });
+    // Starting the app (when no other file has) takes longer than bun's 5 s for a hook.
+  }, 60_000);
 
   afterAll(async () => {
+    if (previousKons === undefined) delete process.env.KITSUDEN_KONS;
+    else process.env.KITSUDEN_KONS = previousKons;
+    forgetInstalledKons();
     if (!dbAvailable) return;
-    if (original) {
-      await db
-        .update(modules)
-        .set({ settings: original.settings })
-        .where(eq(modules.key, original.key));
-    } else {
-      await db.delete(modules).where(eq(modules.key, KON));
-    }
-    if (extraKeys.length) await db.delete(modules).where(inArray(modules.key, extraKeys));
+    await db.delete(modules).where(inArray(modules.key, [KON, ...extraKeys]));
   });
 
   it("only an administrator reads or writes a kon's settings", async () => {
@@ -96,52 +99,74 @@ describe("Kon settings HTTP (DB)", () => {
     expect((await put({ enableGames: true }, editor)).status).toBe(403);
   });
 
-  it("GET gives the schema as fields, and an unknown kon is a 404", async () => {
+  it("GET gives the schema as fields (short and typed forms), and an unknown kon is a 404", async () => {
     if (!dbAvailable) return;
     const r = await call(`/${KON}`);
     expect(r.status).toBe(200);
     const byKey = Object.fromEntries(r.body.fields.map((f: any) => [f.key, f]));
-    expect(byKey.enableGames).toMatchObject({ type: "boolean" });
-    expect(byKey.gameProfile).toMatchObject({ type: "string" });
-    expect(r.body).toHaveProperty("grimoire");
-    expect(r.body).toHaveProperty("running");
+    // A sentence whose key reads as a yes/no.
+    expect(byKey.enableGames).toMatchObject({
+      type: "boolean",
+      label: "Enable games",
+      default: false,
+    });
+    expect(byKey.gameProfile).toMatchObject({
+      type: "string",
+      label: "Game profile",
+      default: "1v1",
+    });
+    expect(byKey.mode).toMatchObject({ type: "enum", options: ["fast", "safe"], default: "safe" });
+    expect(r.body.saved).toEqual({});
     expect((await call("/kon-does-not-exist")).status).toBe(404);
   });
 
   it("PUT saves the values in modules.settings.config, keeping the module's other settings", async () => {
     if (!dbAvailable) return;
-    // Something else the module keeps in its settings, which a save must not drop.
-    const before = await row();
-    if (before) {
-      await db
-        .update(modules)
-        .set({ settings: { ...(before.settings ?? {}), keepMe: "yes" } })
-        .where(eq(modules.key, before.key));
-    }
+    // A module row that keeps something else in its settings, which a save must not drop.
+    await db.insert(modules).values({
+      key: KON,
+      name: "Config fixture",
+      category: "optional",
+      enabled: false,
+      settings: { keepMe: "yes" },
+    });
 
-    const r = await put({ enableGames: true, gameProfile: "lol" });
+    const r = await put({ enableGames: true, gameProfile: "lol", mode: "fast" });
     expect(r.status).toBe(200);
-    expect(r.body.saved).toEqual({ enableGames: true, gameProfile: "lol" });
+    expect(r.body.saved).toEqual({ enableGames: true, gameProfile: "lol", mode: "fast" });
     expect(r.body.effective).toMatchObject({ enableGames: true, gameProfile: "lol" });
-    // This process was built with other values: the change waits for a restart.
+    // This process was built without them: they wait for a restart.
     expect(r.body.pendingRestart).toBe(true);
 
     const stored = await row();
-    expect(stored).not.toBeNull();
-    expect((stored!.settings as any).config).toEqual({ enableGames: true, gameProfile: "lol" });
-    if (before) expect((stored!.settings as any).keepMe).toBe("yes");
+    expect((stored!.settings as any).config).toEqual({
+      enableGames: true,
+      gameProfile: "lol",
+      mode: "fast",
+    });
+    expect((stored!.settings as any).keepMe).toBe("yes");
+    // Saving settings never switches the kon on.
+    expect(stored!.enabled).toBe(false);
 
-    // What the next start reads.
-    const next = await panelKonConfig();
-    expect(next[KON]).toEqual({ enableGames: true, gameProfile: "lol" });
+    // What the next start builds the kon with.
+    expect((await panelKonConfig())[KON]).toEqual({
+      enableGames: true,
+      gameProfile: "lol",
+      mode: "fast",
+    });
+    expect((await startupKonConfig(null))[KON]).toEqual({
+      enableGames: true,
+      gameProfile: "lol",
+      mode: "fast",
+    });
   });
 
-  it("refuses an unknown key or a wrong type, and changes nothing", async () => {
+  it("refuses an unknown key, a wrong type or a value off the list, and changes nothing", async () => {
     if (!dbAvailable) return;
     const before = (await row())!.settings;
-    const r = await put({ enableGamse: true, enableGames: "yes" });
+    const r = await put({ enableGamse: true, enableGames: "yes", mode: "slow" });
     expect(r.status).toBe(422);
-    expect(Object.keys(r.body.errors).sort()).toEqual(["enableGames", "enableGamse"]);
+    expect(Object.keys(r.body.errors).sort()).toEqual(["enableGames", "enableGamse", "mode"]);
     expect((await row())!.settings).toEqual(before);
   });
 
@@ -150,7 +175,7 @@ describe("Kon settings HTTP (DB)", () => {
     const r = await put({});
     expect(r.status).toBe(200);
     expect(r.body.saved).toEqual({});
-    expect((await row())!.settings as any).toMatchObject({ config: {} });
+    expect((await row())!.settings as any).toMatchObject({ config: {}, keepMe: "yes" });
     expect((await panelKonConfig())[KON]).toBeUndefined();
   });
 

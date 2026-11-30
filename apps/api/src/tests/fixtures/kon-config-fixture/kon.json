@@ -1,0 +1,11 @@
+{
+  "id": "kon-config-fixture",
+  "name": "Config fixture",
+  "version": "0.0.0",
+  "description": "A kon with settings and no code, for the kon-config tests. Never loaded.",
+  "konConfigSchema": {
+    "enableGames": "Store each game separately. Off by default.",
+    "gameProfile": { "type": "string", "label": "Game profile", "default": "1v1" },
+    "mode": { "type": "enum", "enum": ["fast", "safe"], "default": "safe" }
+  }
+}

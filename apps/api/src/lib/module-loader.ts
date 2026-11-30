@@ -813,6 +813,17 @@ export async function panelKonConfig(): Promise<Record<string, Record<string, un
   }
 }
 
+/** What each kon is built with at startup: the grimoire's settings, then the panel's over them. */
+export async function startupKonConfig(
+  activeGrimoire: string | null | undefined,
+  workspaceRoot?: string
+): Promise<Record<string, Record<string, unknown>>> {
+  return layerKonConfig(
+    activeGrimoire ? await getGrimoireKonConfig(activeGrimoire, workspaceRoot) : {},
+    await panelKonConfig()
+  );
+}
+
 export async function getGrimoireKonConfig(
   grimoireId: string,
   workspaceRoot?: string
@@ -1215,10 +1226,7 @@ export async function loadKons(app: Hono<any>, existingContext?: KonContext): Pr
   // The grimoire's opinion on each kon, then what an administrator saved from the panel
   // (`modules.settings.config`, see lib/kon-config.ts), BEFORE instantiating routers: a
   // kon reads its configuration when constructed, not afterwards.
-  context.konConfig = layerKonConfig(
-    activeGrimoire ? await getGrimoireKonConfig(activeGrimoire, workspaceRoot) : {},
-    await panelKonConfig()
-  );
+  context.konConfig = await startupKonConfig(activeGrimoire, workspaceRoot);
   runningKonConfig = context.konConfig;
 
   const loaded: string[] = [];
