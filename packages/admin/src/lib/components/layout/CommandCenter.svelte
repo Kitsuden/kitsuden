@@ -7,13 +7,16 @@
 
   It lists pages, "New …" actions, recently opened records (real history, per user) and,
   while typing, records found in the datasets (their own search endpoint) and the models.
+  Each result has its icon (a page its sidebar icon; create, recent, record, help their own)
+  and is found in either language: "crear" finds "Create", "new" finds "Nuevo".
   What it lists is built in `$lib/palette.ts`.
 -->
 <script lang="ts">
+  import { Clock, FileText, Keyboard, Plus } from "lucide-svelte";
   import { onMount } from "svelte";
 
   import { api } from "$lib/api";
-  import { t } from "$lib/i18n";
+  import { otherLanguages, t, tIn } from "$lib/i18n";
   import { jumpTargets, type NavGroup } from "$lib/nav";
   import {
     createItems,
@@ -29,7 +32,9 @@
   import type { RecentItem } from "$lib/recent";
   import { listModels, modelPath, type MountedModel } from "$lib/services/models";
   import { datasetStore } from "$lib/states/datasets.svelte";
-  import { Command, Kbd, Sheet } from "$lib/tallao";
+  import { Command, Kbd, Sheet, type CommandItem } from "$lib/tallao";
+
+  import NavIcon from "./NavIcon.svelte";
 
   import { goto } from "$app/navigation";
 
@@ -65,9 +70,17 @@
     }
   });
 
+  /** The panel's other languages, for search words. */
+  const also = $derived(
+    otherLanguages().map(
+      (language) => (key: string, params?: Record<string, unknown>) => tIn(language, key, params)
+    )
+  );
+  const KIND_ICON = { create: Plus, recent: Clock, record: FileText, help: Keyboard } as const;
+
   const items = $derived<PaletteItem[]>([
     ...(query.trim() ? recordItems(found, query.trim(), t) : recentItems(recent, t)),
-    ...pageItems(groups, t),
+    ...pageItems(groups, t, also),
     ...createItems(
       {
         datasets: datasetStore.datasets.map((d) => ({ id: d.id, name: d.name, slug: d.slug })),
@@ -80,13 +93,16 @@
         isAdmin,
         datasetsOn,
       },
-      t
+      t,
+      also
     ),
     {
       id: "help:shortcuts",
       label: t("palette.shortcuts"),
       group: t("palette.groupHelp"),
       shortcut: "?",
+      icon: "help",
+      keywords: also.map((tr) => tr("palette.shortcuts")),
       onSelect: () => (helpOpen = true),
     },
   ]);
@@ -224,7 +240,17 @@
   placeholder={t("palette.placeholder")}
   label={t("palette.label")}
   emptyText={(q) => t("palette.empty", { query: q })}
-/>
+>
+  {#snippet leading(item: CommandItem)}
+    {@const icon = (item as PaletteItem).icon}
+    {#if icon && icon in KIND_ICON}
+      {@const Kind = KIND_ICON[icon as keyof typeof KIND_ICON]}
+      <Kind size={16} aria-hidden="true" class="kitsuden-palette-icon" />
+    {:else if icon}
+      <span class="kitsuden-palette-icon"><NavIcon name={icon} size={16} /></span>
+    {/if}
+  {/snippet}
+</Command>
 
 <Sheet bind:open={helpOpen} title={t("palette.shortcuts")} size="sm">
   <div class="kitsuden-keys" data-testid="shortcuts-sheet">
@@ -240,6 +266,25 @@
       </div>
       <div>
         <dt>{t("palette.keyClose")}</dt>
+        <dd><Kbd keys={["Esc"]} /></dd>
+      </div>
+    </dl>
+    <h3>{t("palette.keysLists")}</h3>
+    <dl data-testid="keys-lists">
+      <div>
+        <dt>{t("palette.keyRowNextPrev")}</dt>
+        <dd><Kbd keys={["j"]} /> <Kbd keys={["k"]} /> <Kbd keys={["↓"]} /> <Kbd keys={["↑"]} /></dd>
+      </div>
+      <div>
+        <dt>{t("palette.keyRowOpen")}</dt>
+        <dd><Kbd keys={["Enter"]} /></dd>
+      </div>
+      <div>
+        <dt>{t("palette.keyRowSelect")}</dt>
+        <dd><Kbd keys={["x"]} /></dd>
+      </div>
+      <div>
+        <dt>{t("palette.keyRowRelease")}</dt>
         <dd><Kbd keys={["Esc"]} /></dd>
       </div>
     </dl>
@@ -271,6 +316,12 @@
 </Sheet>
 
 <style>
+  :global(.kitsuden-palette-icon) {
+    display: inline-flex;
+    flex-shrink: 0;
+    color: rgb(var(--kitsuden-subtle));
+  }
+
   .kitsuden-keys h3 {
     margin: 1.25rem 0 0.5rem;
     font-size: 0.75rem;

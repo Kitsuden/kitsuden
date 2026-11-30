@@ -3,7 +3,13 @@
   table, a model, or a list the API returns whole).
 
     FilterBar (+ SavedViews)  chips generated from the model's fields, search when the API has it
-    SelectionBar              bulk actions: the model's own, then Export and Delete
+    SelectionBar              bulk actions: the model's own, then Export and Delete; it floats
+                              at the bottom, after the list
+    Keyboard                  j/k or ↑/↓ move between rows, Enter opens, x selects, e edits,
+                              Esc lets go
+    RecordPanel (`panel`)     a click on a row's title, Enter or e open the record in a side
+                              panel over the list (`?record=<id>`), to read and edit it there;
+                              a middle or Ctrl click still opens the full page
     DataTable                 the title cell links to the record; a pinned "⋯" row menu;
                               density toggle; column chooser; skeleton rows while loading
     Pagination
@@ -13,7 +19,7 @@
   (`$lib/list/saved-views`). The page above owns the header (`<Page>`); this owns the rest.
 -->
 <script lang="ts">
-  import { untrack, type Snippet } from "svelte";
+  import { tick, untrack, type Snippet } from "svelte";
 
   import { getUser } from "$lib/auth.svelte";
   import { confirmDialog } from "$lib/confirm.svelte";
@@ -50,10 +56,13 @@
     type DataSort,
     type SavedView,
   } from "$lib/tallao";
+  import { viewTransition } from "$lib/tallao/motion";
 
+  import ImportDialog from "./ImportDialog.svelte";
   import ListCell from "./ListCell.svelte";
+  import RecordPanel from "./RecordPanel.svelte";
 
-  import { goto } from "$app/navigation";
+  import { afterNavigate, goto } from "$app/navigation";
   import { page } from "$app/state";
 
   interface Props {
@@ -85,6 +94,17 @@
     pending?: boolean;
     loadError?: string | null;
     onRetry?: () => void;
+    /**
+     * Open a record in the side panel instead of leaving the list: for sources whose record
+     * page is the generic one (the panel shows the same form and history).
+     */
+    panel?: boolean;
+    /**
+     * Where the row keys listen: the whole page (an admin list), or only the table (`true`:
+     * a list inside a kon's own view, where the page would see the view's host, not the
+     * field a key was typed in).
+     */
+    keyboard?: true | "page";
   }
 
   let {
@@ -103,6 +123,8 @@
     pending = false,
     loadError = null,
     onRetry,
+    panel = false,
+    keyboard = "page",
   }: Props = $props();
 
   // ── What the model gives: filters and columns ────────────────────────────────────
@@ -169,9 +191,10 @@
   let selected = $state<string[]>([]);
   let request = 0;
 
-  async function load() {
+  /** `quiet`: keep the rows on screen while asking again (after a save in the panel). */
+  async function load(quiet = false) {
     const id = ++request;
-    loading = true;
+    if (!quiet) loading = true;
     error = null;
     if (pending) return;
     try {
@@ -299,9 +322,92 @@
       busy = false;
     }
   }
+  // ── The side panel ───────────────────────────────────────────────────────────────
+  const RECORD_KEY = "record";
+  const openId = $derived(panel ? page.url.searchParams.get(RECORD_KEY) : null);
+  let editing = $state(false);
+  /** The panel was opened from here: closing it steps back instead of adding a history entry. */
+  let pushed = false;
+
+  function urlWithRecord(id: string | null): string {
+    const url = new URL(page.url.href);
+    if (id) url.searchParams.set(RECORD_KEY, id);
+    else url.searchParams.delete(RECORD_KEY);
+    return `${url.pathname}${url.search}${url.hash}`;
+  }
+
+  /** Where the panel goes: another record replaces the entry, closing steps back. */
+  /** Closing: the focus goes back to the row of the last record seen, once the URL settled. */
+  let refocus: HTMLElement | null = null;
+  afterNavigate(() => {
+    const el = refocus;
+    refocus = null;
+    if (el?.isConnected) requestAnimationFrame(() => el.focus());
+  });
+
+  async function panelTo(id: string | null) {
+    // `reset: false`: the scroll and the focus stay where they are.
+    const opts = { reset: false } as const;
+    if (id === null && openId) {
+      const row = rowById(openId);
+      refocus = row ? (titleLink(row) ?? null) : null;
+    }
+    if (id === null && pushed) {
+      pushed = false;
+      history.back();
+      return;
+    }
+    if (id === null) pushed = false;
+    await goto(urlWithRecord(id), { ...opts, replace: true });
+  }
+
+  const titleLink = (row: Row) => {
+    const href = hrefFor?.(row);
+    if (!href) return null;
+    return [...document.querySelectorAll<HTMLAnchorElement>("a.ta-datatable-link")].find(
+      (a) => a.getAttribute("href") === href
+    );
+  };
+
+  /** Opens a row in the panel; its title cell morphs into the panel's title. */
+  async function openRow(row: Row, edit = false) {
+    const id = source.rowId(row);
+    editing = edit;
+    if (openId === id) return;
+    const link = titleLink(row);
+    if (link) link.style.viewTransitionName = "kitsuden-record-title";
+    await viewTransition(async () => {
+      if (link) link.style.viewTransitionName = "";
+      pushed = !openId;
+      await goto(urlWithRecord(id), { reset: false, replace: !!openId });
+      await tick();
+    });
+    if (link) link.style.viewTransitionName = "";
+  }
+
+  /** A plain click on a title cell opens the panel; a middle or Ctrl click the full page. */
+  function onListClick(event: MouseEvent) {
+    if (!panel || event.defaultPrevented || event.button !== 0) return;
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element | null)?.closest?.("a.ta-datatable-link");
+    if (!link) return;
+    const href = link.getAttribute("href");
+    const row = rows.find((r) => hrefFor?.(r) === href);
+    if (!row) return;
+    event.preventDefault();
+    void openRow(row);
+  }
+
+  const rowById = (id: string) => rows.find((r) => source.rowId(r) === id);
+
+  // ── Import (the empty state's other way in) ──────────────────────────────────────
+  /** A list that can create records (a form) can take a CSV of them. */
+  const canImport = $derived(source.formFields.length > 0);
+  let importing = $state(false);
 </script>
 
-<div class="kitsuden-list" data-testid="list-view">
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="kitsuden-list" data-testid="list-view" onclick={onListClick}>
   <FilterBar
     filters={filterDefs}
     value={filters}
@@ -325,42 +431,6 @@
     {/snippet}
   </FilterBar>
 
-  {#if selected.length > 0}
-    <SelectionBar
-      total={rows.length}
-      selected={selected.length}
-      onToggleAll={(checked) => (selected = checked ? rows.map((r) => source.rowId(r)) : [])}
-      ariaLabel={t("list.bulkActions")}
-    >
-      {#snippet actions()}
-        {#each source.bulkActions ?? [] as action (action.id)}
-          <Button
-            size="sm"
-            variant={action.danger ? "danger-ghost" : "secondary"}
-            disabled={busy}
-            onclick={() => runBulk(action)}
-          >
-            {action.label}
-          </Button>
-        {/each}
-        <Button size="sm" variant="secondary" onclick={() => exportRows(selectedRows)}>
-          {t("list.export")}
-        </Button>
-        {#if canDelete}
-          <Button
-            size="sm"
-            variant="danger-ghost"
-            disabled={busy}
-            onclick={() => removeRows(selectedRows)}
-            data-testid="bulk-delete"
-          >
-            {t("common.delete")}
-          </Button>
-        {/if}
-      {/snippet}
-    </SelectionBar>
-  {/if}
-
   <DataTable
     caption={source.label}
     {rows}
@@ -380,6 +450,14 @@
     columnChooser
     rowHref={hrefFor}
     linkColumn={orderedFields[0]?.key}
+    {keyboard}
+    onRowOpen={panel ? (row) => openRow(row) : undefined}
+    onRowEdit={panel
+      ? (row) => openRow(row, true)
+      : (row) => {
+          const href = hrefFor?.(row);
+          if (href) void goto(href);
+        }}
     {loading}
     loadingRows={Math.min(pageSize, 8)}
     error={loadError ?? error}
@@ -477,18 +555,67 @@
           onClearFilters={() => navigate({ ...urlState, filters: {}, page: 1 })}
         />
       {:else}
+        <!-- An empty list offers both ways to fill it: one record, or a file of them. -->
         <EmptyState
           size="sm"
           level={null}
           title={emptyTitle ?? t("list.emptyTitle", { name: source.label })}
           description={emptyDescription ?? t("list.emptyDescription")}
-          actionLabel={newHref || onNew ? t("list.newOne", { name: source.singular }) : undefined}
-          actionHref={newHref}
-          onAction={newHref ? undefined : onNew}
-        />
+        >
+          {#snippet actions()}
+            {#if canImport}
+              <Button variant="secondary" size="sm" onclick={() => (importing = true)}>
+                {t("importCsv.action")}
+              </Button>
+            {/if}
+            {#if newHref || onNew}
+              <Button size="sm" href={newHref} onclick={newHref ? undefined : onNew}>
+                {t("list.newOne", { name: source.singular })}
+              </Button>
+            {/if}
+          {/snippet}
+        </EmptyState>
       {/if}
     {/snippet}
   </DataTable>
+
+  <!-- After the list, floating: checking a row does not push the list down. -->
+  {#if selected.length > 0}
+    <SelectionBar
+      floating
+      total={rows.length}
+      selected={selected.length}
+      onToggleAll={(checked) => (selected = checked ? rows.map((r) => source.rowId(r)) : [])}
+      ariaLabel={t("list.bulkActions")}
+    >
+      {#snippet actions()}
+        {#each source.bulkActions ?? [] as action (action.id)}
+          <Button
+            size="sm"
+            variant={action.danger ? "danger-ghost" : "secondary"}
+            disabled={busy}
+            onclick={() => runBulk(action)}
+          >
+            {action.label}
+          </Button>
+        {/each}
+        <Button size="sm" variant="secondary" onclick={() => exportRows(selectedRows)}>
+          {t("list.export")}
+        </Button>
+        {#if canDelete}
+          <Button
+            size="sm"
+            variant="danger-ghost"
+            disabled={busy}
+            onclick={() => removeRows(selectedRows)}
+            data-testid="bulk-delete"
+          >
+            {t("common.delete")}
+          </Button>
+        {/if}
+      {/snippet}
+    </SelectionBar>
+  {/if}
 
   {#if pageCount > 1}
     <div class="kitsuden-list-foot">
@@ -501,6 +628,33 @@
         onchange={(next) => navigate({ ...urlState, page: next })}
       />
     </div>
+  {/if}
+
+  {#if canImport}
+    <ImportDialog
+      bind:open={importing}
+      {source}
+      onImported={(n) => {
+        toast.success(t("importCsv.done", { n }));
+        void load(true);
+      }}
+    />
+  {/if}
+
+  {#if panel}
+    <RecordPanel
+      {source}
+      id={openId}
+      ids={rows.map((r) => source.rowId(r))}
+      known={rowById}
+      hrefFor={(id) => {
+        const row = rowById(id);
+        return row ? hrefFor?.(row) : undefined;
+      }}
+      edit={editing}
+      onNavigate={(id) => panelTo(id)}
+      onSaved={() => load(true)}
+    />
   {/if}
 </div>
 

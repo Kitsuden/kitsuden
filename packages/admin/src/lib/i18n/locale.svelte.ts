@@ -69,6 +69,20 @@ function search(dic: Dictionary, key: string): string | undefined {
  * is missing too it returns the key, so the gap shows on screen instead of
  * staying blank.
  */
+/** A key in a given language, whatever the panel's (the palette searches both). */
+export function tIn(language: Language, key: string, params?: Record<string, unknown>): string {
+  const text = search(DICTIONARIES[language], key) ?? search(DICTIONARIES.en, key) ?? key;
+  if (!params) return text;
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) =>
+    name in params ? String(params[name] ?? "") : whole
+  );
+}
+
+/** The panel's languages other than the current one. */
+export function otherLanguages(): Language[] {
+  return LANGUAGES.filter((l) => l !== status.language);
+}
+
 export function t(key: string, params?: Record<string, unknown>): string {
   const text = search(DICTIONARIES[status.language], key) ?? search(DICTIONARIES.en, key) ?? key;
   if (!params) return text;

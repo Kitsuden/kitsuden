@@ -427,7 +427,7 @@
                     <span class="font-medium text-kitsuden-text">{s.displayName}</span>
                   {/if}
                   {#if s.currentStreamTitle}
-                    <p class="text-[11px] text-kitsuden-subtle truncate max-w-[200px]">
+                    <p class="text-xs text-kitsuden-subtle truncate max-w-[200px]">
                       {s.currentStreamTitle}
                     </p>
                   {/if}

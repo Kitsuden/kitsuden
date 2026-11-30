@@ -190,9 +190,9 @@
                   <KeyRound size={14} class="text-kitsuden-subtle shrink-0" />
                   <span class="text-kitsuden-text">{k.name || t("agentKeys.unnamed")}</span>
                 </div>
-                <code class="text-[11px] text-kitsuden-subtle break-all">{k.prefix}</code>
+                <code class="text-xs text-kitsuden-subtle break-all">{k.prefix}</code>
                 {#if k.rotatedFrom}
-                  <div class="text-[11px] text-kitsuden-subtle">
+                  <div class="text-xs text-kitsuden-subtle">
                     {t("agentKeys.rotatedFromNote")}
                   </div>
                 {/if}

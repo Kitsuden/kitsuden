@@ -67,6 +67,7 @@
       bind:total
       {reloadKey}
       hrefFor={(row) => `${base}/${source!.rowId(row)}`}
+      panel
       newHref={source.formFields.length > 0 ? `${base}/new` : undefined}
       emptyDescription={source.formFields.length > 0
         ? t("entriesPage.emptyHint")

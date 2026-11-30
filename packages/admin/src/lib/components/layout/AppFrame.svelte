@@ -12,16 +12,18 @@
   content one padding and nothing else.
 -->
 <script lang="ts">
-  import { RefreshCw, Search } from "lucide-svelte";
+  import { Moon, RefreshCw, Search, Sun } from "lucide-svelte";
   import { onMount, untrack, type Snippet } from "svelte";
 
   import { getUser, isAdmin as currentUserIsAdmin, isStaff } from "$lib/auth.svelte";
   import { fetchAdminRegistry, hasCustomView } from "$lib/grimoire-loader";
-  import { t } from "$lib/i18n";
+  import { localeFormat, t } from "$lib/i18n";
   import { buildNav, currentEntry, trailFor, type NavEntry } from "$lib/nav";
   import { pageTitle } from "$lib/page";
   import { pageMeta } from "$lib/page-meta.svelte";
   import { recentStore, type RecentItem } from "$lib/recent";
+  import { environmentLine, statusItems, type HealthBody, type HealthPoll } from "$lib/status-line";
+  import { isLightTheme, toggleColorScheme } from "$lib/theme.svelte";
   import { approvals } from "$lib/states/approvals.svelte";
   import { moduleStore } from "$lib/states/modules.svelte";
   import {
@@ -31,6 +33,7 @@
     Button,
     Kbd,
     Sidebar,
+    StatusBar,
     Tooltip,
     type SidebarGroup,
     type SidebarItem,
@@ -50,13 +53,59 @@
   const currentPath = $derived(page.url.pathname);
 
   let paletteOpen = $state(false);
-  let apiOnline = $state<boolean | null>(null);
+
+  // ── The status bar: /api/health every 30 s while the tab is visible ─────────────────
+  const POLL_MS = 30_000;
+  let health = $state<HealthPoll | null>(null);
+  const apiOnline = $derived(health ? health.reachable : null);
+  const statusLine = $derived(statusItems(health, { admin: isAdmin, locale: localeFormat(), t }));
+
+  async function pollHealth() {
+    const API = import.meta.env.VITE_API_URL ?? "";
+    try {
+      // A 503 still carries the verdicts: read the body whatever the status.
+      const res = await fetch(`${API}/api/health`, { credentials: "include" });
+      const body = (await res.json().catch(() => null)) as HealthBody | null;
+      health = { body, reachable: true, at: new Date() };
+    } catch {
+      health = { body: null, reachable: false, at: new Date() };
+    }
+  }
+
+  onMount(() => {
+    void pollHealth();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void pollHealth();
+    }, POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void pollHealth();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  });
 
   /**
    * Kons that bring their own screens (a custom view or a Web Component), from the admin
    * registry. Until it answers, only the views bundled in the panel are known.
    */
-  let ownScreens = $state<Set<string>>(new Set());
+  // The last known menu, before the first render: the sidebar draws its groups at once and
+  // does not jump when /api/modules answers (an administrator's frame only).
+  if (currentUserIsAdmin()) moduleStore.hydrate();
+
+  const SCREENS_KEY = "kitsuden-own-screens";
+  /** The last registry seen, so the menu does not move when the real one arrives. */
+  const cachedScreens = (): Set<string> => {
+    try {
+      const list = JSON.parse(localStorage.getItem(SCREENS_KEY) ?? "[]");
+      return new Set(Array.isArray(list) ? list.filter((k) => typeof k === "string") : []);
+    } catch {
+      return new Set();
+    }
+  };
+  let ownScreens = $state<Set<string>>(cachedScreens());
   const bare = (key: string) => key.replace(/^kon-/, "");
   /** `system-tools` → "System tools": the last resort for a kon with no name. */
   const konWords = (key: string) => {
@@ -134,15 +183,6 @@
   onMount(() => (staff ? approvals.watch() : undefined));
 
   onMount(async () => {
-    const API = import.meta.env.VITE_API_URL ?? "";
-    fetch(`${API}/api/health`)
-      .then((res) => {
-        apiOnline = res.ok;
-        // Only the status matters; an unread body keeps the connection open.
-        void res.body?.cancel().catch(() => {});
-      })
-      .catch(() => (apiOnline = false));
-
     if (!currentUserIsAdmin()) return;
     // `whenLoaded`, not `fetchModules`: a page mounted inside this frame may have asked
     // already, and a second request would supersede the first.
@@ -158,6 +198,11 @@
           )
           .map((kon) => bare(kon.id))
       );
+      try {
+        localStorage.setItem(SCREENS_KEY, JSON.stringify([...ownScreens]));
+      } catch {
+        /* no storage: the next visit waits for the registry again */
+      }
     } catch {
       /* the menu keeps the kons under Data */
     }
@@ -251,6 +296,20 @@
   {/snippet}
 
   {#snippet topbar()}
+    {@const light = isLightTheme()}
+    <Button
+      variant="ghost"
+      size="sm"
+      ariaLabel={light ? t("shell.themeDark") : t("shell.themeLight")}
+      aria-pressed={light}
+      onclick={toggleColorScheme}
+      data-testid="theme-toggle"
+    >
+      {#if light}<Moon size={16} aria-hidden="true" />{:else}<Sun
+          size={16}
+          aria-hidden="true"
+        />{/if}
+    </Button>
     {@const label =
       apiOnline === null
         ? t("shell.apiChecking")
@@ -273,6 +332,15 @@
         </span>
       {/snippet}
     </Tooltip>
+  {/snippet}
+
+  {#snippet footer()}
+    <StatusBar items={statusLine} ariaLabel={t("statusLine.region")} data-testid="status-bar">
+      {#snippet end()}
+        {@const env = environmentLine(health?.body)}
+        {#if env}<span class="kitsuden-status-env ta-data">{env}</span>{/if}
+      {/snippet}
+    </StatusBar>
   {/snippet}
 
   {#snippet user()}
@@ -349,6 +417,15 @@
     margin: 0;
   }
 
+  .kitsuden-status-env {
+    color: rgb(var(--kitsuden-subtle));
+  }
+  /* A phone keeps the readings; the environment is on the Health page. */
+  @media (max-width: 639px) {
+    .kitsuden-status-env {
+      display: none;
+    }
+  }
   .kitsuden-api {
     display: inline-flex;
     align-items: center;

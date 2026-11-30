@@ -47,6 +47,12 @@ export const themes: ThemeConfig[] = [
       "--kitsuden-danger": "243 139 168",
       "--kitsuden-accent-dim": "116 156 222",
       "--kitsuden-accent-hover": "167 200 250",
+      // The floating level (style.css): glass over this palette.
+      "--ta-float": "24 24 37",
+      "--ta-float-alpha": "0.78",
+      "--ta-float-edge": "255 255 255",
+      "--ta-float-edge-alpha": "0.1",
+      "--ta-float-ring": "inset 0 1px 0 rgb(255 255 255 / 0.06)",
     },
   },
   {
@@ -84,6 +90,13 @@ export const themes: ThemeConfig[] = [
       // Darker than the accent, not lighter: on this theme the hover of a filled button
       // carries a white label, and hovered accent text sits on a light page.
       "--kitsuden-accent-hover": "20 66 160",
+      // The floating level on a light page: whiter glass, a dark hairline edge and a bright
+      // top line. 86% keeps the text on it at 4.5:1 without the blur.
+      "--ta-float": "255 255 255",
+      "--ta-float-alpha": "0.86",
+      "--ta-float-edge": "76 79 105",
+      "--ta-float-edge-alpha": "0.14",
+      "--ta-float-ring": "inset 0 1px 0 rgb(255 255 255 / 0.9)",
     },
   },
 ];
@@ -135,6 +148,53 @@ export function setTheme(themeId: string) {
     theme = themeId;
     localStorage.setItem("kitsuden-theme", themeId);
   }
+}
+
+/** The dark palette to come back to from latte: an explicit choice, or "default" (style.css). */
+const DARK_KEY = "kitsuden-theme-dark";
+
+/** Whether the light theme (latte) is on (reactive). */
+export function isLightTheme(): boolean {
+  return theme === "latte";
+}
+
+/**
+ * The top bar's light/dark switch. Light is latte; dark is the dark palette the user had
+ * before (mocha, or the panel's own violet from style.css when they never picked one), with
+ * the grimoire's branding applied again on top.
+ */
+export function toggleColorScheme(): void {
+  if (theme !== "latte") {
+    try {
+      localStorage.setItem(DARK_KEY, localStorage.getItem("kitsuden-theme") ?? "default");
+    } catch {
+      /* no storage: the switch still works for this visit */
+    }
+    setTheme("latte");
+    return;
+  }
+  const root = document.documentElement;
+  for (const key of Object.keys(themes.find((t) => t.id === "latte")?.cssVars ?? {})) {
+    root.style.removeProperty(key);
+  }
+  let previous: string | null = null;
+  try {
+    previous = localStorage.getItem(DARK_KEY);
+  } catch {
+    /* default below */
+  }
+  if (previous && previous !== "default" && themes.some((t) => t.id === previous)) {
+    setTheme(previous);
+  } else {
+    try {
+      localStorage.removeItem("kitsuden-theme");
+    } catch {
+      /* nothing saved */
+    }
+    // "mocha" is also the id the panel reports for its default dark palette.
+    theme = "mocha";
+  }
+  void applyGrimoireTheme();
 }
 
 function applyTheme(theme: Partial<ThemeConfig>) {

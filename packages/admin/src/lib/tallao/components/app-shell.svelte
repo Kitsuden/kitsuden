@@ -69,6 +69,8 @@
     /** Anything else in the top bar, between the command button and the user. */
     topbar?: Snippet;
     /** The page. */
+    /** Below the content, outside its scroll (a StatusBar): always in view. */
+    footer?: Snippet;
     children?: Snippet;
   }
 
@@ -90,6 +92,7 @@
     command,
     user,
     topbar,
+    footer,
     children,
   }: Props = $props();
 
@@ -145,6 +148,7 @@
     >
       {@render children?.()}
     </svelte:element>
+    {#if footer}<div class="ta-shell-foot">{@render footer()}</div>{/if}
   </div>
   {#if sidebar}
     <Dialog
@@ -271,6 +275,10 @@
     gap: 0.5rem;
   }
 
+  .ta-shell-foot {
+    flex: none;
+    min-width: 0;
+  }
   .ta-shell-main {
     flex: 1 1 auto;
     min-width: 0;

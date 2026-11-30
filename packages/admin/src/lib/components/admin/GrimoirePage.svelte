@@ -19,6 +19,7 @@
 
   import CalendarView from "$lib/components/admin/CalendarView.svelte";
   import KanbanBoard from "$lib/components/admin/KanbanBoard.svelte";
+  import KonSettings from "$lib/components/admin/KonSettings.svelte";
   import Page from "$lib/components/layout/Page.svelte";
   import ListView from "$lib/components/list/ListView.svelte";
   import QuickAddDialog from "$lib/components/list/QuickAddDialog.svelte";
@@ -42,6 +43,9 @@
     GridView,
     KanbanView,
   } from "$lib/types/admin";
+
+  import { api } from "$lib/api";
+  import { isAdmin } from "$lib/auth.svelte";
 
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -295,8 +299,35 @@
       GridView | KanbanView | CalendarViewConfig | undefined
   );
   const isCustomActive = $derived(isActiveViewCustom());
+  // ── Settings: a tab of the core's own when the kon declares settings ────────────
+  const SETTINGS_VIEW = "settings";
+  let hasSettings = $state(false);
+  $effect(() => {
+    const kon = grimoireId;
+    hasSettings = false;
+    if (!isAdmin()) return;
+    api
+      .get<{ fields: unknown[] }>(`/api/admin/kon-config/${encodeURIComponent(kon)}`)
+      .then((r) => {
+        if (kon === grimoireId) hasSettings = r.fields.length > 0;
+      })
+      .catch(() => {});
+  });
+  const isSettings = $derived(hasSettings && activeViewId === SETTINGS_VIEW);
+
   const isGrid = $derived(
-    !!explorerView && explorerView.type === "grid" && !activeElementView && !isCustomActive
+    !!explorerView &&
+      explorerView.type === "grid" &&
+      !activeElementView &&
+      !isCustomActive &&
+      !isSettings
+  );
+  const isKanban = $derived(
+    !!explorerView &&
+      explorerView.type === "kanban" &&
+      !activeElementView &&
+      !isCustomActive &&
+      !isSettings
   );
 
   let source = $state<RecordSource | null>(null);
@@ -323,7 +354,8 @@
     source = null;
     sourceError = null;
     total = null;
-    if (!isGrid || !view || !config || !("table" in view)) return;
+    // A list, or a board: its cards open in the same side panel (RecordPanel).
+    if (!(isGrid || isKanban) || !view || !config || !("table" in view)) return;
     const table = view.table;
     const tableLabel =
       grimoireConfig?.tables.find((tb) => tb.name === table)?.label ?? view.title ?? table;
@@ -359,18 +391,42 @@
   });
 
   const viewTabs = $derived<TabItem[]>(
-    (grimoireConfig?.views ?? []).map((view) => ({
-      id: view.id,
-      label: getViewLabel(view),
-      controls: "kon-view-panel",
-      tabId: `kon-view-tab-${view.id}`,
-    }))
+    (grimoireConfig?.views ?? [])
+      .map((view) => ({
+        id: view.id,
+        label: getViewLabel(view),
+        controls: "kon-view-panel",
+        tabId: `kon-view-tab-${view.id}`,
+      }))
+      .concat(
+        hasSettings
+          ? [
+              {
+                id: SETTINGS_VIEW,
+                label: tr("konSettings.tab"),
+                controls: "kon-view-panel",
+                tabId: `kon-view-tab-${SETTINGS_VIEW}`,
+              },
+            ]
+          : []
+      )
   );
   const konName = $derived(
     grimoireConfig?.name ??
       moduleStore.modules.find((m) => m.key === grimoireId)?.name ??
       grimoireId.replace(/^kon-/, "")
   );
+  /**
+   * Where a record of `table` lives: the record page of the kon's list (grid view) of that
+   * table, so a kanban card opens what the list would. None when no list shows the table.
+   */
+  function recordHrefFor(table: string): ((id: string) => string) | undefined {
+    const grid = explorerConfig?.views.find(
+      (v) => v.type === "grid" && "table" in v && v.table === table
+    );
+    return grid ? (id) => `/g/${grimoireId}/${grid.id}/${id}` : undefined;
+  }
+
   const viewBase = $derived(`/g/${grimoireId}/${activeViewId || explorerView?.id || "default"}`);
   /**
    * `?create=1` (a link such as the games screen's «New game») opens the create form.
@@ -383,8 +439,14 @@
     void goto(`${viewBase}/new`, { replace: true });
   });
 
-  const manyViews = $derived((grimoireConfig?.views.length ?? 0) > 1);
+  const manyViews = $derived((grimoireConfig?.views.length ?? 0) + (hasSettings ? 1 : 0) > 1);
+  /** The kon's description, one sentence: the header says what the kon is for. */
+  const konDescription = $derived.by(() => {
+    const text = moduleStore.modules.find((m) => m.key === grimoireId)?.description?.trim();
+    return text ? text.split(/(?<=[.!?])\s/)[0] : undefined;
+  });
   const activeViewLabel = $derived.by(() => {
+    if (isSettings) return tr("konSettings.tab");
     const view = grimoireConfig?.views.find((v) => v.id === activeViewId);
     return view ? getViewLabel(view) : (explorerView?.title ?? "");
   });
@@ -442,9 +504,12 @@
   -->
   <Page
     title={konName}
+    description={konDescription}
     crumbs={manyViews && activeViewLabel ? [{ label: activeViewLabel }] : []}
     meta={isGrid && total !== null ? listMeta : undefined}
-    actions={isGrid && source && source.formFields.length > 0 ? listActions : undefined}
+    actions={(isGrid || isKanban) && source && source.formFields.length > 0
+      ? listActions
+      : undefined}
   >
     {#snippet tabs()}
       {#if manyViews}
@@ -462,7 +527,9 @@
       role={manyViews ? "tabpanel" : undefined}
       aria-labelledby={manyViews ? `kon-view-tab-${activeViewId}` : undefined}
     >
-      {#if activeElementView}
+      {#if isSettings}
+        <KonSettings konId={grimoireId} />
+      {:else if activeElementView}
         <!-- A Web Component the kon ships: mounted under the same header. -->
         <CustomViewHost descriptor={activeElementView} viewId={activeViewId} />
       {:else if isCustomActive}
@@ -477,7 +544,13 @@
           <EmptyState title={tr("grimoirePage.customViewIsNotYet", { activeViewId })} />
         {/if}
       {:else if explorerView?.type === "kanban"}
-        <KanbanBoard view={explorerView} apiEndpoint={explorerConfig?.apiEndpoint} />
+        <KanbanBoard
+          view={explorerView}
+          apiEndpoint={explorerConfig?.apiEndpoint}
+          hrefFor={recordHrefFor(explorerView.table)}
+          {source}
+          {reloadKey}
+        />
       {:else if explorerView?.type === "calendar"}
         <CalendarView view={explorerView} apiEndpoint={explorerConfig?.apiEndpoint} />
       {:else if sourceError}
@@ -489,16 +562,19 @@
             bind:total
             {reloadKey}
             hrefFor={(row) => `${viewBase}/${source!.rowId(row)}`}
+            panel
             newHref={source.formFields.length > 0 ? `${viewBase}/new` : undefined}
           />
         {/key}
-        <QuickAddDialog bind:open={quickAdd} {source} onCreated={() => (reloadKey += 1)} />
       {:else if explorerView}
         <Skeleton lines={6} />
       {:else}
         <EmptyState title={tr("grimoirePage.noExplorerConfigurationForView", { activeViewId })} />
       {/if}
     </div>
+    {#if source && (isGrid || isKanban)}
+      <QuickAddDialog bind:open={quickAdd} {source} onCreated={() => (reloadKey += 1)} />
+    {/if}
   </Page>
 {:else if grimoireConfig && grimoireConfig.tables.length === 0}
   <!--
@@ -531,6 +607,12 @@
     <Button variant="secondary" onclick={() => (quickAdd = true)}>
       {tr("list.quickAdd")}
     </Button>
-    <Button href={`${viewBase}/new`}>{tr("list.newOne", { name: source.singular })}</Button>
+    <!-- A board has no record page of its own: the list's, when the kon has one. -->
+    {@const newHref = isKanban
+      ? recordHrefFor((explorerView as KanbanView).table)?.("new")
+      : `${viewBase}/new`}
+    {#if newHref}
+      <Button href={newHref}>{tr("list.newOne", { name: source.singular })}</Button>
+    {/if}
   {/if}
 {/snippet}

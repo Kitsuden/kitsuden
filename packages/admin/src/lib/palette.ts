@@ -18,6 +18,8 @@ export interface PaletteItem {
   badge?: string;
   href?: string;
   onSelect?: () => void;
+  /** A lucide icon name (a sidebar entry's own), or one of the palette's kinds. */
+  icon?: string;
 }
 
 export interface PaletteDataset {
@@ -36,11 +38,18 @@ export interface PaletteModel {
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
+/**
+ * The same key in the panel's other languages, as search words: "crear" finds "Create" in
+ * an English panel and "new" finds "Nuevo" in a Spanish one.
+ */
+const words = (also: Translate[] | undefined, key: string, params?: Record<string, unknown>) =>
+  (also ?? []).map((tr) => tr(key, params));
+
 const labelOf = (entry: NavEntry, t: Translate) =>
   entry.label ?? (entry.labelKey ? t(entry.labelKey) : entry.id);
 
 /** One item per sidebar entry, in the sidebar's order. */
-export function pageItems(groups: NavGroup[], t: Translate): PaletteItem[] {
+export function pageItems(groups: NavGroup[], t: Translate, also?: Translate[]): PaletteItem[] {
   return groups.flatMap((group) =>
     group.entries.map((entry) => ({
       id: `page:${entry.id}`,
@@ -49,7 +58,13 @@ export function pageItems(groups: NavGroup[], t: Translate): PaletteItem[] {
       description: group.labelKey ? t(group.labelKey) : undefined,
       shortcut: entry.jump ? `g ${entry.jump}` : undefined,
       href: entry.path,
-      keywords: [entry.path, entry.moduleKey ?? ""].filter(Boolean),
+      icon: entry.icon,
+      keywords: [
+        entry.path,
+        entry.moduleKey ?? "",
+        ...(entry.labelKey ? words(also, entry.labelKey) : []),
+        ...words(also, "palette.groupPages"),
+      ].filter(Boolean),
     }))
   );
 }
@@ -62,19 +77,35 @@ export function createItems(
     isAdmin: boolean;
     datasetsOn: boolean;
   },
-  t: Translate
+  t: Translate,
+  also?: Translate[]
 ): PaletteItem[] {
   const group = t("palette.groupCreate");
+  // "Create" in every language, so "crear" or "create" lists every "New …".
+  const create = [group, ...words(also, "palette.groupCreate")];
   const items: PaletteItem[] = [];
   if (input.datasetsOn) {
-    items.push({ id: "new:dataset", label: t("palette.newDataset"), group, href: "/datasets/new" });
+    items.push({
+      id: "new:dataset",
+      label: t("palette.newDataset"),
+      group,
+      href: "/datasets/new",
+      icon: "create",
+      keywords: [...create, ...words(also, "palette.newDataset")],
+    });
     for (const d of input.datasets) {
       items.push({
         id: `new:entry:${d.id}`,
         label: t("palette.newIn", { name: d.name }),
         group,
         href: `/datasets/${d.id}/entries/new`,
-        keywords: [d.slug ?? "", "entry"].filter(Boolean),
+        icon: "create",
+        keywords: [
+          d.slug ?? "",
+          "entry",
+          ...create,
+          ...words(also, "palette.newIn", { name: d.name }),
+        ].filter(Boolean),
       });
     }
   }
@@ -85,11 +116,19 @@ export function createItems(
       group,
       description: m.kon,
       href: `${m.path}/new`,
-      keywords: [m.plural, m.kon],
+      icon: "create",
+      keywords: [m.plural, m.kon, ...create, ...words(also, "palette.newIn", { name: m.name })],
     });
   }
   if (input.isAdmin) {
-    items.push({ id: "new:agent", label: t("palette.newAgent"), group, href: "/agents?new=1" });
+    items.push({
+      id: "new:agent",
+      label: t("palette.newAgent"),
+      group,
+      href: "/agents?new=1",
+      icon: "create",
+      keywords: [...create, ...words(also, "palette.newAgent")],
+    });
   }
   return items;
 }
@@ -101,6 +140,7 @@ export function recentItems(recent: RecentItem[], t: Translate): PaletteItem[] {
     group: t("palette.groupRecent"),
     description: r.section,
     href: r.path,
+    icon: "recent",
   }));
 }
 
@@ -129,6 +169,7 @@ export function recordItems(found: FoundRecord[], query: string, t: Translate): 
       description: f.source,
       badge: t(f.kind === "dataset" ? "palette.badgeEntry" : "palette.badgeRecord"),
       href: f.href,
+      icon: "record",
       keywords: [query],
     }));
 }

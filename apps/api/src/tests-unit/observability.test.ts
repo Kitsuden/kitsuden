@@ -7,7 +7,13 @@
 
 import { describe, it, expect, beforeEach } from "bun:test";
 
-import { recordRequest, getMetricsSnapshot, getRouteSnapshots, resetMetrics } from "../lib/metrics";
+import {
+  recordRequest,
+  getMetricsSnapshot,
+  getMinuteSeries,
+  getRouteSnapshots,
+  resetMetrics,
+} from "../lib/metrics";
 import { evaluateSlo, evaluateSymptomAlerts, buildAlertReport, type SloConfig } from "../lib/slo";
 import {
   parseTraceparent,
@@ -108,6 +114,27 @@ describe("Metrics + SLO (real SLIs)", () => {
     expect(snap.successRate).toBeCloseTo(0.98, 5);
     expect(snap.latency.p99).toBeGreaterThanOrEqual(900);
     expect(snap.latency.p50).toBeLessThan(100);
+  });
+
+  it("the minute series has one point per minute, the current one last, empty minutes as zero", () => {
+    recordRequest({ method: "GET", route: "/api/x", status: 200, durationMs: 40 });
+    recordRequest({ method: "GET", route: "/api/x", status: 503, durationMs: 700 });
+    recordRequest({ method: "GET", route: "/api/x", status: 404, durationMs: 5 });
+    recordRequest({ method: "GET", route: "/api/x", status: 429, durationMs: 2 });
+    const series = getMinuteSeries(5);
+    expect(series).toHaveLength(5);
+    expect(series.slice(0, 4).every((p) => p.total === 0 && p.p95 === 0)).toBe(true);
+    const now = series[4]!;
+    // A 429 is a client error, and counted apart too.
+    expect(now).toMatchObject({
+      total: 4,
+      serverErrors: 1,
+      clientErrors: 2,
+      rateLimited: 1,
+      p95: 700,
+    });
+    expect(new Date(now.at).getUTCSeconds()).toBe(0);
+    expect(Date.parse(now.at)).toBeLessThanOrEqual(Date.now());
   });
 
   it("4xx counts as availability success (client error, not service error)", () => {

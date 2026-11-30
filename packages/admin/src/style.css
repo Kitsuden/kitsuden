@@ -183,6 +183,19 @@
     --ta-radius-lg: 0.75rem;
     --ta-font-sans: var(--kitsuden-font-sans);
     --ta-font-mono: var(--kitsuden-font-mono);
+    /* Depth: page, cards, and a floating level of glass with a luminous 1px edge (menus,
+       popovers, the palette, dialogs, toasts). The surface stays at 78% so text keeps its
+       contrast where backdrop-filter is not supported. Latte sets its own (theme.svelte.ts). */
+    --ta-float: var(--kitsuden-card);
+    --ta-float-alpha: 0.78;
+    --ta-float-blur: 16px;
+    --ta-float-edge: 255 255 255;
+    --ta-float-edge-alpha: 0.1;
+    --ta-float-ring: inset 0 1px 0 rgb(255 255 255 / 0.06);
+    /* The accent belongs to what is active: this halo marks focus, the current page and the
+       selected row, and nothing else is painted with the accent. */
+    --ta-glow:
+      0 0 0 3px rgb(var(--kitsuden-accent) / 0.28), 0 0 18px -2px rgb(var(--kitsuden-accent) / 0.45);
     /* The admin defines no chart series: tallao's, for a dark surface. */
     --ta-series-1: 57 135 229;
     --ta-series-2: 217 89 38;
@@ -282,6 +295,28 @@
 ):focus-visible {
   outline: 2px solid rgb(var(--kitsuden-accent));
   outline-offset: 2px;
+  /* The ring plus the halo: focus is the one thing on screen that glows. */
+  box-shadow: var(--ta-glow);
+}
+
+/* Figures that line up and identifiers that read as identifiers (the same utilities as
+   tallao's base.css, which the admin does not import): `.ta-num` for counts, money and times
+   in a column; `.ta-data` for IDs, slugs, keys and dates. Every table lines up its figures. */
+.ta-num,
+table td,
+time {
+  font-variant-numeric: tabular-nums;
+}
+.ta-data,
+code,
+kbd,
+samp {
+  font-family: var(--kitsuden-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.ta-data {
+  font-size: 0.92em;
+  letter-spacing: -0.01em;
 }
 :root .ta-input:focus-visible,
 :root .ta-textarea:focus-visible,
@@ -333,4 +368,84 @@
    journal form: 37px). The table's own box contains it. */
 .ta-table-container {
   position: relative;
+}
+
+/**
+ * HUD: the accent marks only what is active, and it glows. The current page in the sidebar and
+ * the selected rows of a list carry the halo (--ta-glow); everything else stays neutral.
+ * Unlayered and one class more specific than tallao's scoped rules, like the rules above.
+ */
+:root .ta-sidebar-item[aria-current="page"] {
+  box-shadow:
+    inset 2px 0 0 rgb(var(--kitsuden-accent)),
+    0 0 18px -6px rgb(var(--kitsuden-accent) / 0.55);
+}
+:root .ta-datatable tr[data-selected] {
+  box-shadow: inset 2px 0 0 rgb(var(--kitsuden-accent));
+}
+
+/*
+ * Motion, by what it does (tallao's tokens.css, which the admin does not import).
+ *
+ * Something arriving takes a little longer and settles, something leaving is quicker and
+ * accelerates out of the way, something moving between places eases at both ends. Without
+ * these the kit's components fell back to their literal values, and nothing zeroed them
+ * under "reduce motion".
+ */
+:root {
+  --ta-duration-fast: 120ms;
+  --ta-duration-base: 180ms;
+  --ta-duration-slow: 240ms;
+  --ta-duration-enter: 200ms;
+  --ta-duration-exit: 150ms;
+  --ta-duration-move: 240ms;
+  --ta-ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ta-ease-exit: cubic-bezier(0.7, 0, 0.84, 0);
+  --ta-ease-move: cubic-bezier(0.65, 0, 0.35, 1);
+  --ta-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ta-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ta-motion: 1;
+}
+
+/*
+ * Reduce motion (the system's, or `data-tallao-motion="reduce"` on <html>): the durations
+ * drop to nothing, so a transition still ends and fires its events, and whatever does not
+ * read them (Tailwind's `animate-*` and `transition-*`, a kon's own CSS) stops too. The
+ * spinner keeps its slow pulse: it is the sign that something is loading.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-tallao-motion="full"]) {
+    --ta-duration-fast: 0.01ms;
+    --ta-duration-base: 0.01ms;
+    --ta-duration-slow: 0.01ms;
+    --ta-duration-enter: 0.01ms;
+    --ta-duration-exit: 0.01ms;
+    --ta-duration-move: 0.01ms;
+    --ta-motion: 0;
+  }
+  :root:not([data-tallao-motion="full"]) *:not(.ta-spinner-ring),
+  :root:not([data-tallao-motion="full"]) *::before,
+  :root:not([data-tallao-motion="full"]) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+:root[data-tallao-motion="reduce"] {
+  --ta-duration-fast: 0.01ms;
+  --ta-duration-base: 0.01ms;
+  --ta-duration-slow: 0.01ms;
+  --ta-duration-enter: 0.01ms;
+  --ta-duration-exit: 0.01ms;
+  --ta-duration-move: 0.01ms;
+  --ta-motion: 0;
+}
+:root[data-tallao-motion="reduce"] *:not(.ta-spinner-ring),
+:root[data-tallao-motion="reduce"] *::before,
+:root[data-tallao-motion="reduce"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }

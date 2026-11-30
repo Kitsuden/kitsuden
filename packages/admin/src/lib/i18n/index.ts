@@ -1,5 +1,7 @@
 export {
   t,
+  tIn,
+  otherLanguages,
   getLocale,
   setLocale,
   localeFormat,

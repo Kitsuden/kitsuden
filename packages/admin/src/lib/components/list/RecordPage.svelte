@@ -23,19 +23,16 @@
   import Page from "$lib/components/layout/Page.svelte";
   import { confirmDialog } from "$lib/confirm.svelte";
   import { localeFormat, t } from "$lib/i18n";
-  import {
-    historyLine,
-    historyValue,
-    recordHistory,
-    type ChangeLike,
-    type HistoryEvent,
-    type ProposalLike,
-    type SnapshotLike,
-  } from "$lib/list/history";
+  import { historyLine, historyValue, type HistoryEvent } from "$lib/list/history";
   import { neighboursOf } from "$lib/list/neighbours";
+  import {
+    changedValues,
+    fieldErrorsOf,
+    loadRecordHistory,
+    teamProposals,
+  } from "$lib/list/record-load";
   import type { RecordSource, Row } from "$lib/list/source";
   import type { Crumb } from "$lib/nav";
-  import { getProposal, listProposals } from "$lib/services/approvals";
   import {
     Button,
     Card,
@@ -133,25 +130,6 @@
   type After = "list" | "stay" | "new";
   let after: After = "list";
 
-  /** The API's field errors (`errors: { field: message }` or a list of issues), by field. */
-  function fieldErrorsOf(e: unknown): Record<string, string> {
-    const body = (e as { body?: Record<string, unknown> })?.body;
-    const out: Record<string, string> = {};
-    const details = body?.details as { fields?: unknown } | undefined;
-    const errors = body?.errors ?? body?.issues ?? body?.fields ?? details?.fields;
-    if (Array.isArray(errors)) {
-      for (const item of errors as Array<Record<string, unknown>>) {
-        const path = Array.isArray(item.path) ? item.path.join(".") : (item.field ?? item.path);
-        if (typeof path === "string" && path) out[path] = String(item.message ?? item.error ?? "");
-      }
-    } else if (errors && typeof errors === "object") {
-      for (const [key, value] of Object.entries(errors as Record<string, unknown>)) {
-        out[key] = Array.isArray(value) ? String(value[0]) : String(value);
-      }
-    }
-    return out;
-  }
-
   async function save(values: Row) {
     if (saving) return;
     saving = true;
@@ -165,14 +143,7 @@
         saved = await source.create(values);
       } else {
         // Only what changed, unless the source stores the record whole.
-        const changed = source.fullUpdate
-          ? values
-          : Object.fromEntries(
-              Object.entries(values).filter(
-                ([key, value]) =>
-                  JSON.stringify(value ?? null) !== JSON.stringify(initial[key] ?? null)
-              )
-            );
+        const changed = changedValues(values, initial, source.fullUpdate);
         saved = Object.keys(changed).length > 0 ? await source.update(id, changed) : (row ?? {});
       }
       toast.success(
@@ -260,67 +231,9 @@
     if (historyFor === stamp) return;
     historyFor = stamp;
     historyLoading = true;
-    const apiPath = source.apiPath(id);
-    let snapshots: SnapshotLike[] = [];
-    let proposals: ProposalLike[] = [];
-    let changes: ChangeLike[] = [];
-    await Promise.all([
-      source
-        .history?.(id)
-        .then((list) => (changes = list))
-        .catch(() => {}),
-      source
-        .snapshots?.(id)
-        .then((list) => (snapshots = list))
-        .catch(() => {}),
-      // Proposals are the team's to see: an agent asked, a person decided.
-      isStaff() && apiPath
-        ? listProposals({ limit: 200 })
-            .then(async (r) => {
-              const mine = r.proposals.filter(
-                (p) =>
-                  p.path
-                    .split("?")[0]!
-                    .replace(/\/+$/, "")
-                    .replace("/api/data-sets/", "/api/datasets/") === apiPath
-              );
-              // The list has no diff: ask for the few that touch this record.
-              proposals = (await Promise.all(
-                mine.slice(0, 20).map((p) => getProposal(p.id).catch(() => p))
-              )) as unknown as ProposalLike[];
-            })
-            .catch(() => {})
-        : undefined,
-    ]);
-    // A recorded change that executed an approved proposal names its approver by user id:
-    // the proposal has the name (the team's to read, like the rest of the approvals).
-    const approvers: Record<string, string> = {};
-    const listed = new Set(proposals.map((p) => p.id));
-    const unnamed = [
-      ...new Set(changes.map((c) => c.proposalId).filter((p): p is string => !!p)),
-    ].filter((p) => !listed.has(p));
-    if (isStaff() && unnamed.length > 0) {
-      await Promise.all(
-        unnamed.slice(0, 20).map((pid) =>
-          getProposal(pid)
-            .then((p) => {
-              const name = (p as unknown as ProposalLike).decidedByName;
-              if (name) approvers[pid] = name;
-            })
-            .catch(() => {})
-        )
-      );
-    }
-    const labels = Object.fromEntries(source.fields.map((f) => [f.key, f.label]));
-    events = recordHistory({
-      id,
-      apiPath,
-      about,
-      snapshots,
-      proposals,
-      changes,
-      labels,
-      approvers,
+    events = await loadRecordHistory(source, id, row, {
+      staff: isStaff(),
+      proposals: teamProposals,
     });
     historyLoading = false;
   }

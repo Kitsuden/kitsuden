@@ -4,6 +4,8 @@
   import "../assets/main.css";
   import { onMount } from "svelte";
 
+  import { defineKonElements } from "$lib/kon-elements";
+
   import {
     checkSession,
     isLoggedIn,
@@ -44,6 +46,8 @@
    * used to run one after another behind a full-screen spinner.
    */
   onMount(async () => {
+    // `<kitsuden-list>` and the other elements a kon's own view can use.
+    defineKonElements();
     await Promise.all([loadTheme(), checkInit(), checkSession(), loadSocialProviders()]);
     loading = false;
   });

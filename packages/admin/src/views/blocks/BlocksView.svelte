@@ -157,7 +157,7 @@
                     {page.title}
                   </h3>
                   <p class="text-xs text-kitsuden-subtle mt-0.5">
-                    /{page.slug} · {page.layout}
+                    <span class="ta-data">/{page.slug}</span> · {page.layout}
                   </p>
                 </div>
               </div>

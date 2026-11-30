@@ -759,6 +759,8 @@ const CORE_MATRIX: Record<string, Level> = {
   "GET /api/admin/rate-limits": "admin",
   "GET /api/admin/requests": "admin",
   "GET /api/admin/requests/summary": "admin",
+  "GET /api/admin/health": "admin",
+  "GET /api/admin/kon-config/:kon": "admin",
   // The agent audit hash chain (lib/audit-chain.ts): human admins only
   // (requireAdminRole + humansOnly; adminAgent out by HUMANS_ONLY).
   "GET /api/admin/audit/verify": "admin",
@@ -990,6 +992,7 @@ const CORE_MATRIX: Record<string, Level> = {
 
   "PUT /api/admin/agents/:id": "admin",
   "PUT /api/admin/agents/:id/notify": "admin",
+  "PUT /api/admin/kon-config/:kon": "admin",
   "PUT /api/admin/data-sources/:id": "admin",
 
   "PUT /api/v1/agents/:id/quotas": "admin",
