@@ -28,7 +28,7 @@ describe("status bar readings", () => {
       { body: FULL, reachable: true, at },
       { admin: true, locale: "en", t }
     );
-    expect(items.map((i) => i.id)).toEqual(["api", "database", "queue", "storage", "sync"]);
+    expect(items.map((i) => i.id)).toEqual(["api", "database", "queue", "storage"]);
     const i = byId(items);
     expect(i.api).toMatchObject({ status: "ok", live: true, href: "/health" });
     expect(i.database).toMatchObject({ status: "ok", value: "3 ms" });
@@ -37,7 +37,6 @@ describe("status bar readings", () => {
       value: "statusLine.queueWaiting(2)",
       href: "/activity?tab=queue",
     });
-    expect(i.sync!.value).toMatch(/\d/);
   });
 
   it("dead jobs are what the queue shows, as a warning", () => {

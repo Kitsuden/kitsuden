@@ -1558,6 +1558,8 @@ const es = {
     missingResetLink: "Falta el enlace de restablecimiento. Pide uno nuevo.",
     passwordChangedEntersWithThe: "Contraseña cambiada. Entra con la nueva.",
     adminConsole: "Consola de administración",
+    emailOrUsername: "Correo o usuario",
+    emailOrUsernamePlaceholder: "admin o admin@example.com",
     emailPlaceholder: "admin@example.com",
     signIn: "Iniciar sesión",
     resendConfirmationEmail: "Reenviar el correo de confirmación",
@@ -3243,6 +3245,19 @@ const es = {
     english: "English",
     spanish: "Español",
   },
+  username: {
+    title: "Nombre de usuario",
+    description: "Entra con este nombre en vez de tu correo. El correo sigue en la cuenta.",
+    label: "Nombre de usuario",
+    rules: "De 3 a 30 caracteres: letras, números, _ y . Se guarda en minúsculas.",
+    save: "Guardar nombre de usuario",
+    remove: "Quitar nombre de usuario",
+    saved: "Nombre de usuario guardado. Ya puedes entrar con él.",
+    removed: "Nombre de usuario quitado. Entra con tu correo.",
+    taken: "Ese nombre de usuario ya está en uso.",
+    staffOnly: "Aquí solo administradores y editores pueden poner un nombre de usuario.",
+    couldNotSave: "No se pudo guardar el nombre de usuario.",
+  },
   twoFactor: {
     title: "Verificación en dos pasos",
     description:
@@ -4415,7 +4430,6 @@ const es = {
     queueWaiting: "{n} en espera",
     queueDead: "{n} muertos",
     storage: "Almacenamiento",
-    synced: "Revisado",
   },
   health: {
     description:

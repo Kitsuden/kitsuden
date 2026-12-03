@@ -1552,6 +1552,8 @@ const en = {
     missingResetLink: "The reset link is missing. Request a new one.",
     passwordChangedEntersWithThe: "Password changed. Sign in with the new one.",
     adminConsole: "Admin Console",
+    emailOrUsername: "Email or username",
+    emailOrUsernamePlaceholder: "admin or admin@example.com",
     emailPlaceholder: "admin@example.com",
     signIn: "Sign in",
     resendConfirmationEmail: "Resend the confirmation email",
@@ -3227,6 +3229,19 @@ const en = {
     english: "English",
     spanish: "Español",
   },
+  username: {
+    title: "Username",
+    description: "Sign in with this name instead of your email. Your email stays on the account.",
+    label: "Username",
+    rules: "3–30 characters: letters, numbers, _ and . Stored in lower case.",
+    save: "Save username",
+    remove: "Remove username",
+    saved: "Username saved. You can now sign in with it.",
+    removed: "Username removed. Sign in with your email.",
+    taken: "That username is already taken.",
+    staffOnly: "Only administrators and editors can set a username here.",
+    couldNotSave: "Could not save the username.",
+  },
   twoFactor: {
     title: "Two-factor sign-in",
     description:
@@ -4390,7 +4405,6 @@ const en = {
     queueWaiting: "{n} waiting",
     queueDead: "{n} dead",
     storage: "Storage",
-    synced: "Checked",
   },
   health: {
     description:
