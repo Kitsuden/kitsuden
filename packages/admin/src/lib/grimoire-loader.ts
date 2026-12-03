@@ -183,6 +183,8 @@ export interface AdminViewConfig {
   title: string;
   table?: string;
   component?: string;
+  /** The name of one record ("contact"), for "New contact"; the server forwards it as is. */
+  singularName?: string;
 }
 
 interface GrimoireRegistryResponse {
@@ -481,6 +483,13 @@ export function generateExplorerConfig(
     const baseView = {
       id: v.id,
       title: v.title,
+      /**
+       * The second half of the path, again: the server forwarded `singularName` and
+       * this copy dropped it, so the list fell back to singularizing the table's label
+       * and said "New Crm contact" while the kon had declared "contact". Every view type
+       * carries it (a kanban creates records too).
+       */
+      ...(v.singularName ? { singularName: v.singularName } : {}),
     };
 
     switch (v.type) {
