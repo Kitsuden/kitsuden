@@ -169,12 +169,9 @@ const WITH_EXTERNAL_SERVICE = [
   "POST /api/payments/cancel",
   // Asks storage for a signed download URL.
   "GET /api/dms/files/{fileId}/download",
-  // They call the OCR service or a (paid) vision LLM provider.
-  "GET /api/ocr-training/overview",
-  "POST /api/ocr-training/vision-config/test",
-  "POST /api/ocr-training/vision-reprocess/{jobId}",
-  "GET /api/ocr-training/health",
-  "GET /api/ocr/health",
+  // They call the vlkr server.
+  "GET /api/vlkr/summary",
+  "GET /api/vlkr/health",
 ];
 const excludedOnes: string[] = [];
 const doc = {

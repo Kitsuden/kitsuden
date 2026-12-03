@@ -767,6 +767,9 @@ jobs:
           context: .
           file: ./docker/Dockerfile.prod
           target: api
+          # The final stage runs `apk upgrade`: never from cache, or a fixed
+          # Alpine package (OpenSSL) stays at the cached version and Trivy fails.
+          no-cache-filters: api
           push: false
           load: true
           tags: kitsuden-api:ci
@@ -779,6 +782,9 @@ jobs:
           context: .
           file: ./docker/Dockerfile.prod
           target: admin
+          # The final stage runs `apk upgrade`: never from cache, or a fixed
+          # Alpine package (OpenSSL) stays at the cached version and Trivy fails.
+          no-cache-filters: admin
           push: false
           load: true
           tags: kitsuden-admin:ci
@@ -791,6 +797,9 @@ jobs:
           context: .
           file: ./docker/mcp/Dockerfile
           target: production
+          # The final stage runs `apk upgrade`: never from cache, or a fixed
+          # Alpine package (OpenSSL) stays at the cached version and Trivy fails.
+          no-cache-filters: production
           push: false
           load: true
           tags: kitsuden-mcp:ci
@@ -804,6 +813,9 @@ jobs:
           context: .
           file: ./docker/Dockerfile.web
           target: web
+          # The final stage runs `apk upgrade`: never from cache, or a fixed
+          # Alpine package (OpenSSL) stays at the cached version and Trivy fails.
+          no-cache-filters: web
           push: false
           load: true
           tags: kitsuden-web:ci

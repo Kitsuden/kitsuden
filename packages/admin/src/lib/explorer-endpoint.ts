@@ -3,8 +3,8 @@
  *
  * A kon that declares `admin.apiBase` promises that `<apiBase>/<resource>` lists each of
  * its tables. The table of a kon carries the kon's name as a prefix (`directory_employees`,
- * `ocr_documents`) and the route does not: kon-directory serves `/api/directory/employees`,
- * kon-vekstudio `/api/ocr/documents`. The explorer appended the table as it was and asked
+ * `vlkr_documents`) and the route does not: kon-directory serves `/api/directory/employees`,
+ * kon-vlkr `/api/vlkr/documents`. The explorer appended the table as it was and asked
  * for `/api/directory/directory_employees`, which nobody serves: every tab of the kon was a
  * 404.
  *

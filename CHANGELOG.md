@@ -340,6 +340,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **kon-vekstudio and kon-ocr-training give way to kon-vlkr.** Documents and OCR go through one kon,
+  `kon-vlkr` (mounted at `/api/vlkr`), the bridge to vlkr, the CPU-first Rust reader, and to VLKR
+  Studio, its review and training frontend. `kitsuden.config.ts`, `grimoire-documents` (it now
+  requires `kon-vlkr` and `kon-dms`), the body limit, the authorization-matrix and Schemathesis
+  scripts, the data explorer and both landings name it. The admin's vision LLM view
+  (`VisionConfigView`) and its strings are gone: those backends are configured in the vlkr server.
+
 - **Breaking (engine API):** `s3`, `BUCKET` and `PUBLIC_URL` are no longer exported by `@kitsuden/engine` or
   `apps/api/src/services/storage`, and `getS3Client` is internal to `storage.ts`. A raw client plus the bucket
   name let a kon bypass the bucket choice and write a `private/` key to the public bucket. Kons store files

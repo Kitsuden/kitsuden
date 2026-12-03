@@ -81,8 +81,7 @@ const BASE_FEATURE_KONS = [
   { id: "kon-conta", enabled: false },
   { id: "kon-dms", enabled: false },
   { id: "kon-directory", enabled: false },
-  { id: "kon-vekstudio", enabled: false },
-  { id: "kon-ocr-training", enabled: false },
+  { id: "kon-vlkr", enabled: false }, // Documents and OCR through vlkr (VLKR Studio, training).
   { id: "kon-games", enabled: false },
   { id: "kon-streamers", enabled: false },
   { id: "kon-esports", enabled: false },
