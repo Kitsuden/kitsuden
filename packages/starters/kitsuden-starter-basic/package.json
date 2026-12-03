@@ -24,7 +24,7 @@
   "dependencies": {
     "@astrojs/node": "^11.1.14",
     "astro": "^7.4.13",
-    "marked": "^18.2.1"
+    "marked": "^18.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
