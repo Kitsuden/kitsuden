@@ -107,12 +107,21 @@ describe("requireOriginOnWrites (middleware)", () => {
 });
 
 describe("the kons' own session cookies count as a session", () => {
-  it.each(["dc_ee_session=abc", "a=1; dc_member=abc", "__Secure-better-auth.session_token=abc"])("%s: a write from a sibling site is refused", (cookie) => {
-    expect(hasSessionCookie(cookie)).toBe(true);
-    expect(allowedWriteOrigin({ method: "POST", withCookie: hasSessionCookie(cookie), origin: "https://evil.site.example", allowedOnes: ALLOWED })).toBe(false);
-  });
+  it.each(["dc_ee_session=abc", "a=1; dc_member=abc", "__Secure-better-auth.session_token=abc"])(
+    "%s: a write from a sibling site is refused",
+    (cookie) => {
+      expect(hasSessionCookie(cookie)).toBe(true);
+      expect(
+        allowedWriteOrigin({
+          method: "POST",
+          withCookie: hasSessionCookie(cookie),
+          origin: "https://evil.site.example",
+          allowedOnes: ALLOWED,
+        })
+      ).toBe(false);
+    }
+  );
   it("a cookie that only looks like one is not", () => {
     expect(hasSessionCookie("x_dc_member=1; mydc_ee_session=2")).toBe(false);
   });
 });
-
