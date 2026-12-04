@@ -1,0 +1,44 @@
+# Optional local embeddings: semantic search with no keys and no outside service.
+#
+#   docker compose -f docker-compose.local-ai.yml up -d
+#   EMBEDDINGS_URL=http://127.0.0.1:8081      (in apps/api/.env)
+#
+# The model is multilingual (50+ languages, Spanish and Portuguese among them) and gives 384
+# dimensions: the size of `vector_documents`, `brain_notes` and the default `defineModel`
+# search. `agent_memory` stores 1536 and gets these vectors zero-padded (see
+# docs/agents/local-ai.md). It reads only the first 128 tokens of each text (about 90
+# words); the server cuts the rest. It needs no "query:"/"passage:" prefixes, which the e5
+# models expect and the API does not send.
+#
+# The first start downloads the model (~470 MB) into the `embeddings-models` volume. CPU only.
+#
+# Optional reranker (`--profile rerank`): a multilingual cross-encoder that reads the question and
+# each passage together and scores how related they are, which ranks better than comparing two
+# vectors. kon-chat uses it through the core (`ctx.ai.rerank`) to order the passages it found.
+#
+#   docker compose -f docker-compose.local-ai.yml --profile rerank up -d
+#   RERANK_URL=http://127.0.0.1:8082           (in apps/api/.env)
+#
+# Another ~470 MB in the same volume, and some CPU per question (20 short passages each).
+services:
+  embeddings:
+    # text-embeddings-inference cpu-1.10.1
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1@sha256:65757d88b73e0a897d63716e4069116e90789b3dd7524dab420133f175e3718f
+    command: ["--model-id", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"]
+    ports: ["127.0.0.1:8081:80"]
+    volumes:
+      - embeddings-models:/data
+    restart: unless-stopped
+
+  reranker:
+    profiles: ["rerank"]
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1@sha256:65757d88b73e0a897d63716e4069116e90789b3dd7524dab420133f175e3718f
+    # Apache-2.0, trained on mMARCO (MS MARCO translated into 14 languages, Spanish and Portuguese among them).
+    command: ["--model-id", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"]
+    ports: ["127.0.0.1:8082:80"]
+    volumes:
+      - embeddings-models:/data
+    restart: unless-stopped
+
+volumes:
+  embeddings-models:

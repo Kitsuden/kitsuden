@@ -598,6 +598,10 @@ export const agentIdentities = pgTable(
      * and `untrustedWrap`. `{}` = as before.
      */
     mcpSettings: jsonb("mcp_settings").default({}).notNull(),
+    /** Filters around the model (migration 0100, services/agent-processors.ts). `[]` = none. */
+    processors: jsonb("processors").default([]).notNull(),
+    /** Share of its runs scored by the deterministic checks (migration 0100, services/agent-scores.ts). */
+    scoreSampleRate: real("score_sample_rate").default(0).notNull(),
     /**
      * How the code it writes
      * is promoted. `suggestion` (default) or `turbo`. See docs/agents/promotion.md.
@@ -1027,6 +1031,8 @@ export const agentMemory = pgTable(
     relatedMemoryIds: jsonb("related_memory_ids").default([]),
     tags: jsonb("tags").default([]),
     embedding: vector("embedding", { dimension: 1536 }),
+    // "<model>/<dimensions>" of `embedding` (migration 0098): search compares one model's rows.
+    embeddingModel: text("embedding_model"),
     validFrom: timestamp("valid_from", { withTimezone: true }).defaultNow(),
     validUntil: timestamp("valid_until", { withTimezone: true }),
     accessCount: integer("access_count").default(0),
@@ -1039,6 +1045,80 @@ export const agentMemory = pgTable(
     index("agent_memory_category_idx").on(t.category),
     index("agent_memory_key_idx").on(t.agentId, t.key),
   ]
+);
+
+/** A run held on a proposal, continued when the proposal is decided (migration 0100, services/agent-resume.ts). */
+export const agentRunResumes = pgTable(
+  "agent_run_resumes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    proposalId: uuid("proposal_id").notNull().unique(),
+    agentId: text("agent_id")
+      .references(() => agentIdentities.id, { onDelete: "cascade" })
+      .notNull(),
+    sessionId: varchar("session_id", { length: 255 }).notNull(),
+    traceId: uuid("trace_id"),
+    toolName: text("tool_name").notNull(),
+    runOptions: jsonb("run_options").default({}).notNull(),
+    replyQueue: varchar("reply_queue", { length: 255 }),
+    replyData: jsonb("reply_data"),
+    status: varchar("status", { length: 20 }).default("waiting").notNull(),
+    decision: varchar("decision", { length: 20 }),
+    resumedTraceId: uuid("resumed_trace_id"),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    resumedAt: timestamp("resumed_at", { withTimezone: true }),
+  },
+  (t) => [index("agent_run_resumes_agent_idx").on(t.agentId, t.createdAt)]
+);
+
+/** Deterministic checks on a sample of real runs (migration 0100, services/agent-scores.ts). */
+export const agentRunScores = pgTable(
+  "agent_run_scores",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    agentId: text("agent_id")
+      .references(() => agentIdentities.id, { onDelete: "cascade" })
+      .notNull(),
+    traceId: uuid("trace_id"),
+    scorer: varchar("scorer", { length: 60 }).notNull(),
+    score: real("score").notNull(),
+    passed: boolean("passed").notNull(),
+    details: jsonb("details").default({}).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("agent_run_scores_agent_idx").on(t.agentId, t.createdAt)]
+);
+
+const tsvector = customType<{ data: string }>({
+  dataType() {
+    return "tsvector";
+  },
+});
+
+/**
+ * Passages of documents and dataset entries, searched by meaning and by words (migration 0099,
+ * services/knowledge.ts). System only: kons reach it through `ctx.knowledge`.
+ */
+export const knowledgePassages = pgTable(
+  "knowledge_passages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    owner: varchar("owner", { length: 100 }).notNull(),
+    collection: varchar("collection", { length: 255 }).notNull(),
+    sourceId: varchar("source_id", { length: 255 }).notNull(),
+    // NULL: every search of the collection finds it. A value: only searches that name it.
+    scope: varchar("scope", { length: 255 }),
+    position: integer("position").notNull(),
+    title: text("title").notNull().default(""),
+    text: text("text").notNull(),
+    language: varchar("language", { length: 20 }).notNull().default("simple"),
+    words: tsvector("words"),
+    embedding: vector("embedding", { dimension: 1536 }),
+    embeddingModel: text("embedding_model"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("knowledge_passages_source_idx").on(t.owner, t.collection, t.sourceId)]
 );
 
 export const agentAuditLogs = pgTable(

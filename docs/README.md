@@ -22,7 +22,8 @@ from here is reference.
   (records with fields and no migration), [sealed secrets](kons/secrets.md) and
   [periodic tasks](kons/schedules.md) that run once across replicas,
   [workers](kons/workers.md) (long-running processes, one instance across
-  replicas), and [queues](kons/queues.md) scoped to each kon
+  replicas), [queues](kons/queues.md) scoped to each kon, and
+  [knowledge](kons/knowledge.md): one search by meaning and words over a kon's own texts
 - [Automation rules](automation.md): when an event meets conditions, run steps;
   dry run and run history
 - [Reports](reports.md): aggregate queries, saved reports and dashboards

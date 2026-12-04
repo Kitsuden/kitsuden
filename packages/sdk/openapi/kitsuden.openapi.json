@@ -16750,6 +16750,10 @@
                               }
                             ]
                           },
+                          "searchLanguage": {
+                            "description": "Language its rows are searched in",
+                            "type": "string"
+                          },
                           "createdAt": {
                             "anyOf": [
                               {
@@ -16980,6 +16984,10 @@
                   },
                   "workflowJson": {},
                   "contentConfig": {},
+                  "searchLanguage": {
+                    "description": "Language its rows are searched in: english, spanish, portuguese, french, german, italian, … or simple (no stemming). Default KITSUDEN_SEARCH_LANGUAGE, else english. Changing it re-indexes the rows (admin only)",
+                    "type": "string"
+                  },
                   "sourceName": {
                     "type": [
                       "string",
@@ -17063,6 +17071,10 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "searchLanguage": {
+                      "description": "Language its rows are searched in",
+                      "type": "string"
                     },
                     "createdAt": {
                       "anyOf": [
@@ -18351,6 +18363,10 @@
                         }
                       ]
                     },
+                    "searchLanguage": {
+                      "description": "Language its rows are searched in",
+                      "type": "string"
+                    },
                     "createdAt": {
                       "anyOf": [
                         {
@@ -18562,6 +18578,10 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "searchLanguage": {
+                      "description": "Language its rows are searched in",
+                      "type": "string"
                     },
                     "createdAt": {
                       "anyOf": [
@@ -18977,6 +18997,10 @@
                   },
                   "workflowJson": {},
                   "contentConfig": {},
+                  "searchLanguage": {
+                    "description": "Language its rows are searched in: english, spanish, portuguese, french, german, italian, … or simple (no stemming). Default KITSUDEN_SEARCH_LANGUAGE, else english. Changing it re-indexes the rows (admin only)",
+                    "type": "string"
+                  },
                   "sourceName": {
                     "type": [
                       "string",
@@ -19060,6 +19084,10 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "searchLanguage": {
+                      "description": "Language its rows are searched in",
+                      "type": "string"
                     },
                     "createdAt": {
                       "anyOf": [
@@ -23923,10 +23951,23 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "Full-text query",
+              "description": "Full-text query in the dataset's searchLanguage, web search syntax (\"exact phrase\", or, -word). Results come by relevance, each with match {score, fragment}",
               "type": "string"
             },
-            "description": "Full-text query"
+            "description": "Full-text query in the dataset's searchLanguage, web search syntax (\"exact phrase\", or, -word). Results come by relevance, each with match {score, fragment}"
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "match: each row carries only id, title, status and match (no data)",
+              "type": "string",
+              "enum": [
+                "match"
+              ]
+            },
+            "description": "match: each row carries only id, title, status and match (no data)"
           },
           {
             "name": "filters",
@@ -23984,80 +24025,142 @@
                     "data": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "format": "uuid",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
-                          },
-                          "dataSetId": {
-                            "type": "string",
-                            "format": "uuid",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
-                          },
-                          "title": {
-                            "type": "string"
-                          },
-                          "data": {
+                        "anyOf": [
+                          {
                             "type": "object",
-                            "propertyNames": {
-                              "type": "string"
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "dataSetId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "data": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "sortOrder": {
+                                "type": "number"
+                              },
+                              "ownerId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "thumbnailUrl": {
+                                "type": "string"
+                              },
+                              "createdAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "updatedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "match": {
+                                "type": "object",
+                                "properties": {
+                                  "score": {
+                                    "type": "number",
+                                    "description": "Rank within this search; 0 when only the title matched"
+                                  },
+                                  "fragment": {
+                                    "type": "string",
+                                    "description": "Up to two passages of the title and values holding the match"
+                                  }
+                                },
+                                "required": [
+                                  "score",
+                                  "fragment"
+                                ],
+                                "description": "Present when the search had q"
+                              }
                             },
+                            "required": [
+                              "id",
+                              "dataSetId",
+                              "title",
+                              "data",
+                              "status",
+                              "sortOrder",
+                              "ownerId",
+                              "createdAt",
+                              "updatedAt"
+                            ],
                             "additionalProperties": {}
                           },
-                          "status": {
-                            "type": "string"
-                          },
-                          "sortOrder": {
-                            "type": "number"
-                          },
-                          "ownerId": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "thumbnailUrl": {
-                            "type": "string"
-                          },
-                          "createdAt": {
-                            "anyOf": [
-                              {
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": {
                                 "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                               },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "updatedAt": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                              "title": {
+                                "type": "string"
                               },
-                              {
-                                "type": "null"
+                              "status": {
+                                "type": "string"
+                              },
+                              "match": {
+                                "type": "object",
+                                "properties": {
+                                  "score": {
+                                    "type": "number",
+                                    "description": "Rank within this search; 0 when only the title matched"
+                                  },
+                                  "fragment": {
+                                    "type": "string",
+                                    "description": "Up to two passages of the title and values holding the match"
+                                  }
+                                },
+                                "required": [
+                                  "score",
+                                  "fragment"
+                                ],
+                                "description": "Present when the search had q"
                               }
-                            ]
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "status"
+                            ],
+                            "description": "With fields=match"
                           }
-                        },
-                        "required": [
-                          "id",
-                          "dataSetId",
-                          "title",
-                          "data",
-                          "status",
-                          "sortOrder",
-                          "ownerId",
-                          "createdAt",
-                          "updatedAt"
-                        ],
-                        "additionalProperties": {}
+                        ]
                       }
                     },
                     "total": {

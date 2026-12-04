@@ -223,6 +223,24 @@ export class OpenAIProvider implements LLMProviderAdapter {
     return embedding;
   }
 
+  /** Several texts in one request (the API takes up to 2,048 inputs), in input order. */
+  async embedMany(texts: string[], options?: EmbeddingOptions): Promise<number[][]> {
+    if (texts.length === 0) return [];
+    const response = await (
+      await this.client()
+    ).embeddings.create({
+      model: options?.model || "text-embedding-3-small",
+      input: texts,
+      dimensions: options?.dimensions,
+    });
+    const out: number[][] = [];
+    for (const d of response.data) out[d.index] = d.embedding;
+    if (out.length !== texts.length || [...out].some((v) => !Array.isArray(v))) {
+      throw new Error("OpenAI returned fewer embeddings than texts");
+    }
+    return out;
+  }
+
   private buildMessages(options: LLMRequestOptions): OpenAI.Chat.ChatCompletionMessageParam[] {
     const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [];
 

@@ -14,6 +14,7 @@
  */
 
 import {
+  asSystem,
   can,
   defineOperation,
   postgresInputError,
@@ -38,7 +39,7 @@ import {
   type PolicyJson,
   type RLSUser,
 } from "@kitsuden/shared";
-import { eq, and, asc, inArray, type SQL } from "drizzle-orm";
+import { eq, and, asc, inArray, sql, type SQL } from "drizzle-orm";
 import type { Context, Hono } from "hono";
 import { z } from "zod";
 
@@ -66,12 +67,15 @@ import {
   applyIndexConfig,
   indexConfigSchema,
 } from "./datasets.indexes";
+import { entriesByMeaning, queueKnowledge } from "./datasets.knowledge";
 import { isStaff, canViewDataset, datasetScopeOf } from "./datasets.policy";
 import { dataSets, dataEntries } from "./datasets.schema";
 import {
   searchEntries,
   compareInputs,
   readFilters,
+  defaultSearchLanguage,
+  isSearchLanguage,
   SEARCH_LIMITS,
   type FieldFilter,
 } from "./datasets.search";
@@ -265,6 +269,18 @@ export function datasetOperations(ctx: KonContext): AnyOperation[] {
       if (!canPolicy) throw new PolicyPermission();
       changes.policyJson = body.policyJson;
     }
+    if (body.searchLanguage !== undefined) {
+      if (!isSearchLanguage(body.searchLanguage)) throw new Error("searchLanguage is not valid");
+      // It re-indexes every row of the dataset, the ones the caller cannot see too.
+      if (!canPolicy) throw new PolicyPermission();
+      changes.searchLanguage = body.searchLanguage;
+    }
+    if (body.semanticSearch !== undefined) {
+      if (typeof body.semanticSearch !== "boolean") throw new Error("semanticSearch is not valid");
+      // Every row of the dataset goes to the embeddings model: a cost, and rows the caller cannot see too.
+      if (!canPolicy) throw new PolicyPermission();
+      changes.semanticSearch = body.semanticSearch;
+    }
     return changes;
   }
   class PolicyPermission extends Error {}
@@ -395,6 +411,10 @@ export function datasetOperations(ctx: KonContext): AnyOperation[] {
         if (body.policyJson !== undefined && !(await can(user, "change-policy", {}, "dataset"))) {
           return c.json({ error: "Only admins can set a dataset's policy" }, 403);
         }
+        // A new dataset has no rows yet: whoever creates it picks the language.
+        if (body.searchLanguage !== undefined && !isSearchLanguage(body.searchLanguage)) {
+          return c.json({ error: "searchLanguage is not valid" }, 400);
+        }
 
         // Check slug uniqueness
         const existing = await ctx.db.instance
@@ -436,6 +456,9 @@ export function datasetOperations(ctx: KonContext): AnyOperation[] {
               enableRLS: false,
             },
             workflowJson: body.workflowJson,
+            searchLanguage: isSearchLanguage(body.searchLanguage)
+              ? body.searchLanguage
+              : defaultSearchLanguage(),
           })
           .returning();
 
@@ -558,7 +581,10 @@ export function datasetOperations(ctx: KonContext): AnyOperation[] {
           );
         } catch (err) {
           if (err instanceof PolicyPermission) {
-            return c.json({ error: "Only admins can change a dataset's policy" }, 403);
+            return c.json(
+              { error: "Only admins can change a dataset's policy or search language" },
+              403
+            );
           }
           return c.json({ error: messageOf(err) }, 400);
         }
@@ -604,6 +630,30 @@ export function datasetOperations(ctx: KonContext): AnyOperation[] {
           })
           .where(eq(dataSets.id, id))
           .returning();
+
+        // The rows were stemmed in the old language. As the system: row security would
+        // leave out the rows this admin's context does not reach (another owner's, under
+        // `rlsRules`), and they would keep the old language. Authorized above
+        // (`change-policy`).
+        if (
+          changes.searchLanguage !== undefined &&
+          changes.searchLanguage !== existing.searchLanguage
+        ) {
+          await asSystem(() =>
+            ctx.db.instance.execute(sql`SELECT kitsuden_reindex_dataset_search(${id}::uuid)`)
+          );
+        }
+        // Passages (0099): written when the switch goes on or the language changes, dropped when it goes off.
+        const wasSemantic = Boolean(existing.semanticSearch);
+        const isSemantic = changes.semanticSearch ?? wasSemantic;
+        if (
+          isSemantic !== wasSemantic ||
+          (isSemantic &&
+            changes.searchLanguage !== undefined &&
+            changes.searchLanguage !== existing.searchLanguage)
+        ) {
+          await queueKnowledge(ctx, id);
+        }
 
         ctx.events.emit("dataset:updated", updated);
 
@@ -655,6 +705,7 @@ export function datasetOperations(ctx: KonContext): AnyOperation[] {
 
         await ctx.db.instance.delete(dataSets).where(eq(dataSets.id, id));
 
+        if (existing.semanticSearch) await queueKnowledge(ctx, id);
         ctx.events.emit("dataset:deleted", { id });
 
         return c.json({ success: true });
@@ -964,6 +1015,13 @@ export function datasetOperations(ctx: KonContext): AnyOperation[] {
           historyFailed
         );
 
+        if (dataset.semanticSearch) {
+          await queueKnowledge(
+            ctx,
+            dataSetId,
+            (rows as Array<{ id: string }>).map((r) => r.id)
+          );
+        }
         ctx.events.emit("entry:created", { datasetId: dataSetId, entries: rows });
 
         return c.json(Array.isArray(body) ? rows : rows[0], 201);
@@ -1085,6 +1143,7 @@ export function datasetOperations(ctx: KonContext): AnyOperation[] {
           });
         }
 
+        if (updated && dataset.semanticSearch) await queueKnowledge(ctx, dataset.id, [entryId]);
         ctx.events.emit("entry:updated", updated);
 
         return c.json(updated);
@@ -1137,6 +1196,7 @@ export function datasetOperations(ctx: KonContext): AnyOperation[] {
           onFailure: historyFailed,
         });
 
+        if (dataset.semanticSearch) await queueKnowledge(ctx, dataset.id, [entryId]);
         ctx.events.emit("entry:deleted", { id: entryId });
 
         return c.json({ success: true });
@@ -1482,6 +1542,7 @@ export function datasetOperations(ctx: KonContext): AnyOperation[] {
 
         try {
           await restoreToSnapshot(ctx, entryId, body.timestamp);
+          if (dataset.semanticSearch) await queueKnowledge(ctx, dataset.id, [entryId]);
 
           await recordChange(ctx.db.instance, {
             entity: DATASET_ENTRY_ENTITY,
@@ -1590,9 +1651,24 @@ export function datasetOperations(ctx: KonContext): AnyOperation[] {
           return c.json({ error: `At most ${SEARCH_LIMITS.filters} filters` }, 400);
         }
 
+        // Hybrid: the entries the core's knowledge search finds by meaning count too. A failing provider leaves the
+        // word search: a search that answers beats one that fails.
+        const q = c.req.query("q")?.trim() ?? "";
+        let meaningIds: string[] = [];
+        let hybrid = false;
+        if (c.req.query("mode") === "hybrid" && dataset.semanticSearch && q && ctx.knowledge) {
+          try {
+            meaningIds = await entriesByMeaning(ctx, dataSetId, q, 50);
+            hybrid = true;
+          } catch (error) {
+            ctx.logger.warn("Search by meaning failed; words only", { error: messageOf(error) });
+          }
+        }
+
         try {
           const result = await searchEntries(ctx.db.instance as never, {
             dataSetId,
+            meaningIds,
             // Outside the team: the published or their own, also through
             // `?status=draft` (it narrows this filter, it does not replace it).
             rls: isStaff(userOf(c))
@@ -1602,6 +1678,8 @@ export function datasetOperations(ctx: KonContext): AnyOperation[] {
                   publishedOrOwn((userOf(c) as { id?: string } | null)?.id)
                 ),
             q: c.req.query("q"),
+            language: dataset.searchLanguage,
+            fields: c.req.query("fields") === "match" ? "match" : undefined,
             filters,
             facets: (c.req.query("facets") ?? "")
               .split(",")
@@ -1615,6 +1693,7 @@ export function datasetOperations(ctx: KonContext): AnyOperation[] {
 
           return c.json({
             ...result,
+            mode: hybrid ? "hybrid" : "words",
             // Provenance travels WITH the result: whoever looks at a search can
             // tell which patch and which source it came from without going to another screen.
             provenance: dataset.sourceName

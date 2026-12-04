@@ -734,6 +734,7 @@ const CORE_MATRIX: Record<string, Level> = {
   "GET /api/admin/agents/:id/chat/history": "admin",
   "GET /api/admin/agents/:id/logs": "admin",
   "GET /api/admin/agents/:id/notify": "admin",
+  "GET /api/admin/agents/:id/scores": "admin",
   "GET /api/admin/agents/:id/stats": "admin",
   "GET /api/admin/agents/:id/traces": "admin",
   "GET /api/admin/agents/logs": "admin",

@@ -179,17 +179,18 @@ app.get("/visualize", protectRoute, async (c) => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 /**
- * Embeddings provider injected from @kitsuden/core (vector-search).
- * Without OPENAI_API_KEY, `generateEmbeddings` returns zero vectors and
- * `semanticSearch` automatically falls back to the deterministic lexical ranking.
+ * The API's embeddings provider (services/embeddings.ts): a local service at
+ * EMBEDDINGS_URL, OpenAI or Ollama, in batches. Without one, `semanticSearch`
+ * falls back to the deterministic lexical ranking. Before, only OPENAI_API_KEY
+ * counted.
  */
 async function embeddingProvider(): Promise<CodeEmbeddingProvider | undefined> {
   try {
-    const mod: any = await import("../../../../packages/core/vector-search/embeddings");
-    if (!mod.isEmbeddingAvailable?.()) return undefined;
-    return { embed: (texts: string[]) => mod.generateEmbeddings(texts) };
+    const { generateEmbeddings, hasRealEmbeddingProvider } = await import("../services/embeddings");
+    if (!hasRealEmbeddingProvider()) return undefined;
+    return { embed: (texts: string[]) => generateEmbeddings(texts) };
   } catch {
-    return undefined; // vector-search not available → lexical fallback
+    return undefined; // provider not loadable → lexical fallback
   }
 }
 

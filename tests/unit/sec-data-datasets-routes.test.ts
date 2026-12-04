@@ -111,12 +111,25 @@ beforeAll(async () => {
       created_at TIMESTAMPTZ DEFAULT now(),
       updated_at TIMESTAMPTZ DEFAULT now(),
       created_by_id TEXT,
-      updated_by_id TEXT
+      updated_by_id TEXT,
+      search_vector tsvector
     );
+    CREATE FUNCTION data_entries_search_update() RETURNS trigger AS $$
+    BEGIN RETURN NEW; END; $$ LANGUAGE plpgsql;
+    CREATE TRIGGER data_entries_search_trigger BEFORE INSERT OR UPDATE ON data_entries
+      FOR EACH ROW EXECUTE FUNCTION data_entries_search_update();
   `);
-  // The computed fields table comes from the kon's migration.
   const { readFileSync } = await import("node:fs");
   const { join } = await import("node:path");
+  // The search language and the search vector, as the core's migration 0097 leaves them
+  // (PGlite has no `unaccent`: the migration keeps accents then, as it does on such a server).
+  await client.exec(
+    readFileSync(
+      join(__dirname, "../../apps/api/src/db/migrations/0097_dataset_search_language.sql"),
+      "utf8"
+    )
+  );
+  // The computed fields table comes from the kon's migration.
   await client.exec(
     readFileSync(
       join(__dirname, "../../packages/core/datasets/migrations/0001_calculated_fields.sql"),

@@ -75,9 +75,10 @@ const valkeyStore: CacheStore = {
 };
 
 /**
- * Embeddings provider from @kitsuden/core. It is resolved once, lazily:
- * if there is no OPENAI_API_KEY, `isEmbeddingAvailable` is false and the
- * cache stays in exact mode.
+ * The API's embeddings provider (services/embeddings.ts): a local service at
+ * EMBEDDINGS_URL, OpenAI or Ollama. It is resolved once, lazily: without one the
+ * cache stays in exact mode. Before, this read only OPENAI_API_KEY, so a local
+ * service never made the cache semantic, and the egress guard had to assume OpenAI.
  */
 let _embeddings: LLMEmbeddingProvider | null | undefined;
 
@@ -85,17 +86,23 @@ async function resolveEmbeddings(): Promise<LLMEmbeddingProvider | undefined> {
   if (_embeddings !== undefined) return _embeddings ?? undefined;
 
   try {
-    const mod: any = await import("../../../../packages/core/vector-search/embeddings");
-    if (!mod.isEmbeddingAvailable?.()) {
+    const { generateEmbedding, hasRealEmbeddingProvider } = await import("./embeddings");
+    if (!hasRealEmbeddingProvider()) {
       _embeddings = null;
       return undefined;
     }
-    _embeddings = { embed: (text: string) => mod.generateEmbedding(text) };
+    _embeddings = { embed: (text: string) => generateEmbedding(text) };
     return _embeddings;
   } catch {
     _embeddings = null;
     return undefined;
   }
+}
+
+/** Tests only: forget the shared cache and its provider, so the next call reads env again. */
+export function resetLlmCacheForTests(): void {
+  _embeddings = undefined;
+  _cache = null;
 }
 
 let _cache: SemanticCache | null = null;

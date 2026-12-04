@@ -25,6 +25,8 @@ import { snapshotAgent } from "@/lib/agent-versions";
 import { logger } from "@/lib/logger";
 import { logAgentAction } from "@/services/agent-audit";
 import { agentKeyExpiresAt, generateAgentApiKey } from "@/services/agent-auth";
+import { processorProblems, readProcessors } from "@/services/agent-processors";
+import { scoreSummary } from "@/services/agent-scores";
 
 import { requireAuth } from "../middleware/auth";
 import { noAgentsInAgentManagement } from "../middleware/auth-guard";
@@ -341,6 +343,8 @@ agentsRouter.put("/:id", async (c) => {
       scopes,
       rateLimit,
       isActive,
+      processors,
+      scoreSampleRate,
     } = body;
 
     const [agent] = await db
@@ -351,6 +355,19 @@ agentsRouter.put("/:id", async (c) => {
 
     if (!agent) {
       return c.json({ success: false, error: "Agent not found" }, 404);
+    }
+
+    // Filters around the model and the share of runs scored (migration 0100): refused when not valid, never
+    // dropped, so the panel can say what is wrong.
+    if (processors !== undefined) {
+      const problems = processorProblems(processors);
+      if (problems.length) return c.json({ success: false, error: problems[0] }, 400);
+    }
+    if (
+      scoreSampleRate !== undefined &&
+      (typeof scoreSampleRate !== "number" || !(scoreSampleRate >= 0 && scoreSampleRate <= 1))
+    ) {
+      return c.json({ success: false, error: "scoreSampleRate is a number from 0 to 1" }, 400);
     }
 
     // Validate scopes (see the creation): 400 instead of silently dropping the fine-grained ones.
@@ -395,6 +412,8 @@ agentsRouter.put("/:id", async (c) => {
         scopes: validScopes ?? agent.scopes,
         rateLimit: rateLimit ?? agent.rateLimit,
         isActive: isActive !== undefined ? isActive : agent.isActive,
+        ...(processors !== undefined ? { processors: readProcessors(processors) } : {}),
+        ...(scoreSampleRate !== undefined ? { scoreSampleRate } : {}),
         updatedAt: new Date(),
       })
       .where(eq(agentIdentities.id, id))
@@ -616,6 +635,24 @@ agentsRouter.get("/:id/logs", async (c) => {
     logger.error({ error, agentId: c.req.param("id") }, "Failed to get agent logs");
     return c.json({ success: false, error: "Failed to get agent logs" }, 500);
   }
+});
+
+/**
+ * GET /api/admin/agents/:id/scores?days=7
+ * How the agent does in real runs: per deterministic check, runs scored, passed and the average
+ * (services/agent-scores.ts). Scored only when `scoreSampleRate` is above 0.
+ */
+agentsRouter.get("/:id/scores", async (c) => {
+  const id = c.req.param("id");
+  const days = Number(c.req.query("days") || "7");
+  const [agent] = await db
+    .select({ id: agentIdentities.id, scoreSampleRate: agentIdentities.scoreSampleRate })
+    .from(agentIdentities)
+    .where(eq(agentIdentities.id, id))
+    .limit(1);
+  if (!agent) return c.json({ success: false, error: "Agent not found" }, 404);
+  const scores = await scoreSummary(id, Number.isFinite(days) ? days : 7);
+  return c.json({ success: true, data: { sampleRate: agent.scoreSampleRate, scores } });
 });
 
 /**

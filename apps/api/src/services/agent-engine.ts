@@ -41,8 +41,20 @@ import { cacheGet, cacheSet, isValkeyAvailable, valkeyConfigured } from "@/lib/v
 
 // @ts-ignore - Relative import resolved at runtime
 import { approvalOf, narrowTools } from "./agent-narrowing";
+import {
+  filtersOutput,
+  mergeProcessors,
+  processInput,
+  processOutput,
+  readProcessors,
+  refusalFor,
+  tokenLimitOf,
+  type ProcessorConfig,
+} from "./agent-processors";
+import { rememberPausedRun, type ResumeRequest } from "./agent-resume";
+import { maybeScoreRun } from "./agent-scores";
 import { listAgentTools, executeAgentTool } from "./agent-tools";
-import { generateEmbedding } from "./embeddings";
+import { embeddingForColumn, embeddingsTarget } from "./embeddings";
 // @ts-ignore - Relative import resolved at runtime
 import {
   createLLMProvider,
@@ -99,6 +111,13 @@ export interface AgentEngineOptions {
   context?: string;
   /** Hears the run as it happens: text as it is written, each tool call and its result. */
   onEvent?: (event: AgentRunEvent) => void;
+  /**
+   * Continue this run when a person decides a proposal it made (services/agent-resume.ts): the agent runs
+   * again in the same session with the decision, and `queue` (if given) gets its answer as `agent-resumed`.
+   */
+  resume?: ResumeRequest;
+  /** Filters for this run on top of the agent's own (services/agent-processors.ts): stricter, never weaker. */
+  processors?: ProcessorConfig[];
 }
 
 export type AgentRunEvent =
@@ -117,6 +136,8 @@ export type AgentRunEvent =
 
 export interface AgentEngineResult {
   response: string;
+  /** A filter stopped the run: the message never reached the model, or the answer was withheld. */
+  blocked?: { processor: string; reason: string; where: "message" | "answer" };
   traceId: string;
   sessionId: string;
   provider: string;
@@ -134,7 +155,7 @@ export interface AgentEngineResult {
   }>;
 }
 
-interface RelevantMemory {
+export interface RelevantMemory {
   id: string;
   content: string;
   summary?: string | null;
@@ -269,6 +290,15 @@ async function runAgentWithCredential(
     throw new Error(`Agent is inactive: ${options.agentId}`);
   }
 
+  // 1b. Filters around the model (services/agent-processors.ts): the agent's, made stricter by the caller's.
+  const processors = mergeProcessors(
+    readProcessors(agent.processors),
+    readProcessors(options.processors ?? [])
+  );
+  const input = processInput(options.message, processors);
+  if (input.text !== options.message) options = { ...options, message: input.text };
+  const tokenLimit = tokenLimitOf(processors);
+
   // 2. Select LLM provider
   const providerConfig = getLLMProviderConfig();
   const provider = createLLMProvider(providerConfig);
@@ -306,6 +336,34 @@ async function runAgentWithCredential(
     content: message,
     createdAt: new Date(),
   });
+
+  // 4b. What the filters found in the message; a `block` one stops the run before any model sees it.
+  for (const finding of [...input.findings, ...(input.tripwire ? [input.tripwire] : [])]) {
+    await db.insert(agentTraceSteps).values({
+      traceId: trace.id,
+      stepOrder: 1,
+      stepType: "system",
+      toolName: finding.processor,
+      content: `filter ${input.tripwire === finding ? "blocked" : "matched"} the message: ${finding.reason}`,
+      createdAt: new Date(),
+    });
+  }
+  if (input.tripwire) {
+    const refusal = refusalFor(input.tripwire, "message");
+    await finalizeTrace(trace.id, refusal, 0, 0, provider, false, startTime);
+    return {
+      response: refusal,
+      blocked: { ...input.tripwire, where: "message" },
+      traceId: trace.id,
+      sessionId,
+      provider: provider.name,
+      model: provider.defaultModel,
+      tokensIn: 0,
+      tokensOut: 0,
+      durationMs: Date.now() - startTime,
+      cached: false,
+    };
+  }
 
   // 5. Determine available tools: core tools plus the approved external MCP tools its scopes grant
   // explicitly. Whoever runs the agent (a kon, say) may narrow them, never widen them; the gate at
@@ -418,21 +476,80 @@ async function runAgentWithCredential(
       maxTokens: 2048,
     };
     // Text as it is written when someone listens and the provider can stream it; in one piece otherwise.
-    const streaming = Boolean(options.onEvent && provider.completeStream);
+    // Not when a filter may change the answer after it is written: the person would already have read it.
+    const streaming = Boolean(
+      options.onEvent && provider.completeStream && !filtersOutput(processors)
+    );
     const response = streaming
       ? await provider.completeStream!(request, (delta) => emit({ type: "text-delta", delta }))
       : await provider.complete(request);
+    // The answer as the person may read it (services/agent-processors.ts): only a final answer is filtered.
+    const final = !response.toolCalls || response.toolCalls.length === 0;
+    const output = final ? processOutput(response.content, processors) : null;
+    if (output?.tripwire) response.content = refusalFor(output.tripwire, "answer");
+    else if (output) response.content = output.text;
     if (!streaming && response.content) emit({ type: "text-delta", delta: response.content });
+    for (const finding of [
+      ...(output?.findings ?? []),
+      ...(output?.tripwire ? [output.tripwire] : []),
+    ]) {
+      await db.insert(agentTraceSteps).values({
+        traceId: trace.id,
+        stepOrder: iteration * 10 + 9,
+        stepType: "system",
+        toolName: finding.processor,
+        content: `filter ${output?.tripwire === finding ? "blocked" : "matched"} the answer: ${finding.reason}`,
+        createdAt: new Date(),
+      });
+    }
 
     totalTokensIn += response.usage.promptTokens;
     totalTokensOut += response.usage.completionTokens;
 
+    // A run's price ceiling: past it, no more model calls.
+    if (
+      !final &&
+      tokenLimit?.strategy === "block" &&
+      totalTokensIn + totalTokensOut > tokenLimit.maxTokens
+    ) {
+      const stopped = `The run stopped at its token limit (${tokenLimit.maxTokens}) before finishing.`;
+      await finalizeTrace(
+        trace.id,
+        stopped,
+        totalTokensIn,
+        totalTokensOut,
+        provider,
+        false,
+        startTime
+      );
+      await afterRun(agent, trace.id, sessionId, options, stopped, true, executedToolCalls);
+      return {
+        response: stopped,
+        blocked: {
+          processor: "token-limit",
+          reason: `token-limit: ${tokenLimit.maxTokens}`,
+          where: "answer",
+        },
+        traceId: trace.id,
+        sessionId,
+        provider: provider.name,
+        model: response.model,
+        tokensIn: totalTokensIn,
+        tokensOut: totalTokensOut,
+        durationMs: Date.now() - startTime,
+        cached: false,
+        toolCalls: executedToolCalls,
+      };
+    }
+
     // If there are no tool calls, it is the final response
     if (!response.toolCalls || response.toolCalls.length === 0) {
       emit({ type: "step-finish" });
-      if (cacheable) await setCachedResponse(cacheKey, response);
+      // A withheld or redacted answer is not cached: the next asker would get it without the filter's trace.
+      const cacheThis = cacheable && !output?.tripwire && output?.findings.length === 0;
+      if (cacheThis) await setCachedResponse(cacheKey, response);
       // Also in the semantic cache, to hit on rephrasings.
-      if (cacheable && semanticOk && prompt.forEmbeddings(options.message) === options.message) {
+      if (cacheThis && semanticOk && prompt.forEmbeddings(options.message) === options.message) {
         await semanticCache.store_(cacheScope, options.message, {
           content: response.content,
           model: provider.defaultModel,
@@ -461,8 +578,18 @@ async function runAgentWithCredential(
         );
       }
 
+      await afterRun(
+        agent,
+        trace.id,
+        sessionId,
+        options,
+        response.content,
+        false,
+        executedToolCalls
+      );
       return {
         response: response.content,
+        ...(output?.tripwire ? { blocked: { ...output.tripwire, where: "answer" as const } } : {}),
         traceId: trace.id,
         sessionId,
         provider: provider.name,
@@ -612,6 +739,7 @@ async function runAgentWithCredential(
     false,
     startTime
   );
+  await afterRun(agent, trace.id, sessionId, options, fallbackResponse, true, executedToolCalls);
   return {
     response: fallbackResponse,
     traceId: trace.id,
@@ -624,6 +752,44 @@ async function runAgentWithCredential(
     cached: false,
     toolCalls: executedToolCalls,
   };
+}
+
+/**
+ * What happens when a run ends with an answer: its held proposals are remembered so the run continues when they
+ * are decided (when the caller asked for it), and the run is scored when it falls in the agent's sample. Neither
+ * may break the run: failures are logged.
+ */
+async function afterRun(
+  agent: { id: string; scoreSampleRate?: number | null },
+  traceId: string,
+  sessionId: string,
+  options: AgentEngineOptions,
+  response: string,
+  stopped: boolean,
+  toolCalls: NonNullable<AgentEngineResult["toolCalls"]>
+): Promise<void> {
+  if (options.resume) {
+    for (const call of toolCalls) {
+      if (!call.pendingApproval) continue;
+      await rememberPausedRun({
+        proposalId: call.pendingApproval.proposalId,
+        agentId: agent.id,
+        sessionId,
+        traceId,
+        toolName: call.name,
+        options: {
+          allowedTools: options.allowedTools,
+          toolset: options.toolset,
+          unattended: options.unattended,
+          holdWrites: options.holdWrites,
+        },
+        resume: options.resume,
+      }).catch((err: unknown) =>
+        logger.warn({ err, agentId: agent.id }, "Could not remember a run held on a proposal")
+      );
+    }
+  }
+  await maybeScoreRun(agent, traceId, { response, stopped, toolCalls });
 }
 
 /**
@@ -647,15 +813,16 @@ const hostOf = (url: string): string => {
   }
 };
 
-/** Where embeddings of the run's texts may go (lib/embeddings.ts, the semantic cache). */
-function embeddingHosts(): string[] {
-  const urls: string[] = [];
-  if (process.env.EMBEDDINGS_URL) urls.push(process.env.EMBEDDINGS_URL);
-  const byDefault = getDefaultProviderConfig();
-  if (byDefault) urls.push(providerBaseUrl(byDefault));
-  if (process.env.OPENAI_API_KEY)
-    urls.push(process.env.OPENAI_BASE_URL || "https://api.openai.com/v1");
-  return [...new Set(urls.map(hostOf))];
+/**
+ * Where embeddings of the run's texts go: memory search and the semantic cache both use
+ * the API's one provider (services/embeddings.ts), so this is its host, or none with the
+ * mock. Before, the cache had its own OpenAI-only client and this had to list every host
+ * that might be used: a local EMBEDDINGS_URL still got customer data redacted whenever an
+ * OpenAI key was also set.
+ */
+export function embeddingHosts(): string[] {
+  const { url } = embeddingsTarget();
+  return url ? [hostOf(url)] : [];
 }
 
 /**
@@ -992,7 +1159,10 @@ async function loadSessionHistory(sessionId: string, agentId: string): Promise<L
  * Retrieves relevant agent memories.
  * Tries semantic search if pgvector is available; falls back to importance/type.
  */
-async function getRelevantMemories(agentId: string, query?: string): Promise<RelevantMemory[]> {
+export async function getRelevantMemories(
+  agentId: string,
+  query?: string
+): Promise<RelevantMemory[]> {
   try {
     if (query) {
       const semantic = await searchSemanticMemories(agentId, query);
@@ -1030,22 +1200,21 @@ async function getRelevantMemories(agentId: string, query?: string): Promise<Rel
   }));
 }
 
-/**
- * Normalizes an embedding to the target number of dimensions (truncates or pads with 0).
- */
-function normalizeEmbedding(embedding: number[], targetDimensions = 1536): number[] {
-  if (embedding.length === targetDimensions) return embedding;
-  if (embedding.length > targetDimensions) return embedding.slice(0, targetDimensions);
-  return [...embedding, ...new Array(targetDimensions - embedding.length).fill(0)];
-}
+/** Size of `agent_memory.embedding` (migration 0021). Smaller models are zero-padded. */
+const AGENT_MEMORY_DIMENSIONS = 1536;
 
 /**
  * Semantic memory search using pgvector.
+ *
+ * Only rows embedded by the model in use (`embedding_model`, migration 0098) are compared:
+ * vectors of two models share no space, so after switching provider the old rows would
+ * rank at random and, being non-empty, hide the fallback. Rows from before 0098 have no
+ * model and are left to the fallback. Same filters as the fallback: no expired memories,
+ * only long-term and conversation ones.
  */
 async function searchSemanticMemories(agentId: string, query: string): Promise<RelevantMemory[]> {
-  const rawEmbedding = await generateEmbedding(query, { dimensions: 1536 });
-  const embedding = normalizeEmbedding(rawEmbedding, 1536);
-  const embeddingLiteral = `[${embedding.join(",")}]`;
+  const { vector, model } = await embeddingForColumn(query, AGENT_MEMORY_DIMENSIONS);
+  const embeddingLiteral = `[${vector.join(",")}]`;
 
   const rows = await db.execute<{
     id: string;
@@ -1061,10 +1230,14 @@ async function searchSemanticMemories(agentId: string, query: string): Promise<R
       summary,
       memory_type,
       importance,
-      1 - (embedding <=> ${sql.raw(embeddingLiteral)}::vector) AS similarity
+      1 - (embedding <=> ${embeddingLiteral}::vector) AS similarity
     FROM agent_memory
-    WHERE agent_id = ${agentId} AND embedding IS NOT NULL
-    ORDER BY embedding <=> ${sql.raw(embeddingLiteral)}::vector
+    WHERE agent_id = ${agentId}
+      AND embedding IS NOT NULL
+      AND embedding_model = ${model}
+      AND memory_type IN ('long_term', 'conversation')
+      AND (valid_until IS NULL OR valid_until >= NOW())
+    ORDER BY embedding <=> ${embeddingLiteral}::vector
     LIMIT ${MAX_MEMORY_ITEMS}
   `);
 
@@ -1138,7 +1311,7 @@ export async function getRelevantBrainNotes(
 /**
  * Saves the conversation as agent memory, with a vector embedding.
  */
-async function saveConversationMemory(
+export async function saveConversationMemory(
   agentId: string,
   sessionId: string,
   userMessage: string,
@@ -1153,10 +1326,11 @@ async function saveConversationMemory(
 
     const summary = `User asked: ${userMessage.slice(0, 100)}. Assistant responded: ${assistantMessage.slice(0, 100)}`;
 
-    let embedding: number[] | undefined;
+    // With the model that made it, so search compares only vectors of one model. No
+    // provider (or one whose vectors do not fit the column): saved without a vector.
+    let embedded: { vector: number[]; model: string } | undefined;
     try {
-      const rawEmbedding = await generateEmbedding(summary, { dimensions: 1536 });
-      embedding = normalizeEmbedding(rawEmbedding, 1536);
+      embedded = await embeddingForColumn(summary, AGENT_MEMORY_DIMENSIONS);
     } catch (err) {
       logger.debug({ err }, "Failed to generate memory embedding");
     }
@@ -1167,7 +1341,7 @@ async function saveConversationMemory(
       category: "conversation",
       content,
       summary,
-      ...(embedding ? { embedding } : {}),
+      ...(embedded ? { embedding: embedded.vector, embeddingModel: embedded.model } : {}),
       importance: 50,
       confidence: 90,
       source: "agent",

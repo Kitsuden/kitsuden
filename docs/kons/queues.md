@@ -77,10 +77,10 @@ is lost work.
   when that kon opened it:
 
   ```ts
-  // kon-chat accepts channel turns from any kon:
-  ctx.queue!.handle("chat:channel-turns", processTurn, { senders: ["*"] });
-  // kon-koe takes replies only from kon-chat:
-  ctx.queue!.handle("koe:bot-replies", processReply, { senders: ["kon-chat"] });
+  // kon-assistant accepts channel turns from any kon:
+  ctx.queue!.handle("assistant:channel-turns", processTurn, { senders: ["*"] });
+  // kon-koe takes replies only from kon-assistant:
+  ctx.queue!.handle("koe:bot-replies", processReply, { senders: ["kon-assistant"] });
   ```
 
   `senders` lists kon ids, short ids, or `"*"`. Core queues cannot be opened
@@ -91,21 +91,24 @@ is lost work.
 
 The core keeps these working without any change in Kitsuden/kitsuden-kons:
 
-| Kon          | Handles                                                                                                                   | Queues on someone else's                                |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `kon-koe`    | `koe-inbound`, `koe-outbound`, `koe-media`, `koe-bot`, `koe-bot-replies`, `koe-notify`, `koe-automation` (legacy `koe-*`) | `chat-channel-turns` (kon-chat)                         |
-| `kon-chat`   | `chat-channel-turns` (legacy)                                                                                             | `koe-bot-replies`, the `replyQueue` koe names in a turn |
-| `kon-ingest` | `kitsuden-ingest` (legacy, though it looks core)                                                                          | `kitsuden-embeddings` (core)                            |
+| Kon             | Handles                                                                                                                                                      | Queues on someone else's                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `kon-koe`       | `koe-inbound`, `koe-outbound`, `koe-media`, `koe-bot`, `koe-bot-replies`, `koe-notify`, `koe-automation` (legacy `koe-*`)                                    | `assistant:channel-turns` (kon-assistant; `chat-channel-turns` until kon-koe 0.1.1) |
+| `kon-assistant` | `assistant:channel-turns` (open to `"*"`), `chat-channel-turns` (kon-chat's legacy name, drained until 3.0), `assistant:resumed`, `assistant:knowledge-move` | `koe-bot-replies`, the `replyQueue` koe names in a turn                             |
+| `kon-ingest`    | `kitsuden-ingest` (legacy, though it looks core)                                                                                                             | `kitsuden-embeddings` (core)                                                        |
 
 The legacy names are in `KON_QUEUE_LEGACY_NAMES`, and the cross-kon and core
 queues in `LEGACY_QUEUE_GRANTS` (`apps/api/src/lib/queue-kon-access.ts`). No
 other published kon uses the queue. Follow-ups for those kons, after which the
 grants can go:
 
-- kon-chat: open `chat-channel-turns` with `senders: ["*"]`. A kon other than
-  koe that wants channel bots must open its reply queue with
-  `senders: ["kon-chat"]`, because the grant covers only `koe-bot-replies`.
-- kon-koe: open `koe-bot-replies` with `senders: ["kon-chat"]`.
+- kon-assistant (kon-chat until 2.0.0) opens `assistant:channel-turns` with
+  `senders: ["*"]`; once no kon-koe older than 0.1.1 is left, `chat-channel-turns`
+  goes from `KON_QUEUE_LEGACY_NAMES`. A kon other than koe that wants channel
+  bots must open its reply queue with `senders: ["kon-assistant"]`, because the
+  grant covers only `koe-bot-replies`.
+- kon-koe (0.1.1) opens `koe-bot-replies` with `senders: ["kon-assistant", "kon-chat"]`;
+  the grant can go when every kon-assistant handles the reply through it.
 - kon-ingest: queue embeddings through a core API instead of
   `kitsuden-embeddings`, and move to `ingest:documents`. Until then, its jobs
   count as a system queue and are not charged to an agent's budget.

@@ -57,12 +57,27 @@ export const InputQuery = z
 
 export const SearchQuery = z
   .object({
-    q: z.string().optional().describe("Full-text query"),
+    q: z
+      .string()
+      .optional()
+      .describe(
+        'Full-text query in the dataset\'s searchLanguage, web search syntax ("exact phrase", or, -word). Results come by relevance, each with match {score, fragment}'
+      ),
+    fields: z
+      .enum(["match"])
+      .optional()
+      .describe("match: each row carries only id, title, status and match (no data)"),
     filters: z
       .string()
       .optional()
       .describe("field:value, field:min..max; comma-separated (max 20)"),
     facets: z.string().optional().describe("Comma-separated fields to count (max 8)"),
+    mode: z
+      .enum(["words", "hybrid"])
+      .optional()
+      .describe(
+        "hybrid: also entries whose text answers q by meaning, merged with the word matches (needs semanticSearch on the dataset and an embeddings provider; otherwise words). Ranks the best 200 matches"
+      ),
     status: z.string().optional(),
     limit: z.string().optional(),
     offset: z.string().optional(),
@@ -88,6 +103,18 @@ export const DatasetEntry = z
       .describe("Who reads and writes (admin only)"),
     workflowJson: free(),
     contentConfig: free(),
+    searchLanguage: z
+      .string()
+      .optional()
+      .describe(
+        "Language its rows are searched in: english, spanish, portuguese, french, german, italian, … or simple (no stemming). Default KITSUDEN_SEARCH_LANGUAGE, else english. Changing it re-indexes the rows (admin only)"
+      ),
+    semanticSearch: z
+      .boolean()
+      .optional()
+      .describe(
+        "Also find entries by meaning (search mode=hybrid): each entry written is cut into passages and embedded, a cost per write. Default false (admin only)"
+      ),
     sourceName: z.string().nullable().optional(),
     sourceUrl: z.string().nullable().optional(),
     sourceLicense: z.string().nullable().optional(),
@@ -183,6 +210,8 @@ export const Dataset = z
     icon: z.string().nullable(),
     schema: z.unknown().describe("Field definitions (array, or legacy {fields})"),
     policyJson: z.record(z.string(), z.unknown()).nullable(),
+    searchLanguage: z.string().optional().describe("Language its rows are searched in"),
+    semanticSearch: z.boolean().optional().describe("Entries are also found by meaning"),
     createdAt: servedDate().nullable(),
     updatedAt: servedDate().nullable(),
   })
@@ -226,9 +255,29 @@ export const InputOrInputs = z.union([Input, z.array(Input)]);
 // What `searchEntries` returns (SearchResult): `data`/`total` and the
 // facets as a LIST. Before, `docs`/`totalDocs` and an object were declared; it was not
 // noticed because search never got as far as responding (Schemathesis).
+const EntryMatch = z
+  .object({
+    score: z.number().describe("Rank within this search; 0 when only the title matched"),
+    fragment: z.string().describe("Up to two passages of the title and values holding the match"),
+    byMeaning: z.boolean().optional().describe("mode=hybrid: found by meaning too"),
+  })
+  .describe("Present when the search had q");
+
 export const Search = z
   .object({
-    data: z.array(Input),
+    data: z.array(
+      z.union([
+        Input.extend({ match: EntryMatch.optional() }),
+        z
+          .object({
+            id: z.guid(),
+            title: z.string(),
+            status: z.string(),
+            match: EntryMatch.optional(),
+          })
+          .describe("With fields=match"),
+      ])
+    ),
     total: z.number().int(),
     facets: z.array(
       z.object({
@@ -237,6 +286,12 @@ export const Search = z
       })
     ),
     provenance: z.record(z.string(), z.unknown()).nullable(),
+    mode: z
+      .enum(["words", "hybrid"])
+      .optional()
+      .describe(
+        "How this search ran: hybrid only when asked and the dataset is searched by meaning"
+      ),
   })
   .passthrough();
 

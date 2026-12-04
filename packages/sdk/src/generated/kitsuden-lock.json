@@ -7,7 +7,7 @@
   },
   "contract": {
     "apiVersion": "0.9.0-beta",
-    "sha256": "ad5dfdb00c5f9e06840d60bf49d2e42bfbc000edaa5c5874bc3c307703ac065f"
+    "sha256": "ebba23e33eb51da3f3704b26a03f6bef2dbc404e15b86cded970c036158f39fb"
   },
   "filters": {
     "includeKons": [],

@@ -32,8 +32,28 @@ kitsuden-kons (`tests/guards/`):
 | `sdk`               | The kon SDK version it is written for. Kitsuden compares it with `GET /api/version` → `sdk.kons` **before** importing the kon and refuses newer ones, at install and at startup.                                      |
 | `maturity`          | Maturity: `stable`, `beta` or `experimental`. What the panel and the README tell users. Be honest; it is about real use, not features.                                                                                |
 | `mount.path`        | Where it is mounted (`/api/recipes`). It must equal the `mountPath` in the code: an installed but inactive kon is reserved at that path so it can be switched on without a restart.                                   |
+| `mount.formerPaths` | Optional. Paths a renamed kon was mounted at before (`["/api/chat"]` for kon-assistant). Served with the same middleware, plus `Deprecation: true` and a `Link` to `mount.path`.                                      |
 | `tables`            | Every table it owns; each must be created by one of its migrations.                                                                                                                                                   |
 | `dependencies.kons` | Other kons it needs (`kitsuden kon add` installs them too; the Docker build refuses to continue without them). Optional integrations go in `dependencies.optionalKons` and are imported at runtime, never statically. |
+
+### Renaming a kon
+
+A kon's id is contract: its scopes (`kon:<short>:<op>`, `<short>:*`), MCP tool names (`<short>__<op>`), queue
+namespace, row security (`kitsuden_agent_can_in_kon('<short>', …)`) and migration history all derive from it.
+Renaming one (kon-chat became kon-assistant in 2.0.0) takes:
+
+- in the kon: the new `id`, folder and `mount.path`; the old path in `mount.formerPaths`, so pages and apps
+  that call it keep working, with `Deprecation` and `Link` headers, until the next major; a
+  `migrations/history.json` whose `renamed` maps each applied migration to its old key
+  (`"0000_initial.sql": "kon-chat/0000_initial.sql"`), so it does not run again; a migration that creates
+  its row security policies again with the new short id; a legacy queue name drained for one version;
+- in the core: the old id in `RENAMED_KONS` (`apps/api/src/lib/installed-kons.ts`), so a
+  `kitsuden.kons.json` that still names it loads the new one; and a migration that renames what the core
+  stores under the old id: `installed_kons`, `modules`, `kitsuden_migrations`, agents' scopes and tools,
+  OAuth grants, toolsets, approval settings, queued jobs (see
+  `apps/api/src/db/migrations/0101_kon_chat_renamed_to_assistant.sql`). Secrets a kon sealed are bound to
+  its id (`kon:<id>`) and must be sealed again; kon-chat had none. A pending proposal keeps the path and
+  operation key it was made with, because both are part of its hash.
 
 ## Dependencies (`package.json`)
 

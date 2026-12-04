@@ -4,7 +4,16 @@
  * Drizzle ORM schema for dynamic data collections.
  */
 
-import { pgTable, uuid, varchar, text, timestamp, jsonb, integer } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  uuid,
+  varchar,
+  text,
+  timestamp,
+  jsonb,
+  integer,
+  boolean,
+} from "drizzle-orm/pg-core";
 
 /**
  * Data Sets - Collection definitions
@@ -90,6 +99,18 @@ export const dataSets = pgTable("data_sets", {
   fetchedAt: timestamp("fetched_at", { withTimezone: true }),
   /** Warnings the dump came with: unverified data, declared gaps. */
   sourceCaveats: jsonb("source_caveats").default([]),
+
+  /**
+   * Language its rows are indexed and searched in: a PostgreSQL text search configuration
+   * (`english`, `spanish`, `portuguese`, …, or `simple`). Migration 0097; see
+   * `SEARCH_LANGUAGES` in `datasets.search.ts`.
+   */
+  searchLanguage: varchar("search_language", { length: 20 }).notNull().default("english"),
+  /**
+   * Entries are also cut into knowledge passages and found by meaning (migration 0099). Off by
+   * default: every entry written costs a call to the embeddings model.
+   */
+  semanticSearch: boolean("semantic_search").notNull().default(false),
 
   // Metadata
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),

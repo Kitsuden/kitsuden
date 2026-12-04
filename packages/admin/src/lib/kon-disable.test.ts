@@ -18,14 +18,14 @@ const blog = {
   dependsOn: ["kon-datasets"],
 };
 const off = { key: "kon-crm", name: "CRM", enabled: false, dependsOn: ["kon-datasets"] };
-const chat = { key: "kon-chat", name: "Chat", category: "optional", enabled: true };
+const chat = { key: "kon-assistant", name: "Assistant", category: "optional", enabled: true };
 
 describe("disableKonPrompt", () => {
   beforeEach(() => setLocale("en", { reload: false }));
 
   it("names the kon, what goes away and the tables that stay", () => {
     const p = disableKonPrompt(chat, [datasets, blog, chat]);
-    expect(p.title).toContain("Chat");
+    expect(p.title).toContain("Assistant");
     expect(p.description).toMatch(/menu/i);
     expect(p.description).toMatch(/data/i);
     expect(p.variant).toBe("danger");
@@ -35,7 +35,7 @@ describe("disableKonPrompt", () => {
     const p = disableKonPrompt(datasets, [datasets, blog, off, chat]);
     const plain = disableKonPrompt(chat, []);
     expect(isCoreKon(datasets)).toBe(true);
-    expect(p.title).not.toBe(plain.title.replace("Chat", "Datasets"));
+    expect(p.title).not.toBe(plain.title.replace("Assistant", "Datasets"));
     expect(p.description).toMatch(/core/i);
     expect(p.description).toContain("Blog");
     expect(p.description).not.toContain("CRM");
@@ -49,7 +49,7 @@ describe("disableKonPrompt", () => {
 
   it("speaks Spanish too", () => {
     setLocale("es", { reload: false });
-    expect(disableKonPrompt(chat, []).title).toMatch(/Chat/);
+    expect(disableKonPrompt(chat, []).title).toMatch(/Assistant/);
     expect(disableKonPrompt(chat, []).title).not.toBe(
       (() => {
         setLocale("en", { reload: false });

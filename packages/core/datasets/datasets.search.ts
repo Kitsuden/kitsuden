@@ -22,9 +22,72 @@
  * video game data: any dataset has them. That is why they go in the core.
  */
 
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, or, sql, type SQL } from "drizzle-orm";
 
 import { dataEntries } from "./datasets.schema";
+
+/**
+ * The languages a dataset can be searched in: PostgreSQL 16's built-in text search
+ * configurations. `simple` does no stemming (codes, names, mixed languages).
+ *
+ * Migration 0097 makes an accent-folding copy of each (`kitsuden_<name>`), and
+ * `kitsuden_search_config()` falls back to `simple` for a name the server lacks.
+ */
+export const SEARCH_LANGUAGES = [
+  "simple",
+  "arabic",
+  "armenian",
+  "basque",
+  "catalan",
+  "danish",
+  "dutch",
+  "english",
+  "finnish",
+  "french",
+  "german",
+  "greek",
+  "hindi",
+  "hungarian",
+  "indonesian",
+  "irish",
+  "italian",
+  "lithuanian",
+  "nepali",
+  "norwegian",
+  "portuguese",
+  "romanian",
+  "russian",
+  "serbian",
+  "spanish",
+  "swedish",
+  "tamil",
+  "turkish",
+  "yiddish",
+] as const;
+
+export type SearchLanguage = (typeof SEARCH_LANGUAGES)[number];
+
+export function isSearchLanguage(v: unknown): v is SearchLanguage {
+  return typeof v === "string" && (SEARCH_LANGUAGES as readonly string[]).includes(v);
+}
+
+/**
+ * The installation's language for a new dataset that names none, and for searching
+ * pages: `KITSUDEN_SEARCH_LANGUAGE`, else `english` (what every dataset had before 0097).
+ * A value outside `SEARCH_LANGUAGES` is ignored, not trusted.
+ */
+export function defaultSearchLanguage(): SearchLanguage {
+  const v = process.env.KITSUDEN_SEARCH_LANGUAGE?.trim().toLowerCase();
+  return isSearchLanguage(v) ? v : "english";
+}
+
+/** The text search configuration of a language, as SQL. */
+export function searchConfigSql(language: string): SQL {
+  return sql`kitsuden_search_config(${language})`;
+}
+
+/** How much of an entry a search returns around the match. */
+const FRAGMENT_OPTIONS = 'MaxFragments=2,MaxWords=30,MinWords=8,StartSel="",StopSel=""';
 
 /**
  * Normalizes text for searching: no accents, no uppercase, no punctuation.
@@ -115,14 +178,30 @@ export function filterCondition(f: FieldFilter): SQL {
 
 export interface SearchOptions {
   dataSetId: string;
-  /** Free text. Compared normalized against the title. */
+  /**
+   * Free text, in web search syntax (`"exact phrase"`, `or`, `-word`). Matches the title
+   * and the values of `data` in the dataset's language, or every word inside the title.
+   */
   q?: string;
+  /** The dataset's `searchLanguage`. `english` when missing. */
+  language?: string;
+  /**
+   * `match`: each row carries only `id`, `title`, `status` and `match`. Whoever only needs
+   * to know WHICH rows matched and why (an agent) does not pay for every `data`.
+   */
+  fields?: "match";
   filters?: FieldFilter[];
   /** Fields to count facets on. */
   facets?: string[];
   limit?: number;
   offset?: number;
   status?: string;
+  /**
+   * Hybrid mode: entry ids the core's knowledge search found by meaning for `q`, best first. They count as
+   * matches next to the word matches, and the two orders are merged by place (reciprocal rank fusion). Only the
+   * best `HYBRID_WINDOW` matches are ranked, so `offset` stops there.
+   */
+  meaningIds?: string[];
   /**
    * Extra condition the route ALWAYS requires (the dataset's `rlsRules` for
    * anyone not on the team). Before, search applied no policy.
@@ -143,6 +222,21 @@ export interface SearchResult<T> {
   total: number;
   facets: Facet[];
 }
+
+/** Why a row matched a text search: its rank and the words around the match. */
+export interface EntryMatch {
+  /** `ts_rank_cd`: only comparable within one search. 0 for a title-only match. */
+  score: number;
+  /** Hybrid mode: it was found by meaning (alone, or as well as by words). */
+  byMeaning?: boolean;
+  /** Up to two passages of the title and values that hold the match. */
+  fragment: string;
+}
+
+/** A found row: the whole entry, or only its id, title and status with `fields: "match"`. */
+export type FoundEntry = (
+  typeof dataEntries.$inferSelect | Pick<typeof dataEntries.$inferSelect, "id" | "title" | "status">
+) & { match?: EntryMatch };
 
 /**
  * Searches the entries of a dataset.
@@ -171,13 +265,17 @@ export function rowsOf<T>(result: unknown): T[] {
   return Array.isArray(rows) ? (rows as T[]) : [];
 }
 
+/** Matches a hybrid search ranks: the merged order is computed over these, then `offset` and `limit` apply. */
+export const HYBRID_WINDOW = 200;
+const RRF_K = 60;
+
 export async function searchEntries(
   db: {
     select: (...a: unknown[]) => any;
     execute: (q: SQL) => Promise<unknown>;
   },
   options: SearchOptions
-): Promise<SearchResult<typeof dataEntries.$inferSelect>> {
+): Promise<SearchResult<FoundEntry>> {
   const { dataSetId, q, filters: filters = [], facets: facets = [], status, rls } = options;
   const limit = Math.min(Math.max(options.limit ?? 50, 1), 500);
   const offset = Math.min(Math.max(options.offset ?? 0, 0), SEARCH_LIMITS.offset);
@@ -185,33 +283,111 @@ export async function searchEntries(
     throw new Error(`At most ${SEARCH_LIMITS.filters} filters per search`);
   }
 
-  const conditions: SQL[] = [eq(dataEntries.dataSetId, dataSetId)];
-  if (status) conditions.push(eq(dataEntries.status, status));
-  if (rls) conditions.push(rls);
-  for (const f of filters) conditions.push(filterCondition(f));
+  const fixed: SQL[] = [eq(dataEntries.dataSetId, dataSetId)];
+  if (status) fixed.push(eq(dataEntries.status, status));
+  if (rls) fixed.push(rls);
+  const filtered = filters.map((f) => ({ field: f.field, condition: filterCondition(f) }));
 
-  if (q?.trim()) {
-    /**
-     * Search uses `ILIKE` on the title.
-     *
-     * `gin_trgm_ops`, which `datasets.indexes.ts` knows how to create, indexes exactly
-     * this pattern, so a `%text%` does not force a table scan. Every
-     * word of the query must appear, in any order: whoever types
-     * "sword fire" expects to find "Flaming Sword of Fire".
-     */
-    for (const word of normalizeText(q).split(" ").filter(Boolean).slice(0, SEARCH_LIMITS.words)) {
-      conditions.push(sql`${dataEntries.title} ILIKE ${"%" + word + "%"}`);
-    }
+  /**
+   * ── TEXT: THE INDEX IN THE DATASET'S LANGUAGE, OR EVERY WORD IN THE TITLE ──
+   *
+   * `search_vector` (migration 0097) holds the title and the VALUES of `data`, stemmed in
+   * the dataset's language with accents folded: "personaje" finds "Personajes" and "guia"
+   * finds "Guía". It does not match half a word, and someone typing ("swo") expects that,
+   * so a row whose title holds every word (`ILIKE`, which `gin_trgm_ops` indexes) also
+   * counts: "sword fire" still finds "Flaming Sword of Fire".
+   */
+  const text = q?.trim().slice(0, 500);
+  const config = searchConfigSql(options.language ?? "english");
+  const tsQuery = text ? sql`websearch_to_tsquery(${config}, ${text})` : undefined;
+  let textCondition: SQL | undefined;
+  let wordCondition: SQL | undefined;
+  const meaningIds = text ? (options.meaningIds ?? []).slice(0, HYBRID_WINDOW) : [];
+  const hybrid = meaningIds.length > 0;
+  if (text && tsQuery) {
+    const words = normalizeText(text).split(" ").filter(Boolean).slice(0, SEARCH_LIMITS.words);
+    const inTitle = words.length
+      ? and(...words.map((w) => sql`${dataEntries.title} ILIKE ${"%" + w + "%"}`))
+      : undefined;
+    wordCondition = inTitle
+      ? or(sql`search_vector @@ ${tsQuery}`, inTitle)!
+      : sql`search_vector @@ ${tsQuery}`;
+    textCondition = hybrid
+      ? or(wordCondition, inArray(dataEntries.id, meaningIds))!
+      : wordCondition;
   }
 
+  const conditions: SQL[] = [
+    ...fixed,
+    ...filtered.map((f) => f.condition),
+    ...(textCondition ? [textCondition] : []),
+  ];
   const where = and(...conditions)!;
 
-  const rows = (await db
-    .select()
+  const columns = getTableColumns(dataEntries);
+  const matchColumns = tsQuery
+    ? {
+        _score: sql<number>`COALESCE(ts_rank_cd(search_vector, ${tsQuery}), 0)`.as("_score"),
+        // Postgres computes an expensive output column after ORDER BY … LIMIT: only for the page.
+        _fragment:
+          sql<string>`ts_headline(${config}, kitsuden_entry_search_text(title, data), ${tsQuery}, ${FRAGMENT_OPTIONS})`.as(
+            "_fragment"
+          ),
+        ...(hybrid && wordCondition
+          ? { _words: sql<boolean>`(${wordCondition})`.as("_words") }
+          : {}),
+      }
+    : {};
+  const base =
+    options.fields === "match"
+      ? { id: columns.id, title: columns.title, status: columns.status }
+      : columns;
+
+  let query = db
+    .select({ ...base, ...matchColumns })
     .from(dataEntries)
-    .where(where)
-    .limit(limit)
-    .offset(offset)) as (typeof dataEntries.$inferSelect)[];
+    .where(where);
+  if (tsQuery) {
+    query = query.orderBy(desc(sql`_score`), asc(dataEntries.sortOrder), asc(dataEntries.id));
+  }
+  type Raw = Record<string, unknown> & {
+    _score?: number;
+    _fragment?: string;
+    _words?: boolean;
+    _byMeaning?: boolean;
+  };
+  let raw: Raw[];
+  if (hybrid) {
+    // Every match of the window, then the two orders merged by place: a cosine and a word rank do not compare.
+    const window = (await query.limit(HYBRID_WINDOW)) as Raw[];
+    const share = new Map<string, number>();
+    window
+      .filter((r) => r._words)
+      .forEach((r, place) => share.set(String(r.id), 1 / (RRF_K + place + 1)));
+    const present = new Set(window.map((r) => String(r.id)));
+    meaningIds
+      .filter((id) => present.has(id))
+      .forEach((id, place) => share.set(id, (share.get(id) ?? 0) + 1 / (RRF_K + place + 1)));
+    const meaning = new Set(meaningIds);
+    raw = window
+      .sort((a, b) => (share.get(String(b.id)) ?? 0) - (share.get(String(a.id)) ?? 0))
+      .slice(offset, offset + limit)
+      .map((r) => ({ ...r, _byMeaning: meaning.has(String(r.id)) }));
+  } else {
+    raw = (await query.limit(limit).offset(offset)) as Raw[];
+  }
+  const rows = raw.map(({ _score, _fragment, _words: _w, _byMeaning, ...row }) =>
+    tsQuery
+      ? {
+          ...row,
+          match: {
+            score: Number(_score ?? 0),
+            fragment: String(_fragment ?? ""),
+            ...(hybrid ? { byMeaning: Boolean(_byMeaning) } : {}),
+          },
+        }
+      : row
+  ) as FoundEntry[];
 
   const [{ n }] = rowsOf<{ n: number }>(
     await db.execute(sql`SELECT COUNT(*)::int AS n FROM data_entries WHERE ${where}`)
@@ -226,10 +402,13 @@ export async function searchEntries(
      * keep showing how many epics there are — otherwise you cannot change option
      * without blindly removing the filter. The other facets do respect the filter.
      */
-    const others = conditions.filter((_, i) => {
-      const f = filters[i - (conditions.length - filters.length)];
-      return !f || f.field !== field;
-    });
+    // (It found its own filter by position, which the text words, added after the
+    // filters, shifted: with `q` the facet dropped a different filter.)
+    const others = [
+      ...fixed,
+      ...filtered.filter((f) => f.field !== field).map((f) => f.condition),
+      ...(textCondition ? [textCondition] : []),
+    ];
     const expr = OWN_COLUMNS.has(field) ? sql.identifier(field) : sql`data->>${field}`;
 
     const groups = rowsOf<{ value: string; n: number }>(

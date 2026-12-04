@@ -135,6 +135,9 @@ export function createTestKonContext(overrides: KonContextOverrides = {}): KonCo
     secrets: overrides.secrets as KonContext["secrets"],
     automation: overrides.automation as KonContext["automation"],
     entities: overrides.entities as KonContext["entities"],
+    // The job queue and the knowledge index: absent unless the test gives them, as on an older core.
+    queue: overrides.queue as KonContext["queue"],
+    knowledge: overrides.knowledge as KonContext["knowledge"],
   };
 
   return base;
