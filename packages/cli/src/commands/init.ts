@@ -8,6 +8,11 @@
  *                        Experimental: the migrations need pgvector, which PGlite
  *                        does not have, so the core schema does not apply yet.
  *
+ * `--template <grimoire>` (commerce, …) makes a project that ends in something to
+ * open: the grimoire's kons on, a little sample content and a website (site/) with
+ * the grimoire's page. `scripts/kitsuden.mjs` in the project runs it against a
+ * Kitsuden checkout (see src/utils/templates.ts and templates/_project/).
+ *
  * Nothing here pulls a Kitsuden image or names a package that is not published:
  * see docs/install/ for running the API itself. `kitsuden new` creates a website.
  */
@@ -21,6 +26,18 @@ import chalk from "chalk";
 import fs from "fs-extra";
 import inquirer from "inquirer";
 import ora, { type Ora } from "ora";
+
+import {
+  findCheckout,
+  findGrimoireTemplate,
+  grimoireKons,
+  type GrimoireTemplate,
+  konsSource,
+  listGrimoireTemplates,
+  overlaySite,
+} from "../utils/templates.js";
+
+import { createProject as createSite } from "./new.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -55,30 +72,27 @@ interface TemplateConfig {
   name: string;
   description: string;
   kons: string[];
+  /** Set for a grimoire template (commerce, …); absent for `default`. */
+  grimoire?: {
+    template: GrimoireTemplate;
+    /** The Kitsuden checkout the project runs against. */
+    checkout: string;
+    /** Folder or git URL of the kons repository. */
+    konsFrom: string;
+  };
 }
 
-const TEMPLATES: Record<string, TemplateConfig> = {
-  default: {
-    name: "Default",
-    description: "Core functionality: auth, datasets, media",
-    kons: ["kon-auth", "kon-datasets", "kon-media"],
-  },
-  blog: {
-    name: "Blog",
-    description: "Content-focused blog with posts, tags, and SEO",
-    kons: ["kon-auth", "kon-datasets", "kon-media", "kon-blog"],
-  },
-  saas: {
-    name: "SaaS",
-    description: "Teams, subscriptions, and user management",
-    kons: ["kon-auth", "kon-datasets", "kon-media"],
-  },
-  ecommerce: {
-    name: "E-Commerce",
-    description: "Online store with products, orders, inventory",
-    kons: ["kon-auth", "kon-datasets", "kon-media"],
-  },
+/** `default`: infrastructure and settings only, no kons beyond the core. */
+const DEFAULT_TEMPLATE: TemplateConfig = {
+  name: "Default",
+  description: "Infrastructure and settings, no grimoire",
+  kons: [],
 };
+
+/** The names --template takes, for help and errors. */
+export function templateNames(): string[] {
+  return ["default", ...listGrimoireTemplates().map((t) => t.id)];
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // OPTIONS INTERFACE
@@ -86,6 +100,10 @@ const TEMPLATES: Record<string, TemplateConfig> = {
 
 export interface InitOptions {
   template?: string;
+  /** A grimoire template's Kitsuden checkout (default: found from here). */
+  kitsuden?: string;
+  /** Where its kons come from: a kitsuden-kons folder or a git URL. */
+  konsFrom?: string;
   mode?: "developer" | "lite";
   database?: string;
   /** Embedded PostgreSQL (PGlite), no Docker. */
@@ -129,13 +147,8 @@ export async function initCommand(name: string | undefined, options: InitOptions
     }
 
     // ── Determine template ──
-    let template = options.template || "default";
-    if (!TEMPLATES[template]) {
-      spinner.warn(chalk.yellow(`Unknown template "${template}". Using default.`));
-      template = "default";
-    }
-
-    const templateConfig = TEMPLATES[template];
+    const template = options.template || "default";
+    const templateConfig = resolveTemplate(template, options, mode);
 
     console.log(chalk.cyan(`\n🚀 Kitsuden: ${mode} project\n`));
     console.log(chalk.gray(`Template: ${templateConfig.name} — ${templateConfig.description}\n`));
@@ -160,13 +173,54 @@ export async function initCommand(name: string | undefined, options: InitOptions
     if (mode === "lite") {
       printLiteOutput(projectName || "my-kitsuden-app");
     } else {
-      printDeveloperOutput(projectName || "my-kitsuden-app");
+      printDeveloperOutput(projectName || "my-kitsuden-app", templateConfig);
     }
   } catch (error) {
     spinner.fail(chalk.red("Failed to initialize project"));
     console.error(error);
     process.exit(1);
   }
+}
+
+/**
+ * `default` or a grimoire template. Exits with the list of templates for an unknown
+ * name (blog, saas and ecommerce were dataset templates and are gone).
+ */
+function resolveTemplate(name: string, options: InitOptions, mode: string): TemplateConfig {
+  if (name === "default") return DEFAULT_TEMPLATE;
+
+  const template = findGrimoireTemplate(name);
+  if (!template) {
+    console.error(
+      chalk.red(`Unknown template "${name}". Available: ${templateNames().join(", ")}.`)
+    );
+    process.exit(1);
+  }
+  if (mode === "lite") {
+    console.error(
+      chalk.red(`--template ${template.id} needs --mode developer (lite cannot migrate).`)
+    );
+    process.exit(1);
+  }
+
+  const checkout = findCheckout(options.kitsuden);
+  if (!checkout) {
+    console.error(
+      chalk.red(
+        `--template ${template.id} runs the API from a Kitsuden checkout and none was found` +
+          (options.kitsuden ? ` at ${options.kitsuden}` : "") +
+          ".\n  git clone https://github.com/Kitsuden/kitsuden.git, then pass --kitsuden <that folder>."
+      )
+    );
+    process.exit(1);
+  }
+
+  return {
+    name: template.name,
+    description: template.description,
+    kons: grimoireKons(checkout, template.grimoire),
+    grimoire: { template, checkout, konsFrom: konsSource(checkout, options.konsFrom) },
+  };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -259,16 +313,10 @@ async function createDeveloperProject(
 
   await fs.ensureDir(path.join(projectPath, "docker"));
 
-  // Template files, as a starting point (the seed goes in by hand, after migrating)
-  const templateDir = getTemplatePath(template);
-  if (await fs.pathExists(templateDir)) {
-    for (const file of ["grimoire.json", "seed.sql"]) {
-      const src = path.join(templateDir, file);
-      if (await fs.pathExists(src)) await fs.copy(src, path.join(projectPath, file));
-    }
-  }
   const grimoirePath = path.join(projectPath, "grimoire.json");
-  if (!(await fs.pathExists(grimoirePath))) {
+  if (templateConfig.grimoire) {
+    await writeGrimoireFiles(projectPath, projectName, templateConfig, spinner);
+  } else {
     await fs.writeFile(
       grimoirePath,
       JSON.stringify(
@@ -299,20 +347,27 @@ async function createDeveloperProject(
 
   // Environment files: the example has placeholders, .env has generated secrets
   await fs.writeFile(path.join(projectPath, ".env.example"), generateDeveloperEnvExampleFile());
-  await fs.writeFile(path.join(projectPath, ".env"), generateDeveloperEnvFile(), { mode: 0o600 });
+  await fs.writeFile(
+    path.join(projectPath, ".env"),
+    generateDeveloperEnvFile() + grimoireEnv(templateConfig),
+    { mode: 0o600 }
+  );
 
   await fs.writeFile(
     path.join(projectPath, "kitsuden.config.ts"),
     generateDeveloperConfigFile(templateConfig.kons)
   );
-  await fs.writeFile(path.join(projectPath, "README.md"), generateDeveloperReadme(projectName));
+  await fs.writeFile(
+    path.join(projectPath, "README.md"),
+    generateDeveloperReadme(projectName, templateConfig)
+  );
   await fs.writeFile(
     path.join(projectPath, ".gitignore"),
-    "node_modules\n.env\n.env.local\ndata/\ndist/\n*.log\n.DS_Store\n"
+    "node_modules\n.env\n.env.local\n.kitsuden/\nuploads/\ndata/\ndist/\n*.log\n.DS_Store\n"
   );
   await fs.writeFile(
     path.join(projectPath, "package.json"),
-    JSON.stringify(generateDeveloperPackageJson(projectName), null, 2) + "\n"
+    JSON.stringify(generateDeveloperPackageJson(projectName, templateConfig), null, 2) + "\n"
   );
 
   // Git init. Fixed arguments and no shell; git may simply not be installed.
@@ -326,7 +381,82 @@ async function createDeveloperProject(
   }
 }
 
-function printDeveloperOutput(projectName: string) {
+/**
+ * A grimoire template's own files: the grimoire's manifest, the sample content, the
+ * runner and kitsuden.project.json, and the website with the grimoire's pages.
+ */
+async function writeGrimoireFiles(
+  projectPath: string,
+  projectName: string,
+  config: TemplateConfig,
+  spinner: Ora
+) {
+  const { template, checkout, konsFrom } = config.grimoire!;
+
+  await fs.copy(
+    path.join(checkout, "packages", "grimoires", template.grimoire, "grimoire.json"),
+    path.join(projectPath, "grimoire.json")
+  );
+  const seed = path.join(template.dir, "seed.sql");
+  if (await fs.pathExists(seed)) await fs.copy(seed, path.join(projectPath, "seed.sql"));
+
+  await fs.ensureDir(path.join(projectPath, "scripts"));
+  await fs.copy(
+    path.join(getTemplatePath("_project"), "kitsuden.mjs"),
+    path.join(projectPath, "scripts", "kitsuden.mjs")
+  );
+  await fs.writeFile(
+    path.join(projectPath, "kitsuden.project.json"),
+    JSON.stringify(
+      {
+        template: template.id,
+        grimoire: template.grimoire,
+        kons: config.kons,
+        page: template.page,
+        kitsuden: checkout,
+        konsFrom,
+      },
+      null,
+      2
+    ) + "\n"
+  );
+
+  spinner.text = "Creating the website (site/)...";
+  await createSite("site", {
+    cwd: projectPath,
+    apiUrl: "http://localhost:3000",
+    siteUrl: "http://localhost:4321",
+    siteName: projectName,
+  });
+  await overlaySite(template, path.join(projectPath, "site"));
+}
+
+/** The grimoire's switches, after the generated secrets. Empty for `default`. */
+function grimoireEnv(config: TemplateConfig): string {
+  if (!config.grimoire) return "";
+  return `
+# Grimoire: ${config.grimoire.template.grimoire}. KITSUDEN_KONS (where each kon is) is
+# written by: node scripts/kitsuden.mjs setup
+KITSUDEN_ACTIVE_GRIMOIRE=${config.grimoire.template.grimoire}
+KITSUDEN_ENABLE_KONS=${config.kons.join(",")}
+`;
+}
+
+function printDeveloperOutput(projectName: string, config: TemplateConfig) {
+  if (config.grimoire) {
+    const { template } = config.grimoire;
+    console.log(chalk.cyan(`\n📁 ${template.name}: ${config.kons.join(", ")}`));
+    console.log(chalk.cyan("\n🛠️ Next steps:"));
+    console.log(chalk.white(`  cd ${projectName}`));
+    console.log(chalk.white("  docker compose up -d          # Postgres"));
+    console.log(
+      chalk.white("  node scripts/kitsuden.mjs setup   # kons, migrations, sample content")
+    );
+    console.log(chalk.white("  node scripts/kitsuden.mjs api     # API on http://localhost:3000"));
+    console.log(chalk.white("  node scripts/kitsuden.mjs site    # in another terminal"));
+    console.log(chalk.white(`\n  Then open http://localhost:4321${template.page}\n`));
+    return;
+  }
   console.log(chalk.cyan("\n📁 Project structure:"));
   console.log(`  ${projectName}/`);
   console.log("  ├── docker-compose.yml    # Postgres (Valkey with --profile replicas)");
@@ -464,6 +594,7 @@ function developerEnv(secrets: {
 POSTGRES_USER=kitsuden
 POSTGRES_PASSWORD=${secrets.postgresPassword}
 POSTGRES_DB=kitsuden
+# Keep this name: the migrations grant the queue functions to kitsuden_app.
 APP_DB_USER=kitsuden_app
 APP_DB_PASSWORD=${secrets.appDbPassword}
 DATABASE_URL=postgres://kitsuden_app:${secrets.appDbPassword}@127.0.0.1:5432/kitsuden
@@ -564,7 +695,44 @@ ${kons.map((g) => `    '${g}',`).join("\n")}
 `;
 }
 
-function generateDeveloperReadme(projectName: string): string {
+function generateGrimoireReadme(projectName: string, config: TemplateConfig): string {
+  const { template, checkout } = config.grimoire!;
+  return `# ${projectName}
+
+A [Kitsuden](${REPOSITORY_URL}) project from the **${template.name}** template: the
+\`${template.grimoire}\` grimoire (${config.kons.join(", ")}), a little sample content
+and a website that shows it at \`${template.page}\`.
+
+## Run it
+
+Needs Docker, Node 22.12+, Bun 1.3+, pnpm 9 and the Kitsuden checkout in
+\`kitsuden.project.json\` (now \`${checkout}\`).
+
+\`\`\`bash
+docker compose up -d                 # Postgres, 127.0.0.1 only
+node scripts/kitsuden.mjs setup      # the kons, the migrations, the sample content
+node scripts/kitsuden.mjs api        # the API on http://localhost:3000
+node scripts/kitsuden.mjs site       # in another terminal: http://localhost:4321${template.page}
+node scripts/kitsuden.mjs doctor     # what is missing, one line each
+\`\`\`
+
+The API runs from the checkout with **this folder's** \`.env\` and loads the kons
+from their own folder (\`KITSUDEN_KONS\`): nothing is written into the checkout.
+
+## Files
+
+- \`site/\`: the website (Astro), from kitsuden-starter-basic plus the grimoire's pages
+- \`seed.sql\`: the sample content. Delete it from the panel when yours is in
+- \`grimoire.json\`: the grimoire's manifest, as the checkout has it
+- \`kitsuden.project.json\`: the checkout, the kons and where they come from
+- \`scripts/kitsuden.mjs\`: setup, api, site, doctor
+- \`docker-compose.yml\`, \`docker/\`: Postgres, and the API's database role
+- \`.env\`: generated secrets. Do not commit it
+`;
+}
+
+function generateDeveloperReadme(projectName: string, config: TemplateConfig): string {
+  if (config.grimoire) return generateGrimoireReadme(projectName, config);
   return `# ${projectName}
 
 Infrastructure and settings for a [Kitsuden](${REPOSITORY_URL}) backend.
@@ -596,11 +764,19 @@ More: \`docs/install/local.md\` in the Kitsuden repository.
 - \`docker-compose.yml\`: Postgres, and Valkey with \`--profile replicas\`
 - \`docker/init-app-role.sh\`: creates the API's database role when the volume is new
 - \`.env\`: generated secrets. Do not commit it
-- \`grimoire.json\`, \`seed.sql\`: the template's modules and sample data
+- \`grimoire.json\`: the template's settings
 `;
 }
 
-function generateDeveloperPackageJson(projectName: string): object {
+function generateDeveloperPackageJson(projectName: string, config: TemplateConfig): object {
+  const runner = config.grimoire
+    ? {
+        setup: "node scripts/kitsuden.mjs setup",
+        api: "node scripts/kitsuden.mjs api",
+        site: "node scripts/kitsuden.mjs site",
+        doctor: "node scripts/kitsuden.mjs doctor",
+      }
+    : {};
   return {
     name: projectName.toLowerCase().replace(/\s+/g, "-"),
     version: "0.1.0",
@@ -610,6 +786,7 @@ function generateDeveloperPackageJson(projectName: string): object {
       up: "docker compose up -d",
       down: "docker compose down",
       logs: "docker compose logs -f",
+      ...runner,
     },
   };
 }

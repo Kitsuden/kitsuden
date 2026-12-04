@@ -1,0 +1,23 @@
+{
+  "id": "tournaments",
+  "grimoire": "grimoire-tournaments",
+  "name": "Tournaments",
+  "description": "Brackets for your own tournaments: kon-esports + kon-broadcast + kon-games, a four-player bracket with one result in and a /tournaments page",
+  "page": "/tournaments",
+  "sample": [
+    "Spring Open 2027",
+    "Starfall Tactics",
+    "Kestrel",
+    "Marlowe",
+    "Juno",
+    "Pike",
+    "Winner: Kestrel"
+  ],
+  "checks": [],
+  "api": [
+    {
+      "path": "/api/esports/matches/tournament/7c2e4b10-1d3a-4f5e-8b00-000000000001/bracket",
+      "text": ["Kestrel", "Pike", "\"winnerId\":\"7c2e4b10-1d3a-4f5e-8b00-0000000000b1\""]
+    }
+  ]
+}

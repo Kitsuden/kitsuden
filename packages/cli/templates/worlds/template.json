@@ -1,0 +1,25 @@
+{
+  "id": "worlds",
+  "grimoire": "grimoire-worlds",
+  "name": "World wiki",
+  "description": "A worldbuilding wiki with a map: kon-wiki + kon-maps, a three-page world, a map with three markers and a /world section",
+  "page": "/world",
+  "sample": ["Aldora", "The River Kingdom", "Queen Ysolde", "Saltmarsh", "The Drowned Bell"],
+  "checks": [
+    {
+      "path": "/world/saltmarsh",
+      "text": ["salt flats", "href=\"/world/queen-ysolde\"", "the-river-kingdom"]
+    }
+  ],
+  "include": ["wiki"],
+  "api": [
+    {
+      "path": "/api/maps/maps/aldora",
+      "text": ["The Drowned Bell", "Landmarks"]
+    },
+    {
+      "path": "/api/wiki/wikis/aldora/pages/saltmarsh",
+      "text": ["salt flats", "the-river-kingdom"]
+    }
+  ]
+}

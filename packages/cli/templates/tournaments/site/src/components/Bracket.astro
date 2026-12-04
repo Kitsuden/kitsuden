@@ -1,0 +1,61 @@
+---
+/** An elimination bracket: one column per round, each side under its own heading. */
+import { type Bracket, type BracketMatch, rounds } from "../lib/esports";
+
+interface Props {
+  bracket: Bracket;
+}
+
+const { bracket } = Astro.props;
+const name = (id: string | null) => (id ? (bracket.names[id]?.name ?? "?") : "TBD");
+const sides: [string, BracketMatch[]][] = [
+  ["Winners", bracket.winners],
+  ["Losers", bracket.losers],
+  ["Grand final", bracket.grandFinal],
+];
+const roundName = (i: number, total: number) =>
+  i === total - 1 ? "Final" : i === total - 2 ? "Semifinals" : `Round ${i + 1}`;
+---
+
+{
+  sides
+    .filter(([, matches]) => matches.length > 0)
+    .map(([label, matches]) => {
+      const columns = rounds(matches);
+      return (
+        <div class="side">
+          {bracket.losers.length > 0 && <h3>{label}</h3>}
+          <div class="rounds">
+            {columns.map((sets, i) => (
+              <div class="round">
+                <h4>{label === "Winners" ? roundName(i, columns.length) : `Round ${i + 1}`}</h4>
+                {sets.map((m) => (
+                  <div class:list={["set", { done: m.winnerId }]}>
+                    {m.participants.map((p) => (
+                      <span class:list={["slot", { won: p && p === m.winnerId, empty: !p }]}>{name(p)}</span>
+                    ))}
+                    {m.winnerId && <span class="result">Winner: {name(m.winnerId)}</span>}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    })
+}
+{bracket.championId && <p class="champion">Champion: <strong>{name(bracket.championId)}</strong></p>}
+
+<style>
+  .side + .side { margin-top: 1.5rem; }
+  .rounds { display: flex; gap: 1.5rem; overflow-x: auto; padding-bottom: 0.5rem; }
+  .round { display: flex; flex-direction: column; justify-content: space-around; gap: 1rem; min-width: 11rem; }
+  .round h4 { margin: 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .set { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .slot { padding: 0.4rem 0.75rem; }
+  .slot + .slot { border-top: 1px solid var(--border); }
+  .slot.won { font-weight: 700; background: var(--accent-soft); }
+  .slot.empty { color: var(--muted); font-style: italic; }
+  .result { padding: 0.25rem 0.75rem; font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--border); }
+  .champion { margin-top: 1rem; }
+</style>

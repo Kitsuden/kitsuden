@@ -1,0 +1,41 @@
+---
+/** The store: every active product of kon-ecommerce, with its price. */
+import Base from "../../layouts/Base.astro";
+import { site } from "../../lib/site";
+import { listProducts, priceLabel } from "../../lib/store";
+
+const products = await listProducts(Astro.locals.kitsuden);
+---
+
+<Base title="Store" description={`Products from ${site.name}`} noindex={!products}>
+  <h1 class="store-title">Store</h1>
+  {!products && <p class="muted">The store is not on in this Kitsuden yet (kon-ecommerce).</p>}
+  {products && products.length === 0 && <p class="muted">No products yet. Add one in the panel.</p>}
+  {
+    products && products.length > 0 && (
+      <ul class="products">
+        {products.map((p) => (
+          <li class="product">
+            <a href={`/store/${p.slug}`}>
+              <span class="kind">{p.kind === "digital" ? "Download" : "Made to order"}</span>
+              <h2>{p.name}</h2>
+              {p.description && <p class="muted">{p.description}</p>}
+              <strong class="price">{priceLabel(p, site.locale)}</strong>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )
+  }
+</Base>
+
+<style>
+  .store-title { font-size: clamp(2rem, 4vw, 2.75rem); margin: 0 0 2rem; }
+  .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1.25rem; list-style: none; margin: 0; padding: 0; }
+  .product a { display: flex; flex-direction: column; gap: 0.5rem; height: 100%; padding: 1.25rem; border: 1px solid var(--border); border-radius: var(--radius-lg); color: inherit; text-decoration: none; }
+  .product a:hover { border-color: var(--fg); }
+  .product h2 { font-size: 1.2rem; margin: 0; }
+  .product p { margin: 0; flex: 1; }
+  .kind { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .price { font-variant-numeric: tabular-nums; }
+</style>

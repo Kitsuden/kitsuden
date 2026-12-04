@@ -1,0 +1,43 @@
+---
+/** Every public tournament with its bracket, newest first. */
+import BracketView from "../../components/Bracket.astro";
+import Base from "../../layouts/Base.astro";
+import { STATUS_LABEL, gameTitle, getBracket, listTournaments } from "../../lib/esports";
+import { site } from "../../lib/site";
+
+const api = Astro.locals.kitsuden;
+const tournaments = await listTournaments(api);
+const shown = await Promise.all(
+  (tournaments ?? []).slice(0, 5).map(async (t) => ({
+    tournament: t,
+    game: await gameTitle(api, t.gameId),
+    bracket: await getBracket(api, t.id),
+  }))
+);
+---
+
+<Base title="Tournaments" description={`Tournaments on ${site.name}`} noindex={!tournaments}>
+  <h1 class="title">Tournaments</h1>
+  {!tournaments && <p class="muted">Tournaments are not on in this Kitsuden yet (kon-esports).</p>}
+  {tournaments && tournaments.length === 0 && <p class="muted">No tournaments yet. Create one in the panel.</p>}
+  {
+    shown.map(({ tournament: t, game, bracket }) => (
+      <section class="tournament">
+        <h2>{t.title}</h2>
+        <p class="meta">
+          {game && <span>{game}</span>}
+          <span>{STATUS_LABEL[t.status] ?? t.status}</span>
+          <span>{t.participantCount} / {t.maxParticipants} players</span>
+        </p>
+        {bracket ? <BracketView bracket={bracket} /> : <p class="muted">The bracket is not drawn yet.</p>}
+      </section>
+    ))
+  }
+</Base>
+
+<style>
+  .title { font-size: clamp(2rem, 4vw, 2.75rem); margin: 0 0 2rem; }
+  .tournament + .tournament { margin-top: 3rem; }
+  .tournament h2 { margin: 0 0 0.25rem; }
+  .meta { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; color: var(--muted); margin: 0 0 1.25rem; }
+</style>

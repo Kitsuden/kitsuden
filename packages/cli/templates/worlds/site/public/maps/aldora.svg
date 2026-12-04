@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" role="img" aria-label="Map of Aldora">
+  <rect width="900" height="600" fill="#e8e2cf"/>
+  <path d="M640 600 C660 520 760 470 900 450 L900 600 Z" fill="#9cc3d5"/>
+  <path d="M90 40 C200 150 230 220 330 280 C430 340 470 420 560 470 C620 505 680 520 720 560" fill="none" stroke="#7fb0c8" stroke-width="14" stroke-linecap="round"/>
+  <path d="M40 120 l60 -70 l60 70 Z M120 160 l50 -60 l50 60 Z" fill="#b9ad8c"/>
+</svg>

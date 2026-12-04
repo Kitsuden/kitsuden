@@ -66,6 +66,7 @@ Next steps
 | `--quickstart`       | Ask no questions, use the defaults and run `pnpm install`.                                               |
 | `-y`, `--yes`        | Ask no questions and use the options or the defaults.                                                    |
 | `--from <dir>`       | Copy this starter folder instead of the default one.                                                     |
+| `--grimoire <id>`    | Lay a grimoire template's pages over the starter (`commerce`: `/store`). The API needs its kons on.      |
 | `--api`              | Print how to get a Kitsuden API running. Works with or without a name.                                   |
 
 In a terminal, `new` asks for the API URL unless you passed `--api-url`, `--yes` or `--quickstart`. Without a terminal (CI, pipes) it never asks a question. It refuses to write into a folder that already has files in it.
@@ -81,6 +82,42 @@ The command looks for the starter in this order: the `--from` folder, then the c
 - `first-run.md`: migrations and the first admin.
 
 `kitsuden new --api` prints the same pointers.
+
+## `kitsuden init <name> --template <grimoire>`
+
+A project that ends in something to open: the grimoire's kons on, a little sample content, and a
+website (`site/`) with the grimoire's pages.
+
+| Template      | Grimoire               | Sample content                                       | Pages                                    |
+| ------------- | ---------------------- | ---------------------------------------------------- | ---------------------------------------- |
+| `default`     | none                   | none                                                 | none (infrastructure and settings only)  |
+| `commerce`    | `grimoire-commerce`    | three products                                       | `/store`, `/store/<product>`             |
+| `gaming`      | `grimoire-gaming`      | two games, a three-page wiki for one                 | `/games`, `/games/<game>`, its wiki      |
+| `tournaments` | `grimoire-tournaments` | a four-player bracket with one result in             | `/tournaments`, each with its bracket    |
+| `worlds`      | `grimoire-worlds`      | a three-page world wiki and a map with three markers | `/world` (wiki and map), `/world/<page>` |
+
+```bash
+kitsuden init my-store --template commerce --kitsuden ../kitsuden
+cd my-store
+docker compose up -d                 # Postgres, 127.0.0.1 only
+node scripts/kitsuden.mjs setup      # kons, migrations, sample content
+node scripts/kitsuden.mjs api        # the API on http://localhost:3000
+node scripts/kitsuden.mjs site       # another terminal: http://localhost:4321/store
+node scripts/kitsuden.mjs doctor
+```
+
+The API runs from a Kitsuden checkout (`--kitsuden`, or found from the current folder) with the
+**project's** `.env` only (`bun --env-file`). The kons are loaded from their own folder through
+`KITSUDEN_KONS`, so nothing is written into the checkout. They come from `--kons-from` (a
+kitsuden-kons folder or a git URL), else `KITSUDEN_KONS_SOURCE`, else `../kitsuden-kons` next to the
+checkout, else the official repository, which setup clones into `.kitsuden/kons`.
+
+A template is `templates/<id>/`: `template.json` (grimoire, main page, the sample text on it, other
+pages and API reads to check, shared parts to `include`), `seed.sql`, and `site/` (files laid over
+the starter; `src/lib/extra-nav.ts` adds the header link). `templates/_wiki/` is the wiki renderer
+gaming and worlds share: Markdown with `[[links]]`, raw HTML escaped. The kons come
+from the grimoire's own `grimoire.json`. The old dataset templates (`blog`, `saas`, `ecommerce`)
+are gone.
 
 ## `kitsuden kon add|remove|list`
 
@@ -102,6 +139,23 @@ kitsuden kon remove blog                      # tables and data stay
 `pnpm install` and `apps/api/scripts/migrate.ts --kon <kon-id>`. It refuses to
 overwrite a copy with local changes unless `--force`. Details:
 [docs/kons/installing.md](../../docs/kons/installing.md).
+
+## `kitsuden doctor`
+
+Checks what this machine and this checkout still need, one line each: Node, git,
+Docker and its Compose v2 plugin, free disk, `.env`, whether the active
+grimoire's kons are installed, and every part `GET /api/health` reports. It
+exits with 1 if anything fails.
+
+```bash
+kitsuden doctor                       # from the root of a Kitsuden checkout
+kitsuden doctor --api-url http://localhost:3010
+kitsuden doctor --report              # a block to paste when asking for help
+kitsuden doctor --json
+```
+
+It never prints a value from `.env`. It reads only the API URL (with any user
+and password masked) and `KITSUDEN_ACTIVE_GRIMOIRE`.
 
 ## `kitsuden make <kind> <name>`
 
@@ -215,6 +269,8 @@ pnpm --filter @kitsuden/cli test
 - `tests/new.test.mjs` runs `kitsuden new` in a temporary folder with an API URL where nothing listens. It checks what was copied, the package name and `.env`. Then it runs `pnpm install` and `pnpm build` on the new project, so it needs network access. Set `KITSUDEN_CLI_SKIP_INSTALL=1` to skip that last step.
 - `tests/kon.test.mjs` runs `kon add|list|remove` with the built CLI on a fake project and a fake kons repository in a temporary folder: copy without `node_modules`, kon dependencies (manifest and peers), the migration runner called with `--kon <id>`, SDK refusal, local-change protection, `--link`, `--enable`, and `remove` refusing a kon another one depends on.
 - `tests/make-kon.test.mjs` generates a standalone kons repository in a temporary folder with `make kon` (one kon without options, one with `--fields` covering every type) and the other generators, links it to this checkout (`link-core`, `pnpm install --offline`), and runs there the generated route tests, `tsc --noEmit` on each kon and `kon-sync --check`. It also checks the `--fields` errors (nothing is written) and plans a kon inside a project. The real repository is not modified. It is not in `pnpm test`: run it with `node --test tests/make-kon.test.mjs` or `pnpm test:all`.
+- `tests/init-templates.test.mjs` runs `init --template` for each template, `init` with the removed template names, and `new --grimoire commerce` in a temporary folder, without a database: the files each one writes and the names it refuses.
+- `tests/templates.e2e.test.mjs` runs every template end to end: `init`, then `setup` on a database of its own on the test Postgres, the API reads in `template.json`, `pnpm build` of the site, its pages with the sample text, and `doctor` with no failure. It drops each database and role at the end; `KITSUDEN_E2E_TEMPLATES=commerce,worlds` runs only those. It is skipped unless `KITSUDEN_E2E_ADMIN_URL` gives the test server's superuser URL (port 5434; it refuses 5432 and any name without `test` or with `prod`); `KITSUDEN_KONS_SOURCE` says where the kons are.
 
 ## License
 

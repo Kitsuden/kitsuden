@@ -1,0 +1,41 @@
+---
+/** One game, and the index of its wiki (kon-wiki keeps one wiki per game). */
+import Base from "../../../layouts/Base.astro";
+import { getGame } from "../../../lib/games";
+import { listPages, listWikis } from "../../../lib/wiki";
+
+const slug = Astro.params.slug ?? "";
+const game = await getGame(Astro.locals.kitsuden, slug);
+if (!game) return Astro.rewrite("/404");
+
+const wiki = (await listWikis(Astro.locals.kitsuden, game.slug))?.[0] ?? null;
+const pages = wiki ? await listPages(Astro.locals.kitsuden, wiki.slug) : [];
+---
+
+<Base title={game.title} description={game.excerpt}>
+  <p><a href="/games">← Games</a></p>
+  <h1>{game.title}</h1>
+  {game.subtitle && <p class="lead">{game.subtitle}</p>}
+  {game.excerpt && <p>{game.excerpt}</p>}
+  {game.developer && <p class="muted">By {game.developer}{game.releaseDate && ` · ${game.releaseDate}`}</p>}
+
+  <section>
+    <h2>{wiki ? wiki.title : "Wiki"}</h2>
+    {!wiki && <p class="muted">This game has no wiki yet.</p>}
+    {wiki?.description && <p class="muted">{wiki.description}</p>}
+    {
+      pages.length > 0 && (
+        <ul>
+          {pages.map((p) => (
+            <li><a href={`/games/${game.slug}/wiki/${p.slug}`}>{p.title}</a></li>
+          ))}
+        </ul>
+      )
+    }
+  </section>
+</Base>
+
+<style>
+  .lead { font-size: 1.2rem; font-weight: 500; }
+  section { margin-top: 2.5rem; }
+</style>
