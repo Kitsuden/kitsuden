@@ -67,6 +67,8 @@ export interface GridView extends BaseView {
   type: "grid";
   /** Table to display */
   table: string;
+  /** The column that names a row, shown first even when it is the primary key */
+  titleField?: string;
   /** Columns to show */
   columns?: TableColumn[];
   /** Default sort */

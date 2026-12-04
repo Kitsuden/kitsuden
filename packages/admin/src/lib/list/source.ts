@@ -496,6 +496,12 @@ export interface ExplorerSourceInput {
   apiEndpoint?: string;
   /** The filter a view always applies (`defaultFilter` in the kon's manifest). */
   fixedFilter?: Record<string, unknown>;
+  /**
+   * The column that names a record (`titleField` in the kon's manifest). It wins over the
+   * guess, and is shown even when it is the primary key: a table keyed by an agent's id has
+   * no other column that says whose row it is.
+   */
+  titleField?: string;
   bulkActions?: BulkAction[];
   rowActions?: RowAction[];
 }
@@ -562,7 +568,10 @@ export async function explorerSource(input: ExplorerSourceInput): Promise<Record
       })
   );
 
-  const title = titleColumn(fields.map((f) => ({ name: f.key, type: f.kind })));
+  const declared = input.titleField ? fields.find((f) => f.key === input.titleField) : undefined;
+  const title = declared
+    ? declared.key
+    : titleColumn(fields.map((f) => ({ name: f.key, type: f.kind })));
   const source: RecordSource = {
     id: `kon:${input.konId}:${input.viewId}:${input.table}`,
     label: input.label,

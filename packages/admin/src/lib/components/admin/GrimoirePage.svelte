@@ -377,6 +377,7 @@
         tr("dataExplorer.record"),
       apiEndpoint: endpoint,
       fixedFilter: (view as GridView & { defaultFilter?: Record<string, unknown> }).defaultFilter,
+      titleField: (view as GridView).titleField,
       ...konViewActions(view as GridView, endpoint, table),
     })
       .then((s) => {
