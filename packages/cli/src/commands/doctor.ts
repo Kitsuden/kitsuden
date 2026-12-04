@@ -108,6 +108,14 @@ export function summaryLine(checks: Check[]): string {
   return parts.join(" · ");
 }
 
+/**
+ * Text that stays inside one Markdown table cell: the backslash first (so that a `\` at the
+ * end cannot swallow the `\` before a pipe), then the pipes; a line break would end the row.
+ */
+export function tableCell(text: string): string {
+  return text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+}
+
 /** The block to paste when asking for help. Same checks, no colours, no secrets. */
 export function formatReport(checks: Check[], cliVersion: string): string {
   const lines = [
@@ -118,9 +126,7 @@ export function formatReport(checks: Check[], cliVersion: string): string {
     "",
     "| Group | Check | Status | Found |",
     "| --- | --- | --- | --- |",
-    ...checks.map(
-      (c) => `| ${c.group} | ${c.name} | ${c.status} | ${c.detail.replace(/\|/g, "\\|")} |`
-    ),
+    ...checks.map((c) => `| ${c.group} | ${c.name} | ${c.status} | ${tableCell(c.detail)} |`),
   ];
   return lines.join("\n");
 }

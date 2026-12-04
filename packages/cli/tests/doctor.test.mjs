@@ -7,13 +7,14 @@
  * these only assert on the checkout and API checks, and on what is never printed.
  */
 
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
-import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "index.js");
 const SECRET = "doctor-must-never-print-this-7f3a";
@@ -146,5 +147,16 @@ describe("kitsuden doctor", () => {
 
     assert.equal(byName(json, ".env").status, "skip");
     assert.equal(byName(json, "api").status, "ok");
+  });
+
+  it("a report cell keeps a backslash, a pipe and a line break inside its own cell", async () => {
+    const { tableCell } = await import(
+      pathToFileURL(resolve(import.meta.dirname, "..", "dist", "commands", "doctor.js")).href
+    );
+    assert.equal(tableCell("a|b"), "a\\|b");
+    // A trailing backslash would otherwise escape the pipe that closes the cell.
+    assert.equal(tableCell("C:\\path\\"), "C:\\\\path\\\\");
+    assert.equal(tableCell("x\\|y"), "x\\\\\\|y");
+    assert.equal(tableCell("one\r\ntwo"), "one two");
   });
 });

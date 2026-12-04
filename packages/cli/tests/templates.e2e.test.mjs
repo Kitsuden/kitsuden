@@ -67,11 +67,25 @@ function sql(url, text) {
     "bun",
     [
       "-e",
-      "const s = new Bun.SQL(process.env.E2E_URL); await s.unsafe(process.env.E2E_SQL); await s.close();",
+      "try { const s = new Bun.SQL(process.env.E2E_URL); await s.unsafe(process.env.E2E_SQL); await s.close(); }" +
+        " catch (e) { console.error(`${e.code ?? e.name}: ${e.message}`); process.exit(1); }",
     ],
     { encoding: "utf8", env: { ...process.env, E2E_URL: url, E2E_SQL: text } }
   );
-  if (r.status !== 0) throw new Error(`SQL failed: ${r.stderr.split("\n").slice(0, 5).join("\n")}`);
+  if (r.status !== 0)
+    throw new Error(`SQL failed: ${r.stderr.trim().split("\n").slice(-3).join("\n")}`);
+}
+
+/**
+ * A page or API path from a template.json, on the server the test started: only a site path
+ * (`/store/pixel-icon-pack`), never a full URL or another host.
+ */
+const SITE_PATH = /^\/[a-z0-9/-]*$/;
+function localUrl(base, path) {
+  assert.ok(SITE_PATH.test(path), `template.json paths must be site paths, not ${path}`);
+  const url = new URL(path, base);
+  assert.equal(url.origin, new URL(base).origin);
+  return url.href;
 }
 
 function freePort() {
@@ -274,7 +288,7 @@ for (const TEMPLATE of TEMPLATES) {
         await waitFor(`${apiUrl}/api/health`, api, 180);
 
         for (const check of TEMPLATE.api ?? []) {
-          const res = await fetch(`${apiUrl}${check.path}`);
+          const res = await fetch(localUrl(apiUrl, check.path));
           const text = await res.text();
           assert.equal(res.status, 200, `${check.path}: ${text.slice(0, 500)}`);
           for (const t of check.text)
@@ -307,7 +321,7 @@ for (const TEMPLATE of TEMPLATES) {
 
         const pages = [{ path: TEMPLATE.page, text: TEMPLATE.sample }, ...(TEMPLATE.checks ?? [])];
         for (const { path, text } of pages) {
-          const res = await fetch(`${siteUrl}${path}`);
+          const res = await fetch(localUrl(siteUrl, path));
           const html = await res.text();
           assert.equal(res.status, 200, `${path}: ${html.slice(0, 500)}`);
           const main = html.slice(html.indexOf("<main"), html.indexOf("</main>") + 7);
