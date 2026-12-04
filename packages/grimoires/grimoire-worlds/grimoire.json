@@ -1,13 +1,13 @@
 {
   "id": "grimoire-worlds",
   "name": "Worlds",
-  "description": "Worldbuilding for writers and game masters: a wiki with history and backlinks for characters, places and lore, and interactive maps with layers and markers. Optional character sheets, formulas and collections.",
+  "description": "Worldbuilding for writers and game masters: a wiki with history and backlinks for characters, places and lore, interactive maps with layers and markers, and structured lore: typed characters, places, factions, items and events with their relations and a timeline on the world's own calendar. Optional character sheets, formulas and collections.",
   "version": "1.0.0",
   "type": "grimoire",
   "author": "Victor Antinori Broce (https://github.com/vigogami)",
   "industry": "worldbuilding",
-  "keywords": ["worldbuilding", "lore", "wiki", "maps", "tabletop", "writing"],
-  "kons": ["kon-wiki", "kon-maps"],
+  "keywords": ["worldbuilding", "lore", "wiki", "maps", "timeline", "tabletop", "writing"],
+  "kons": ["kon-wiki", "kon-maps", "kon-lore"],
   "optional_kons": ["kon-character-builder", "kon-formulas", "kon-collection", "kon-comments"],
   "config": {
     "theme": {

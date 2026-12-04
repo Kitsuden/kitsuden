@@ -88,13 +88,13 @@ The command looks for the starter in this order: the `--from` folder, then the c
 A project that ends in something to open: the grimoire's kons on, a little sample content, and a
 website (`site/`) with the grimoire's pages.
 
-| Template      | Grimoire               | Sample content                                       | Pages                                    |
-| ------------- | ---------------------- | ---------------------------------------------------- | ---------------------------------------- |
-| `default`     | none                   | none                                                 | none (infrastructure and settings only)  |
-| `commerce`    | `grimoire-commerce`    | three products                                       | `/store`, `/store/<product>`             |
-| `gaming`      | `grimoire-gaming`      | two games, a three-page wiki for one                 | `/games`, `/games/<game>`, its wiki      |
-| `tournaments` | `grimoire-tournaments` | a four-player bracket with one result in             | `/tournaments`, each with its bracket    |
-| `worlds`      | `grimoire-worlds`      | a three-page world wiki and a map with three markers | `/world` (wiki and map), `/world/<page>` |
+| Template      | Grimoire               | Sample content                                                                        | Pages                                                                                      |
+| ------------- | ---------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `default`     | none                   | none                                                                                  | none (infrastructure and settings only)                                                    |
+| `commerce`    | `grimoire-commerce`    | three products                                                                        | `/store`, `/store/<product>`                                                               |
+| `gaming`      | `grimoire-gaming`      | two games, a three-page wiki for one                                                  | `/games`, `/games/<game>`, its wiki                                                        |
+| `tournaments` | `grimoire-tournaments` | a four-player bracket with one result in                                              | `/tournaments`, each with its bracket                                                      |
+| `worlds`      | `grimoire-worlds`      | a three-page world wiki, a map with three markers, eight lore entities and a timeline | `/world` (wiki, map, lore), `/world/<page>`, `/world/entities/<entity>`, `/world/timeline` |
 
 ```bash
 kitsuden init my-store --template commerce --kitsuden ../kitsuden

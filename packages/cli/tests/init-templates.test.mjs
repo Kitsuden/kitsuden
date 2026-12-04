@@ -102,7 +102,10 @@ describe("kitsuden init --template", () => {
       [
         "src/pages/world/index.astro",
         "src/pages/world/[page].astro",
+        "src/pages/world/entities/[slug].astro",
+        "src/pages/world/timeline.astro",
         "src/lib/wiki.ts",
+        "src/lib/lore.ts",
         "public/maps/aldora.svg",
       ],
     ],

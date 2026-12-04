@@ -50,16 +50,16 @@ A **Grimoire** is a pre-packaged ecosystem of kons + configuration for a specifi
 
 ### When to recommend a Grimoire
 
-| User Need                                 | Grimoire               | Included Kons                                                      |
-| ----------------------------------------- | ---------------------- | ------------------------------------------------------------------ |
-| "I want a starting point to extend"       | `grimoire-default`     | none required (optional: crm)                                      |
-| "I want a corporate intranet"             | `grimoire-corporate`   | crm, dms, directory                                                |
-| "I want a SharePoint-like portal"         | `grimoire-sharepoint`  | dms (optional: directory)                                          |
-| "I want to read and manage documents"     | `grimoire-documents`   | vlkr, dms (optional: directory, members)                           |
-| "I want a small online store"             | `grimoire-commerce`    | ecommerce, payments (optional: newsletter, crm, comments, booking) |
-| "I want a game media or community site"   | `grimoire-gaming`      | games, wiki (optional: tierlist, maps, formulas, builders, cards)  |
-| "I want to run and broadcast tournaments" | `grimoire-tournaments` | esports, broadcast, games (optional: booking, payments, streamers) |
-| "I want a worldbuilding wiki with maps"   | `grimoire-worlds`      | wiki, maps (optional: character-builder, formulas, collection)     |
+| User Need                                 | Grimoire               | Included Kons                                                        |
+| ----------------------------------------- | ---------------------- | -------------------------------------------------------------------- |
+| "I want a starting point to extend"       | `grimoire-default`     | none required (optional: crm)                                        |
+| "I want a corporate intranet"             | `grimoire-corporate`   | crm, dms, directory                                                  |
+| "I want a SharePoint-like portal"         | `grimoire-sharepoint`  | dms (optional: directory)                                            |
+| "I want to read and manage documents"     | `grimoire-documents`   | vlkr, dms (optional: directory, members)                             |
+| "I want a small online store"             | `grimoire-commerce`    | ecommerce, payments (optional: newsletter, crm, comments, booking)   |
+| "I want a game media or community site"   | `grimoire-gaming`      | games, wiki (optional: tierlist, maps, formulas, builders, cards)    |
+| "I want to run and broadcast tournaments" | `grimoire-tournaments` | esports, broadcast, games (optional: booking, payments, streamers)   |
+| "I want a worldbuilding wiki with maps"   | `grimoire-worlds`      | wiki, maps, lore (optional: character-builder, formulas, collection) |
 
 The kons a grimoire names live in the kons repository: install them with `kitsuden kon add` before
 activating the grimoire.

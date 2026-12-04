@@ -1,6 +1,10 @@
 ---
-/** The world: its wiki's pages and its map (the first wiki and map of kon-wiki and kon-maps). */
+/**
+ * The world: its wiki's pages, its map and its lore (the first wiki and map of kon-wiki and
+ * kon-maps, and the kon-lore world that shares the wiki's slug, else the first).
+ */
 import Base from "../../layouts/Base.astro";
+import { listEntities, pickWorld, TYPE_LABELS } from "../../lib/lore";
 import { getMap, listMaps, mapImage, percent } from "../../lib/maps";
 import { listPages, listWikis } from "../../lib/wiki";
 
@@ -12,6 +16,11 @@ const summary = (await listMaps(api))[0];
 const map = summary ? await getMap(api, summary.slug) : null;
 const image = map ? mapImage(map) : null;
 const colors = new Map(map?.categories.map((c) => [c.categoryId, c.color]) ?? []);
+const lore = await pickWorld(api, world?.slug);
+const entities = lore ? await listEntities(api, lore.slug) : [];
+const byType = Object.keys(TYPE_LABELS)
+  .map((type) => ({ type, label: TYPE_LABELS[type], list: entities.filter((e) => e.type === type) }))
+  .filter((g) => g.list.length > 0);
 ---
 
 <Base title={world?.title ?? "World"} description={world?.description} noindex={!world}>
@@ -49,6 +58,25 @@ const colors = new Map(map?.categories.map((c) => [c.categoryId, c.color]) ?? []
       </section>
     )
   }
+
+  {
+    lore && (
+      <section class="lore">
+        <h2>Lore</h2>
+        <p><a href="/world/timeline">Timeline of {lore.name} →</a></p>
+        {byType.map((g) => (
+          <div>
+            <h3>{g.label}</h3>
+            <ul>
+              {g.list.map((e) => (
+                <li><a href={`/world/entities/${e.slug}`}>{e.name}</a></li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
+    )
+  }
 </Base>
 
 <style>
@@ -57,5 +85,9 @@ const colors = new Map(map?.categories.map((c) => [c.categoryId, c.color]) ?? []
   .map { position: relative; margin: 2rem 0; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
   .map img { display: block; width: 100%; height: 100%; object-fit: cover; }
   .pin { position: absolute; width: 0.9rem; height: 0.9rem; border-radius: 50%; border: 2px solid #fff; transform: translate(-50%, -50%); }
+  .lore { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0 1.5rem; }
+  .lore h2, .lore > p { grid-column: 1 / -1; }
+  .lore h3 { font-size: 1rem; margin-bottom: 0.25rem; }
+  .lore ul { margin-top: 0; }
   .label { position: absolute; left: 1.1rem; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 0.85rem; font-weight: 600; color: #1f2937; background: rgb(255 255 255 / 0.8); padding: 0 0.3rem; border-radius: 0.25rem; }
 </style>
