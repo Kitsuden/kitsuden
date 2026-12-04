@@ -135,14 +135,29 @@ export function formatReport(checks: Check[], cliVersion: string): string {
 // CHECKS
 // ═══════════════════════════════════════════════════════════════════════════
 
-function run(cmd: string, args: string[]): { ok: boolean; out: string } {
+const RUN_TIMEOUT_MS = 15_000;
+
+/** `timedOut`: the command exists but did not answer, as Docker does while it starts. */
+function run(cmd: string, args: string[]): { ok: boolean; out: string; timedOut: boolean } {
   const r = spawnSync(cmd, args, {
     encoding: "utf8",
-    timeout: 15_000,
+    timeout: RUN_TIMEOUT_MS,
     stdio: ["ignore", "pipe", "pipe"],
     shell: false,
   });
-  return { ok: r.status === 0, out: `${r.stdout ?? ""}${r.stderr ?? ""}`.trim() };
+  const timedOut = (r.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+  return { ok: r.status === 0, out: `${r.stdout ?? ""}${r.stderr ?? ""}`.trim(), timedOut };
+}
+
+/** A Docker command that did not answer in time: a warning to retry, not a missing install. */
+function dockerSlow(name: string): Check {
+  return {
+    group: "machine",
+    name,
+    status: "warn",
+    detail: `did not answer in ${RUN_TIMEOUT_MS / 1000} s`,
+    fix: "Docker may still be starting. Run this again in a minute.",
+  };
 }
 
 function machineChecks(root: string): Check[] {
@@ -193,6 +208,8 @@ function machineChecks(root: string): Check[] {
             fix: `Update Docker Engine to ${MIN_DOCKER_MAJOR} or newer.`,
           }
     );
+  } else if (docker.timedOut) {
+    checks.push(dockerSlow("docker"));
   } else {
     const client = run("docker", ["--version"]);
     checks.push({
@@ -210,13 +227,15 @@ function machineChecks(root: string): Check[] {
   checks.push(
     compose.ok
       ? { group: "machine", name: "docker compose", status: "ok", detail: compose.out }
-      : {
-          group: "machine",
-          name: "docker compose",
-          status: "fail",
-          detail: "the Compose v2 plugin is missing",
-          fix: "Install the Docker Compose v2 plugin (`docker compose`, not `docker-compose`).",
-        }
+      : compose.timedOut
+        ? dockerSlow("docker compose")
+        : {
+            group: "machine",
+            name: "docker compose",
+            status: "fail",
+            detail: "the Compose v2 plugin is missing",
+            fix: "Install the Docker Compose v2 plugin (`docker compose`, not `docker-compose`).",
+          }
   );
 
   try {
