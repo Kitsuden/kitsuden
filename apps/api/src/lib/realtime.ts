@@ -69,6 +69,12 @@ interface IncomingMessage {
  */
 export const MAX_FRAME_NAME_LENGTH = 200;
 
+/**
+ * What agents are doing (lib/agent-activity.ts): one core channel, fed by
+ * Postgres LISTEN on every replica and delivered with `deliverLocal`.
+ */
+export const AGENT_ACTIVITY_CHANNEL = "agents:activity";
+
 /** `sendToUser` travels on the bus as `user:<id>`; no socket can subscribe to it. */
 const USER_CHANNEL_PREFIX = "user:";
 /** The channels the bus carries (initialize() listens to these). */
@@ -354,7 +360,11 @@ class RealtimeManager {
     // The error does not echo the channel back: it is whatever the client sent.
     if (
       !validName(channel) ||
-      !(/^(table|entry|content):[a-zA-Z0-9_-]+$/.test(channel) || KON_CHANNEL.test(channel))
+      !(
+        /^(table|entry|content):[a-zA-Z0-9_-]+$/.test(channel) ||
+        KON_CHANNEL.test(channel) ||
+        channel === AGENT_ACTIVITY_CHANNEL
+      )
     ) {
       this.sendError(client.socket, "Invalid channel format");
       return;
@@ -575,6 +585,15 @@ class RealtimeManager {
       );
       return;
     }
+    this.broadcastToChannel(channel, JSON.stringify(message));
+  }
+
+  /**
+   * Delivers to THIS process's subscribers only, through the same per-subscriber
+   * filter as any broadcast. For a source every replica already receives once
+   * (a Postgres NOTIFY): going through the bus would deliver it once per replica.
+   */
+  deliverLocal(channel: string, message: unknown): void {
     this.broadcastToChannel(channel, JSON.stringify(message));
   }
 

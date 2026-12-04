@@ -58,6 +58,13 @@ const channel = `kon:koe:visitor:${ctx.realtime.capability!(visitorHash)}`;
 // broadcast on the same name; staff reading visitorHash cannot compute it
 ```
 
+## Watching agents
+
+A kon cannot hear the core's agent events on the server. Its admin view can: in the browser, with
+the viewer's own session, it subscribes to the core channel `agents:activity` (runs, proposals,
+blocked writes; ids and statuses only; admins and editors). See
+[docs/agents/activity.md](../agents/activity.md).
+
 ## What to send
 
 Small messages: ids and what changed, never content the client could not read over REST. The
