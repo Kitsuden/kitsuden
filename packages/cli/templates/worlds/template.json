@@ -1,0 +1,73 @@
+{
+  "id": "worlds",
+  "grimoire": "grimoire-worlds",
+  "name": "World wiki",
+  "description": "A worldbuilding wiki with a map and its lore: kon-wiki + kon-maps + kon-lore, a three-page world, a map with three markers, eight linked entities with their relations and a timeline, and a /world section",
+  "page": "/world",
+  "sample": [
+    "Aldora",
+    "The River Kingdom",
+    "Queen Ysolde",
+    "Saltmarsh",
+    "The Drowned Bell",
+    "Timeline of Aldora",
+    "The Salt Guild"
+  ],
+  "checks": [
+    {
+      "path": "/world/saltmarsh",
+      "text": ["salt flats", "href=\"/world/queen-ysolde\"", "the-river-kingdom"]
+    },
+    {
+      "path": "/world/entities/queen-ysolde",
+      "text": [
+        "Queen of Aldora",
+        "child of",
+        "Queen Maelis",
+        "leader of",
+        "href=\"/world/queen-ysolde\"",
+        "20 Highsun, 60 CA",
+        "Ysolde is crowned"
+      ]
+    },
+    {
+      "path": "/world/entities/saltmarsh",
+      "text": [
+        "On the map: Saltmarsh",
+        "contains",
+        "The Salt Guild",
+        "4,200",
+        "4 Frostfall, 287 AT"
+      ]
+    },
+    {
+      "path": "/world/timeline",
+      "text": [
+        "Age of Tides",
+        "Crowned Age",
+        "4 Frostfall, 287 AT – 12 Deepwinter, 287 AT",
+        "led the evacuation",
+        "href=\"/world/entities/the-great-flood\""
+      ]
+    }
+  ],
+  "include": ["wiki"],
+  "api": [
+    {
+      "path": "/api/maps/maps/aldora",
+      "text": ["The Drowned Bell", "Landmarks"]
+    },
+    {
+      "path": "/api/wiki/wikis/aldora/pages/saltmarsh",
+      "text": ["salt flats", "the-river-kingdom"]
+    },
+    {
+      "path": "/api/lore/worlds/aldora/entities/queen-ysolde/graph",
+      "text": ["queen-maelis", "the-river-kingdom", "the-salt-guild", "parent of"]
+    },
+    {
+      "path": "/api/lore/worlds/aldora/timeline",
+      "text": ["The Great Flood", "The salt tithe", "pays the tithe"]
+    }
+  ]
+}

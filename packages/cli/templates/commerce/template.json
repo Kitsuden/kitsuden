@@ -1,0 +1,20 @@
+{
+  "id": "commerce",
+  "grimoire": "grimoire-commerce",
+  "name": "Store",
+  "description": "A small online store: kon-ecommerce + kon-payments, three sample products and a /store page",
+  "page": "/store",
+  "sample": ["Field Notes Notebook", "Pixel Icon Pack", "Enamel Camp Mug", "$12.00"],
+  "checks": [
+    {
+      "path": "/store/pixel-icon-pack",
+      "text": ["Pixel Icon Pack", "Unlimited"]
+    }
+  ],
+  "api": [
+    {
+      "path": "/api/shop/products",
+      "text": ["Field Notes Notebook", "Pixel Icon Pack", "Enamel Camp Mug"]
+    }
+  ]
+}

@@ -125,7 +125,9 @@ It runs on **Bun + Hono + Drizzle** over **PostgreSQL 16 (pgvector)**, with a
 stack in `docker-compose.yml` always starts one). It is meant for a persistent
 container next to its database, **not** for edge/serverless runtimes: it keeps
 a warm connection pool and one local transaction per request.
-See the [threat model](docs/threat-model.md).
+What it does not do, and where its limits are: [SCOPE.md](SCOPE.md) and the
+[threat model](docs/threat-model.md). If something does not start, run
+`kitsuden doctor`.
 
 <p align="center">
   <img src="assets/readme/architecture.svg" width="100%" alt="How a request flows: AI agents (Claude, Cursor or your own) connect over MCP at /api/mcp or REST under /api with their own kitsuden_agent_* key and scopes; people use the SvelteKit admin panel over REST with a session. The Kitsuden API, Hono on Bun and deny by default, checks scopes (a deny wins), human approval (a 202 proposal), quotas and idempotent retries, and audits every agent action; kons plug in with kitsuden kon add. Each request runs in one transaction with its row-level security context in PostgreSQL 16 with pgvector, which also holds the outbox queue and the datasets. Valkey is optional, for several API replicas.">

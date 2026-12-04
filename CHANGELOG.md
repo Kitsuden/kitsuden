@@ -9,6 +9,23 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`kitsuden doctor`**: one line per thing this machine and checkout still need (Node, git, Docker and
+  Compose v2, free disk, `.env`, the active grimoire's kons, each part of `/api/health`), with the fix
+  beside it. `--report` prints a block to paste when asking for help; `--json` for scripts. It never
+  prints a value from `.env`.
+- **`SCOPE.md`**: what Kitsuden is for, what it does not do, and the limits to know before trusting it,
+  linked from the README beside the threat model.
+- **Four grimoires for the verticals the kons already cover**: `grimoire-commerce` (ecommerce, payments),
+  `grimoire-gaming` (games, wiki), `grimoire-tournaments` (esports, broadcast, games: what the Viggo grimoire
+  brought, under a descriptive name) and `grimoire-worlds` (wiki, maps, lore). Each one lists only kons that exist
+  in the kons repository; none claims a core kon.
+- **Grimoire templates that end in something you can open**: `kitsuden init --template` takes
+  `commerce` (a store), `gaming` (games with their wikis), `tournaments` (brackets) or `worlds` (a world
+  wiki with its map, and its lore: entity pages with their relations and a timeline). The project gets the grimoire's kons (loaded from their own folder through
+  `KITSUDEN_KONS`, nothing written into the checkout), a little sample content, a website with the
+  grimoire's pages and a runner (`node scripts/kitsuden.mjs setup|api|site|doctor`).
+  `kitsuden new --grimoire <id>` adds the same pages to a plain site. An end-to-end test runs every
+  template on the test Postgres. The old dataset templates `blog`, `saas` and `ecommerce` are removed.
 - **Sign in with a username.** better-auth's `username` plugin: an account can have a username
   (`auth_users.username`, migration 0096: unique, lower-case, 3–30 of `a–z 0–9 _ .`) and sign in with it
   and the password at `POST /api/auth/sign-in/username`; the panel's login takes "email or username". The

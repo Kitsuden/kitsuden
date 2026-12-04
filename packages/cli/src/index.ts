@@ -9,6 +9,7 @@ import { addProvider, listProviders, removeProvider } from "./commands/auth.js";
 import { brainCommand } from "./commands/brain.js";
 import { deployCommand } from "./commands/deploy.js";
 import { devCommand } from "./commands/dev.js";
+import { doctorCommand } from "./commands/doctor.js";
 import { dumpdataCommand } from "./commands/dumpdata.js";
 import { genTypesCommand } from "./commands/gen-types.js";
 import { generateSdkCommand } from "./commands/generate-sdk.js";
@@ -66,7 +67,16 @@ program
   .command("init")
   .description("Scaffold a project: infrastructure compose file and config")
   .argument("[name]", "Project name")
-  .option("-t, --template <type>", "Template: default, blog, saas, ecommerce", "default")
+  .option(
+    "-t, --template <type>",
+    "Template: default, or a grimoire (commerce, gaming, tournaments, worlds) with its kons, sample content and site",
+    "default"
+  )
+  .option("--kitsuden <dir>", "A grimoire template's Kitsuden checkout (default: found from here)")
+  .option(
+    "--kons-from <dir|url>",
+    "Where its kons come from (default: KITSUDEN_KONS_SOURCE, ../kitsuden-kons or the official repo)"
+  )
   .option(
     "-m, --mode <mode>",
     "Mode: developer (Docker infrastructure) | lite (experimental, no Docker)",
@@ -127,6 +137,10 @@ program
   .option("--site-url <url>", "Public URL of the site written to .env (SITE_URL)")
   .option("--site-name <name>", "Site name written to .env (SITE_NAME)")
   .option("--from <dir>", "Copy this starter folder instead of the bundled one")
+  .option(
+    "--grimoire <id>",
+    "Add a grimoire's pages to the site (commerce, gaming, tournaments, worlds)"
+  )
   .option("--install", "Run pnpm install in the new project")
   .option("--quickstart", "No questions, default values, and pnpm install")
   .option("-y, --yes", "No questions: use the options or the defaults")
@@ -201,6 +215,14 @@ program
   .command("status")
   .description("Check the status of your Kitsuden backend")
   .action(statusCommand);
+
+program
+  .command("doctor")
+  .description("Check what this machine and checkout still need, one line each")
+  .option("--api-url <url>", "API to check (default: KITSUDEN_API_URL, or API_PORT from .env)")
+  .option("--report", "Print the checks as a block to paste when asking for help")
+  .option("--json", "Print the checks as JSON")
+  .action(doctorCommand);
 
 program
   .command("install")

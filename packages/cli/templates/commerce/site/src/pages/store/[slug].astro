@@ -1,0 +1,34 @@
+---
+/** One product with each of its variants and prices. */
+import Base from "../../layouts/Base.astro";
+import { site } from "../../lib/site";
+import { formatPrice, getProduct } from "../../lib/store";
+
+const product = await getProduct(Astro.locals.kitsuden, Astro.params.slug ?? "");
+if (!product) return Astro.rewrite("/404");
+---
+
+<Base title={product.name} description={product.description}>
+  <p><a href="/store">← Store</a></p>
+  <h1>{product.name}</h1>
+  {product.description && <p class="lead">{product.description}</p>}
+  <table class="variants">
+    <thead><tr><th scope="col">Option</th><th scope="col">Price</th><th scope="col">Stock</th></tr></thead>
+    <tbody>
+      {product.variants.map((v) => (
+        <tr>
+          <td>{v.name}</td>
+          <td>{formatPrice(v.priceCents, v.currency, site.locale)}</td>
+          <td>{v.stock === null ? "Unlimited" : v.stock === 0 ? "Sold out" : `${v.stock} left`}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</Base>
+
+<style>
+  .lead { font-size: 1.15rem; }
+  .variants { border-collapse: collapse; margin-top: 1.5rem; min-width: min(100%, 28rem); }
+  .variants th, .variants td { text-align: left; padding: 0.5rem 1rem 0.5rem 0; border-bottom: 1px solid var(--border); }
+  .variants td:nth-child(2) { font-variant-numeric: tabular-nums; }
+</style>
