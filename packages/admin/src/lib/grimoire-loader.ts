@@ -513,6 +513,8 @@ export function generateExplorerConfig(
         return {
           ...baseView,
           type: "grid" as const,
+          // The column that names a row; without it the list guesses (`titleColumn`).
+          titleField: (v as any).titleField as string | undefined,
           table: v.table || grimoire.tables[0]?.name || grimoire.id,
           rowActions: (v as any).rowActions,
           bulkActions: (v as any).bulkActions,
