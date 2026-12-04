@@ -25,6 +25,7 @@ import {
   startAgentActivity,
   type AgentActivityEvent,
 } from "../lib/agent-activity";
+import { closeListener } from "../lib/postgres-listen";
 
 import { generateTestId, isDatabaseAvailable } from "./setup";
 
@@ -35,6 +36,7 @@ const SECRET = "sk-live-NEVER-IN-A-NOTIFY";
 let dbAvailable = false;
 let agentId = "";
 let listener: pg.Client | null = null;
+let stopDelivering: (() => void) | null = null;
 
 /** Raw NOTIFY payloads, as Postgres sent them. */
 const raw: string[] = [];
@@ -66,7 +68,14 @@ describe("agent activity triggers (migration 0102)", () => {
       if (m.channel === AGENT_ACTIVITY_NOTIFY) raw.push(m.payload ?? "");
     });
     await listener.query(`LISTEN ${AGENT_ACTIVITY_NOTIFY}`);
-    await startAgentActivity((_channel, message) => {
+    // What the whole API suite does in one process, and how this test once failed only in
+    // CI: the app starts the bridge first (src/index.ts), a queue test's stop closes every
+    // LISTEN (closeListener), and only then does this test add its own sink. It must still
+    // get every event.
+    const stopApp = await startAgentActivity(() => undefined);
+    await closeListener();
+    stopApp();
+    stopDelivering = await startAgentActivity((_channel, message) => {
       delivered.push(message as AgentActivityEvent);
     });
     const [a] = await db
@@ -79,6 +88,7 @@ describe("agent activity triggers (migration 0102)", () => {
   }, 60_000);
 
   afterAll(async () => {
+    stopDelivering?.();
     await listener?.end().catch(() => undefined);
     if (!dbAvailable || !agentId) return;
     await db.delete(agentProposals).where(eq(agentProposals.agentId, agentId));

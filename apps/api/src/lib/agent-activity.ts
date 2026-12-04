@@ -269,29 +269,45 @@ export function relayAgentActivity(payload: string, deliver: DeliverLocal): bool
   return true;
 }
 
-let started = false;
+/** Who gets the events on this process: the realtime server, and a test's own sink. */
+const deliverers = new Set<DeliverLocal>();
 
 /**
- * Listens to the triggers' notifications and delivers them on this process.
- * Once per process; without Postgres (pg-mem, lite) it does nothing and the
- * client polls.
+ * Listens to the triggers' notifications and delivers them on this process, to
+ * every caller's `deliver`. One LISTEN per process however many call it; without
+ * Postgres (pg-mem, lite) it does nothing and the client polls. Returns what stops
+ * this caller's deliveries.
+ *
+ * It listens again whenever the channel is no longer registered: `closeListener()`
+ * (the queue's stop, which tests in the same process call) drops every LISTEN, and a
+ * flag saying "started" kept the channel deaf for the rest of the process. The API
+ * suite's trigger test failed in CI that way: the app had started it first, a queue
+ * test closed the listener, and the test's own sink was never added.
  */
-export async function startAgentActivity(deliver: DeliverLocal): Promise<void> {
-  if (started) return;
-  const { listen, listenUrl } = await import("./postgres-listen");
-  if (!listenUrl()) return;
-  started = true;
+export async function startAgentActivity(deliver: DeliverLocal): Promise<() => void> {
+  const stop = () => {
+    deliverers.delete(deliver);
+  };
+  const { isListening, listen, listenUrl } = await import("./postgres-listen");
+  if (!listenUrl()) return stop;
+  deliverers.add(deliver);
+  // No await between this check and listen() registering its handler: two callers
+  // never both register one.
+  if (isListening(AGENT_ACTIVITY_NOTIFY)) return stop;
   try {
     await listen(AGENT_ACTIVITY_NOTIFY, (payload) => {
-      relayAgentActivity(payload, deliver);
+      // Rebuilt once, then handed to each.
+      relayAgentActivity(payload, (channel, event) => {
+        for (const d of deliverers) d(channel, event);
+      });
     });
   } catch (err) {
-    started = false;
     logger.warn(
       { err: String(err) },
       "[agent-activity] no Postgres LISTEN: no live agent activity"
     );
   }
+  return stop;
 }
 
 // ── Blocked writes ─────────────────────────────────────────────────────────
