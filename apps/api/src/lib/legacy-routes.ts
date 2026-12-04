@@ -170,7 +170,6 @@ export const LEGACY_ROUTES: readonly string[] = [
   "GET /api/admin/agents/:id",
   "GET /api/admin/agents/:id/chat/history",
   "GET /api/admin/agents/:id/logs",
-  "GET /api/admin/agents/:id/scores",
   "GET /api/admin/agents/:id/stats",
   "GET /api/admin/agents/:id/traces",
   "GET /api/admin/agents/logs",

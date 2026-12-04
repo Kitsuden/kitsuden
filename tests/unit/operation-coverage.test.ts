@@ -50,6 +50,7 @@ import {
 import { MATRIX } from "../../apps/api/src/middleware/authorization-matrix";
 import { notificationsKon } from "../../apps/api/src/routes/agent-notifications";
 import { agentsKon } from "../../apps/api/src/routes/agent-permissions";
+import { agentScoresKon } from "../../apps/api/src/routes/agent-scores";
 import { analyticsKon } from "../../apps/api/src/routes/analytics";
 import { approvalsKon, proposalsKon } from "../../apps/api/src/routes/approvals";
 import { automationKon, secretAccessKon } from "../../apps/api/src/routes/automation";
@@ -88,6 +89,7 @@ const SDK_KONS: KonDefinition[] = [
   queueKon as unknown as KonDefinition,
   tracesKon as unknown as KonDefinition,
   notificationsKon as unknown as KonDefinition,
+  agentScoresKon as unknown as KonDefinition,
   // Who changed a row of any table (core migration 0076).
   recordHistoryKon as unknown as KonDefinition,
   // Aggregate queries, saved reports, kon reports and dashboards (docs/reports.md).

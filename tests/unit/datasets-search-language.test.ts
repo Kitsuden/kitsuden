@@ -98,6 +98,7 @@ beforeAll(async () => {
       source_version VARCHAR(60),
       fetched_at TIMESTAMPTZ,
       source_caveats JSONB DEFAULT '[]',
+      semantic_search BOOLEAN NOT NULL DEFAULT false, -- 0099
       created_at TIMESTAMPTZ DEFAULT now(),
       updated_at TIMESTAMPTZ DEFAULT now()
     );

@@ -26,7 +26,6 @@ import { logger } from "@/lib/logger";
 import { logAgentAction } from "@/services/agent-audit";
 import { agentKeyExpiresAt, generateAgentApiKey } from "@/services/agent-auth";
 import { processorProblems, readProcessors } from "@/services/agent-processors";
-import { scoreSummary } from "@/services/agent-scores";
 
 import { requireAuth } from "../middleware/auth";
 import { noAgentsInAgentManagement } from "../middleware/auth-guard";
@@ -635,24 +634,6 @@ agentsRouter.get("/:id/logs", async (c) => {
     logger.error({ error, agentId: c.req.param("id") }, "Failed to get agent logs");
     return c.json({ success: false, error: "Failed to get agent logs" }, 500);
   }
-});
-
-/**
- * GET /api/admin/agents/:id/scores?days=7
- * How the agent does in real runs: per deterministic check, runs scored, passed and the average
- * (services/agent-scores.ts). Scored only when `scoreSampleRate` is above 0.
- */
-agentsRouter.get("/:id/scores", async (c) => {
-  const id = c.req.param("id");
-  const days = Number(c.req.query("days") || "7");
-  const [agent] = await db
-    .select({ id: agentIdentities.id, scoreSampleRate: agentIdentities.scoreSampleRate })
-    .from(agentIdentities)
-    .where(eq(agentIdentities.id, id))
-    .limit(1);
-  if (!agent) return c.json({ success: false, error: "Agent not found" }, 404);
-  const scores = await scoreSummary(id, Number.isFinite(days) ? days : 7);
-  return c.json({ success: true, data: { sampleRate: agent.scoreSampleRate, scores } });
 });
 
 /**

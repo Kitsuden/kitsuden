@@ -162,6 +162,7 @@ class CreateDatasetBody(TypedDict, total=False):
     workflowJson: Any
     contentConfig: Any
     searchLanguage: str
+    semanticSearch: bool
     sourceName: Optional[str]
     sourceUrl: Optional[str]
     sourceLicense: Optional[str]
@@ -183,6 +184,7 @@ class _CreateDatasetResponseRequired(TypedDict):
 
 class CreateDatasetResponse(_CreateDatasetResponseRequired, total=False):
     searchLanguage: str
+    semanticSearch: bool
 
 
 class CreateEntryBody(TypedDict, total=False):
@@ -351,10 +353,14 @@ class RestoreSnapshotResponse(TypedDict):
     restored: Literal[True]
 
 
-class SearchEntriesResponseDataItemMatch(TypedDict):
-    """Present when the search had q"""
+class _SearchEntriesResponseDataItemMatchRequired(TypedDict):
     score: float
     fragment: str
+
+
+class SearchEntriesResponseDataItemMatch(_SearchEntriesResponseDataItemMatchRequired, total=False):
+    """Present when the search had q"""
+    byMeaning: bool
 
 
 class _SearchEntriesResponseDataItemRequired(TypedDict):
@@ -395,11 +401,15 @@ class SearchEntriesResponseFacetsItem(TypedDict):
     values: List[SearchEntriesResponseFacetsItemValuesItem]
 
 
-class SearchEntriesResponse(TypedDict):
+class _SearchEntriesResponseRequired(TypedDict):
     data: List[Union[SearchEntriesResponseDataItem, SearchEntriesResponseDataItemV2]]
     total: int
     facets: List[SearchEntriesResponseFacetsItem]
     provenance: Optional[Dict[str, Any]]
+
+
+class SearchEntriesResponse(_SearchEntriesResponseRequired, total=False):
+    mode: Literal["words", "hybrid"]
 
 
 class SnapshotHistoryResponse(TypedDict):
@@ -914,7 +924,7 @@ OPERATIONS: Dict[str, OperationInfo] = {
         method="GET",
         path="/datasets/{id}/search",
         path_params=("id",),
-        query_params=("q", "fields", "filters", "facets", "status", "limit", "offset"),
+        query_params=("q", "fields", "filters", "facets", "mode", "status", "limit", "offset"),
         body=None,
         responses={200: "json"},
         idempotent=True,
@@ -1397,7 +1407,7 @@ class DatasetsApi(KonApi):
         """
         return self._call(OPERATIONS["restore-snapshot"], {"id": id, "entryId": entry_id}, body, request_options)
 
-    def search_entries(self, *, id: Union[str, int], q: Optional[Union[str, int]] = None, fields: Optional[Literal["match"]] = None, filters: Optional[Union[str, int]] = None, facets: Optional[Union[str, int]] = None, status: Optional[Union[str, int]] = None, limit: Optional[Union[str, int]] = None, offset: Optional[Union[str, int]] = None, request_options: Optional[RequestOptions] = None) -> Outcome[SearchEntriesResult]:
+    def search_entries(self, *, id: Union[str, int], q: Optional[Union[str, int]] = None, fields: Optional[Literal["match"]] = None, filters: Optional[Union[str, int]] = None, facets: Optional[Union[str, int]] = None, mode: Optional[Literal["words", "hybrid"]] = None, status: Optional[Union[str, int]] = None, limit: Optional[Union[str, int]] = None, offset: Optional[Union[str, int]] = None, request_options: Optional[RequestOptions] = None) -> Outcome[SearchEntriesResult]:
         """Search the entries of a dataset
 
         Full-text search with field filters and facet counts (computed in the database), within what this caller can see. Carries the data provenance (source, licence, version).
@@ -1412,15 +1422,16 @@ class DatasetsApi(KonApi):
             fields: match: each row carries only id, title, status and match (no data)
             filters: field:value, field:min..max; comma-separated (max 20)
             facets: Comma-separated fields to count (max 8)
+            mode: hybrid: also entries whose text answers q by meaning, merged with the word matches (needs semanticSearch on the dataset and an embeddings provider; otherwise words). Ranks the best 200 matches
         """
-        return self._call(OPERATIONS["search-entries"], {"id": id, "q": q, "fields": fields, "filters": filters, "facets": facets, "status": status, "limit": limit, "offset": offset}, None, request_options)
+        return self._call(OPERATIONS["search-entries"], {"id": id, "q": q, "fields": fields, "filters": filters, "facets": facets, "mode": mode, "status": status, "limit": limit, "offset": offset}, None, request_options)
 
-    def iter_search_entries(self, *, id: Union[str, int], q: Optional[Union[str, int]] = None, fields: Optional[Literal["match"]] = None, filters: Optional[Union[str, int]] = None, facets: Optional[Union[str, int]] = None, status: Optional[Union[str, int]] = None, limit: Optional[Union[str, int]] = None, request_options: Optional[RequestOptions] = None) -> Iterator[Union[SearchEntriesResponseDataItem, SearchEntriesResponseDataItemV2]]:
+    def iter_search_entries(self, *, id: Union[str, int], q: Optional[Union[str, int]] = None, fields: Optional[Literal["match"]] = None, filters: Optional[Union[str, int]] = None, facets: Optional[Union[str, int]] = None, mode: Optional[Literal["words", "hybrid"]] = None, status: Optional[Union[str, int]] = None, limit: Optional[Union[str, int]] = None, request_options: Optional[RequestOptions] = None) -> Iterator[Union[SearchEntriesResponseDataItem, SearchEntriesResponseDataItemV2]]:
         """Every item of `search_entries`, page after page (moves `offset`).
 
         Stops on an empty or short page, or when the response says there is no more. Raises `ProposalPendingError` if a page needs human approval.
         """
-        return self._iterate(OPERATIONS["search-entries"], {"id": id, "q": q, "fields": fields, "filters": filters, "facets": facets, "status": status, "limit": limit}, request_options)
+        return self._iterate(OPERATIONS["search-entries"], {"id": id, "q": q, "fields": fields, "filters": filters, "facets": facets, "mode": mode, "status": status, "limit": limit}, request_options)
 
     def snapshot_history(self, *, id: Union[str, int], entry_id: Union[str, int], request_options: Optional[RequestOptions] = None) -> Outcome[SnapshotHistoryResult]:
         """Snapshot history of an entry
@@ -1880,7 +1891,7 @@ class AsyncDatasetsApi(AsyncKonApi):
         """
         return await self._call(OPERATIONS["restore-snapshot"], {"id": id, "entryId": entry_id}, body, request_options)
 
-    async def search_entries(self, *, id: Union[str, int], q: Optional[Union[str, int]] = None, fields: Optional[Literal["match"]] = None, filters: Optional[Union[str, int]] = None, facets: Optional[Union[str, int]] = None, status: Optional[Union[str, int]] = None, limit: Optional[Union[str, int]] = None, offset: Optional[Union[str, int]] = None, request_options: Optional[RequestOptions] = None) -> Outcome[SearchEntriesResult]:
+    async def search_entries(self, *, id: Union[str, int], q: Optional[Union[str, int]] = None, fields: Optional[Literal["match"]] = None, filters: Optional[Union[str, int]] = None, facets: Optional[Union[str, int]] = None, mode: Optional[Literal["words", "hybrid"]] = None, status: Optional[Union[str, int]] = None, limit: Optional[Union[str, int]] = None, offset: Optional[Union[str, int]] = None, request_options: Optional[RequestOptions] = None) -> Outcome[SearchEntriesResult]:
         """Search the entries of a dataset
 
         Full-text search with field filters and facet counts (computed in the database), within what this caller can see. Carries the data provenance (source, licence, version).
@@ -1895,15 +1906,16 @@ class AsyncDatasetsApi(AsyncKonApi):
             fields: match: each row carries only id, title, status and match (no data)
             filters: field:value, field:min..max; comma-separated (max 20)
             facets: Comma-separated fields to count (max 8)
+            mode: hybrid: also entries whose text answers q by meaning, merged with the word matches (needs semanticSearch on the dataset and an embeddings provider; otherwise words). Ranks the best 200 matches
         """
-        return await self._call(OPERATIONS["search-entries"], {"id": id, "q": q, "fields": fields, "filters": filters, "facets": facets, "status": status, "limit": limit, "offset": offset}, None, request_options)
+        return await self._call(OPERATIONS["search-entries"], {"id": id, "q": q, "fields": fields, "filters": filters, "facets": facets, "mode": mode, "status": status, "limit": limit, "offset": offset}, None, request_options)
 
-    def iter_search_entries(self, *, id: Union[str, int], q: Optional[Union[str, int]] = None, fields: Optional[Literal["match"]] = None, filters: Optional[Union[str, int]] = None, facets: Optional[Union[str, int]] = None, status: Optional[Union[str, int]] = None, limit: Optional[Union[str, int]] = None, request_options: Optional[RequestOptions] = None) -> AsyncIterator[Union[SearchEntriesResponseDataItem, SearchEntriesResponseDataItemV2]]:
+    def iter_search_entries(self, *, id: Union[str, int], q: Optional[Union[str, int]] = None, fields: Optional[Literal["match"]] = None, filters: Optional[Union[str, int]] = None, facets: Optional[Union[str, int]] = None, mode: Optional[Literal["words", "hybrid"]] = None, status: Optional[Union[str, int]] = None, limit: Optional[Union[str, int]] = None, request_options: Optional[RequestOptions] = None) -> AsyncIterator[Union[SearchEntriesResponseDataItem, SearchEntriesResponseDataItemV2]]:
         """Every item of `search_entries`, page after page (moves `offset`).
 
         Stops on an empty or short page, or when the response says there is no more. Raises `ProposalPendingError` if a page needs human approval.
         """
-        return self._iterate(OPERATIONS["search-entries"], {"id": id, "q": q, "fields": fields, "filters": filters, "facets": facets, "status": status, "limit": limit}, request_options)
+        return self._iterate(OPERATIONS["search-entries"], {"id": id, "q": q, "fields": fields, "filters": filters, "facets": facets, "mode": mode, "status": status, "limit": limit}, request_options)
 
     async def snapshot_history(self, *, id: Union[str, int], entry_id: Union[str, int], request_options: Optional[RequestOptions] = None) -> Outcome[SnapshotHistoryResult]:
         """Snapshot history of an entry

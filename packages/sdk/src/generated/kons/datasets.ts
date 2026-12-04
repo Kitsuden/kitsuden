@@ -184,6 +184,8 @@ export type CreateDatasetBody = {
   contentConfig?: unknown;
   /** Language its rows are searched in: english, spanish, portuguese, french, german, italian, … or simple (no stemming). Default KITSUDEN_SEARCH_LANGUAGE, else english. Changing it re-indexes the rows (admin only) */
   searchLanguage?: string;
+  /** Also find entries by meaning (search mode=hybrid): each entry written is cut into passages and embedded, a cost per write. Default false (admin only) */
+  semanticSearch?: boolean;
   sourceName?: string | null;
   sourceUrl?: string | null;
   sourceLicense?: string | null;
@@ -210,6 +212,8 @@ export type CreateDatasetResponse = {
   policyJson: Record<string, unknown> | null;
   /** Language its rows are searched in */
   searchLanguage?: string;
+  /** Entries are also found by meaning */
+  semanticSearch?: boolean;
   createdAt: string | null;
   updatedAt: string | null;
   [key: string]: unknown;
@@ -470,6 +474,8 @@ export type GetDatasetResponse = {
   policyJson: Record<string, unknown> | null;
   /** Language its rows are searched in */
   searchLanguage?: string;
+  /** Entries are also found by meaning */
+  semanticSearch?: boolean;
   createdAt: string | null;
   updatedAt: string | null;
   [key: string]: unknown;
@@ -493,6 +499,8 @@ export type GetDatasetBySlugResponse = {
   policyJson: Record<string, unknown> | null;
   /** Language its rows are searched in */
   searchLanguage?: string;
+  /** Entries are also found by meaning */
+  semanticSearch?: boolean;
   createdAt: string | null;
   updatedAt: string | null;
   [key: string]: unknown;
@@ -609,6 +617,8 @@ export type ListDatasetsResponse = {
     policyJson: Record<string, unknown> | null;
     /** Language its rows are searched in */
     searchLanguage?: string;
+    /** Entries are also found by meaning */
+    semanticSearch?: boolean;
     createdAt: string | null;
     updatedAt: string | null;
     [key: string]: unknown;
@@ -629,6 +639,8 @@ export type ListDatasetsItem = {
   policyJson: Record<string, unknown> | null;
   /** Language its rows are searched in */
   searchLanguage?: string;
+  /** Entries are also found by meaning */
+  semanticSearch?: boolean;
   createdAt: string | null;
   updatedAt: string | null;
   [key: string]: unknown;
@@ -737,6 +749,8 @@ export type SearchEntriesParams = {
   filters?: string | number;
   /** Comma-separated fields to count (max 8) */
   facets?: string | number;
+  /** hybrid: also entries whose text answers q by meaning, merged with the word matches (needs semanticSearch on the dataset and an embeddings provider; otherwise words). Ranks the best 200 matches */
+  mode?: "words" | "hybrid";
   status?: string | number;
   limit?: string | number;
   offset?: string | number;
@@ -761,6 +775,8 @@ export type SearchEntriesResponse = {
       score: number;
       /** Up to two passages of the title and values holding the match */
       fragment: string;
+      /** mode=hybrid: found by meaning too */
+      byMeaning?: boolean;
     };
     [key: string]: unknown;
   } | {
@@ -773,6 +789,8 @@ export type SearchEntriesResponse = {
       score: number;
       /** Up to two passages of the title and values holding the match */
       fragment: string;
+      /** mode=hybrid: found by meaning too */
+      byMeaning?: boolean;
     };
   }[];
   total: number;
@@ -784,6 +802,8 @@ export type SearchEntriesResponse = {
     }[];
   }[];
   provenance: Record<string, unknown> | null;
+  /** How this search ran: hybrid only when asked and the dataset is searched by meaning */
+  mode?: "words" | "hybrid";
   [key: string]: unknown;
 };
 
@@ -805,6 +825,8 @@ export type SearchEntriesItem = {
     score: number;
     /** Up to two passages of the title and values holding the match */
     fragment: string;
+    /** mode=hybrid: found by meaning too */
+    byMeaning?: boolean;
   };
   [key: string]: unknown;
 } | {
@@ -817,6 +839,8 @@ export type SearchEntriesItem = {
     score: number;
     /** Up to two passages of the title and values holding the match */
     fragment: string;
+    /** mode=hybrid: found by meaning too */
+    byMeaning?: boolean;
   };
 };
 
@@ -939,6 +963,8 @@ export type UpdateDatasetBody = {
   contentConfig?: unknown;
   /** Language its rows are searched in: english, spanish, portuguese, french, german, italian, … or simple (no stemming). Default KITSUDEN_SEARCH_LANGUAGE, else english. Changing it re-indexes the rows (admin only) */
   searchLanguage?: string;
+  /** Also find entries by meaning (search mode=hybrid): each entry written is cut into passages and embedded, a cost per write. Default false (admin only) */
+  semanticSearch?: boolean;
   sourceName?: string | null;
   sourceUrl?: string | null;
   sourceLicense?: string | null;
@@ -967,6 +993,8 @@ export type UpdateDatasetResponse = {
   policyJson: Record<string, unknown> | null;
   /** Language its rows are searched in */
   searchLanguage?: string;
+  /** Entries are also found by meaning */
+  semanticSearch?: boolean;
   createdAt: string | null;
   updatedAt: string | null;
   [key: string]: unknown;
@@ -1041,7 +1069,7 @@ export const operations = {
   "listEntries": {"kon":"kon-datasets","id":"list-entries","operationId":"datasets.list-entries","method":"GET","path":"/datasets/{id}/entries","pathParams":["id"],"queryParams":["limit","offset","status","includeCalculated","calculatedFields","includeThumbnailUrl"],"body":null,"responses":{"200":"json"},"idempotent":true,"readOnly":true,"sensitive":false,"scope":"kon:datasets:list-entries","mcpTool":"datasets__list-entries","errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"],"pagination":{"style":"offset","items":"docs","limit":"limit"}},
   "readSnapshot": {"kon":"kon-datasets","id":"read-snapshot","operationId":"datasets.read-snapshot","method":"GET","path":"/datasets/{id}/entries/{entryId}/snapshot","pathParams":["id","entryId"],"queryParams":[],"body":null,"responses":{"200":"json"},"idempotent":true,"readOnly":true,"sensitive":false,"scope":"kon:datasets:read-snapshot","mcpTool":"datasets__read-snapshot","errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
   "restoreSnapshot": {"kon":"kon-datasets","id":"restore-snapshot","operationId":"datasets.restore-snapshot","method":"POST","path":"/datasets/{id}/entries/{entryId}/restore","pathParams":["id","entryId"],"queryParams":[],"body":"json","responses":{"200":"json"},"idempotent":true,"readOnly":false,"sensitive":true,"scope":"kon:datasets:restore-snapshot","mcpTool":"datasets__restore-snapshot","errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_IDEMPOTENCY_KEY_REUSED","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
-  "searchEntries": {"kon":"kon-datasets","id":"search-entries","operationId":"datasets.search-entries","method":"GET","path":"/datasets/{id}/search","pathParams":["id"],"queryParams":["q","fields","filters","facets","status","limit","offset"],"body":null,"responses":{"200":"json"},"idempotent":true,"readOnly":true,"sensitive":false,"scope":"kon:datasets:search-entries","mcpTool":"datasets__search-entries","errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"],"pagination":{"style":"offset","items":"data","limit":"limit"}},
+  "searchEntries": {"kon":"kon-datasets","id":"search-entries","operationId":"datasets.search-entries","method":"GET","path":"/datasets/{id}/search","pathParams":["id"],"queryParams":["q","fields","filters","facets","mode","status","limit","offset"],"body":null,"responses":{"200":"json"},"idempotent":true,"readOnly":true,"sensitive":false,"scope":"kon:datasets:search-entries","mcpTool":"datasets__search-entries","errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"],"pagination":{"style":"offset","items":"data","limit":"limit"}},
   "snapshotHistory": {"kon":"kon-datasets","id":"snapshot-history","operationId":"datasets.snapshot-history","method":"GET","path":"/datasets/{id}/entries/{entryId}/snapshots","pathParams":["id","entryId"],"queryParams":[],"body":null,"responses":{"200":"json"},"idempotent":true,"readOnly":true,"sensitive":false,"scope":"kon:datasets:snapshot-history","mcpTool":"datasets__snapshot-history","errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
   "suggestIndexes": {"kon":"kon-datasets","id":"suggest-indexes","operationId":"datasets.suggest-indexes","method":"GET","path":"/datasets/{id}/indexes/suggest","pathParams":["id"],"queryParams":[],"body":null,"responses":{"200":"json"},"idempotent":true,"readOnly":true,"sensitive":false,"scope":"kon:datasets:suggest-indexes","mcpTool":"datasets__suggest-indexes","errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
   "updateCalculatedField": {"kon":"kon-datasets","id":"update-calculated-field","operationId":"datasets.update-calculated-field","method":"PATCH","path":"/datasets/{id}/calculated-fields/{fieldId}","pathParams":["id","fieldId"],"queryParams":[],"body":"json","responses":{"200":"json"},"idempotent":false,"readOnly":false,"sensitive":false,"scope":"kon:datasets:update-calculated-field","mcpTool":"datasets__update-calculated-field","errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_IDEMPOTENCY_KEY_REUSED","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},

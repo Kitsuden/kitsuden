@@ -140,6 +140,7 @@ import agentMemoryRoutes from "./routes/agent-memory";
 import { agentNotificationsRoutes } from "./routes/agent-notifications";
 import { agentPermissionsRoutes } from "./routes/agent-permissions";
 import agentPlaygroundRoutes from "./routes/agent-playground";
+import { agentScoresRoutes } from "./routes/agent-scores";
 import { AGENT_TOKEN_ROUTE, agentTokenRoutes } from "./routes/agent-token";
 import agentRoutes from "./routes/agents";
 import {
@@ -1231,6 +1232,7 @@ app.use("*", async (c, next) => {
 });
 // B3: each agent's notification URL (signed webhook).
 app.route("/api/admin/agents", agentNotificationsRoutes);
+app.route("/api/admin/agents", agentScoresRoutes);
 console.log("  🔑 Secrets Manager (Prefect-style) → /api/admin/secrets");
 app.use("/api/admin/vault/*", withTransactionalRLS());
 // Hono RPC surface (chained): graphify + secrets + vault — see src/rpc.ts
