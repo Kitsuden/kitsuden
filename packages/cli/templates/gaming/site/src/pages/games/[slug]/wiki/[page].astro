@@ -1,0 +1,36 @@
+---
+/** A page of a game's wiki, with the pages that link to it. */
+import Base from "../../../../layouts/Base.astro";
+import { getPage, listWikis, renderWiki } from "../../../../lib/wiki";
+
+const { slug = "", page = "" } = Astro.params;
+const wiki = (await listWikis(Astro.locals.kitsuden, slug))?.[0] ?? null;
+const found = wiki ? await getPage(Astro.locals.kitsuden, wiki.slug, page) : null;
+if (!found) return Astro.rewrite("/404");
+
+const href = (target: string) => `/games/${slug}/wiki/${target}`;
+const html = renderWiki(found.content, href);
+---
+
+<Base title={`${found.data.title} · ${found.wiki.title}`}>
+  <p><a href={`/games/${slug}`}>← {found.wiki.title}</a></p>
+  <h1>{found.data.title}</h1>
+  <article class="wiki" set:html={html} />
+  {
+    found.backlinks.length > 0 && (
+      <aside>
+        <h2>Linked from</h2>
+        <ul>
+          {found.backlinks.map((b) => (
+            <li><a href={href(b)}>{b}</a></li>
+          ))}
+        </ul>
+      </aside>
+    )
+  }
+</Base>
+
+<style>
+  aside { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+  aside h2 { font-size: 1rem; }
+</style>

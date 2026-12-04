@@ -1,0 +1,29 @@
+{
+  "id": "gaming",
+  "grimoire": "grimoire-gaming",
+  "name": "Game site",
+  "description": "A game catalogue with a wiki per game: kon-games + kon-wiki, two sample games, a wiki of three pages and a /games section",
+  "page": "/games",
+  "sample": ["Starfall Tactics", "Moss and Lantern"],
+  "checks": [
+    {
+      "path": "/games/starfall-tactics",
+      "text": ["Starfall Tactics Wiki", "Getting Started", "Vanguard"]
+    },
+    {
+      "path": "/games/starfall-tactics/wiki/classes",
+      "text": ["three classes", "href=\"/games/starfall-tactics/wiki/vanguard\"", "getting-started"]
+    }
+  ],
+  "include": ["wiki"],
+  "api": [
+    {
+      "path": "/api/games",
+      "text": ["Starfall Tactics", "Moss and Lantern"]
+    },
+    {
+      "path": "/api/wiki/wikis/starfall-tactics/pages/classes",
+      "text": ["[[Arcanist]]", "getting-started"]
+    }
+  ]
+}

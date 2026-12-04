@@ -43,12 +43,15 @@ import { execa } from "execa";
 import inquirer from "inquirer";
 
 import { copyStarter, findStarter } from "../utils/copy-starter.js";
+import { findGrimoireTemplate, listGrimoireTemplates, overlaySite } from "../utils/templates.js";
 
 export interface NewOptions {
   apiUrl?: string;
   siteUrl?: string;
   siteName?: string;
   from?: string;
+  /** A grimoire template whose pages go over the starter: `commerce`. */
+  grimoire?: string;
   install?: boolean;
   quickstart?: boolean;
   yes?: boolean;
@@ -160,9 +163,23 @@ async function askQuestion(
  */
 export async function createProject(
   name: string,
-  values: { apiUrl: string; siteUrl: string; siteName: string; from?: string; cwd?: string }
+  values: {
+    apiUrl: string;
+    siteUrl: string;
+    siteName: string;
+    from?: string;
+    cwd?: string;
+    grimoire?: string;
+  }
 ): Promise<{ target: string; source: string; sourceType: string }> {
   const target = resolve(values.cwd ?? process.cwd(), name);
+  const template = values.grimoire ? findGrimoireTemplate(values.grimoire) : null;
+  if (values.grimoire && !template) {
+    const names = listGrimoireTemplates().map((t) => t.id);
+    throw new Error(
+      `--grimoire ${values.grimoire} has no template. Available: ${names.join(", ")}`
+    );
+  }
   if (!(await emptyDir(target))) {
     throw new Error(`${target} already exists and is not empty`);
   }
@@ -205,6 +222,8 @@ export async function createProject(
   env = setVariable(env, "SITE_NAME", envValue(values.siteName));
   await writeFile(join(target, ".env"), env, "utf8");
 
+  if (template) await overlaySite(template, target);
+
   return { target, source: starter.dir, sourceType: starter.source };
 }
 
@@ -227,6 +246,7 @@ export async function newCommand(name: string | undefined, options: NewOptions =
     } = await createProject(name, {
       ...values,
       from: options.from,
+      grimoire: options.grimoire,
     });
 
     console.log(chalk.green(`✔ Created ${target}`));

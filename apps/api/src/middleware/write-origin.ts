@@ -77,7 +77,13 @@ export function allowedWriteOrigin(params: {
   return false;
 }
 
-const SESSION_COOKIE = /(^|;\s*)(__Secure-)?better-auth\.session_token=/;
+/**
+ * The core's session, and the kons' own: kon-dc-ee's `dc_ee_session` (server owners signed in with
+ * Discord) and kon-dc's `dc_member` (the member page). Their routes are `access: "public"` and do
+ * their own cookie check, so without them here a write from a sibling site (where SameSite=Lax
+ * still sends the cookie) skipped this check, which is the gap this middleware closes.
+ */
+const SESSION_COOKIE = /(^|;\s*)((__Secure-)?better-auth\.session_token|dc_ee_session|dc_member)=/;
 
 /** Does this `Cookie` header carry a better-auth session? */
 export function hasSessionCookie(cookie: string | undefined | null): boolean {
