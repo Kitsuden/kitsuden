@@ -59,8 +59,8 @@ export const PREFIXES_WITH_OWN_LIMIT = [
   "/api/dms",
   // kon-koe: WhatsApp videos (16 MB) and documents (100 MB); `upload-media` sets its own bodyLimit.
   "/api/koe/media",
-  "/api/ocr",
-  "/api/ocr-training",
+  // kon-vlkr: documents go to vlkr, which applies VLKR_MAX_FILE_MB.
+  "/api/vlkr",
 ];
 
 export function hasOwnLimit(path: string): boolean {

@@ -7,6 +7,9 @@
   - A vertical line follows the pointer and snaps to the nearest point; the tooltip
     lists every series at that point. With focus on the chart, ← → (Home / End / Escape)
     do the same and a screen reader hears it.
+  - `compare={{ key: "lastMonth", label: "Last month" }}` adds a previous period (or a
+    target) as a dashed, quieter line behind the series: dashed, so it does not rely on
+    its colour; it is in the legend, the tooltip and the table too.
   - "Show data" opens the table with every value.
   - The scale starts at zero; `domain={[45, 55]}` narrows it for values that live far from
     zero (a win rate). With no rows it shows a labelled empty state (`emptyText`).
@@ -17,14 +20,7 @@
 <script lang="ts">
   import ChartFigure from "../internal/chart-figure.svelte";
   import { useLabels } from "../i18n";
-  import {
-    compactNumber,
-    niceDomain,
-    niceScale,
-    seriesColor,
-    valueOf,
-    type ChartSeries,
-  } from "../internal/chart";
+  import { compactNumber, niceDomain, niceScale, seriesColor, valueOf, type ChartSeries } from "../internal/chart";
 
   const L = useLabels();
   const {
@@ -38,6 +34,7 @@
     area = false,
     stacked = false,
     domain,
+    compare,
     locale,
     format = (n: number) => compactNumber(n, locale),
     emptyText = L.noData,
@@ -60,6 +57,8 @@
     stacked?: boolean;
     /** Lower and upper bound of the scale, instead of zero to the maximum (ignored when stacked). */
     domain?: [number, number];
+    /** A previous period or a target, drawn as a dashed line behind the series (never stacked). */
+    compare?: ChartSeries;
     locale?: string;
     format?: (n: number) => string;
     /** Text shown when `data` is empty. */
@@ -80,8 +79,7 @@
   const plotHeight = $derived(Math.max(40, height - M.top - M.bottom));
   const piles = $derived(stacked && series.length > 1);
 
-  const totalOf = (row: Record<string, unknown>) =>
-    series.reduce((sum, s) => sum + Math.max(0, valueOf(row, s.key) ?? 0), 0);
+  const totalOf = (row: Record<string, unknown>) => series.reduce((sum, s) => sum + Math.max(0, valueOf(row, s.key) ?? 0), 0);
   /** What is drawn for series `si` in row `i`: its value, or the running sum when stacked. */
   function drawn(i: number, si: number): number | null {
     if (!piles) return valueOf(data[i], series[si].key);
@@ -90,27 +88,14 @@
     return sum;
   }
 
+  const compareOf = (row: Record<string, unknown>) => (compare ? valueOf(row, compare.key) : null);
   const maxValue = $derived(
-    Math.max(
-      0,
-      ...data.map((d) =>
-        piles ? totalOf(d) : Math.max(0, ...series.map((s) => valueOf(d, s.key) ?? 0))
-      )
-    )
+    Math.max(0, ...data.map((d) => Math.max(compareOf(d) ?? 0, piles ? totalOf(d) : Math.max(0, ...series.map((s) => valueOf(d, s.key) ?? 0)))))
   );
-  const scale = $derived(
-    domain && !piles ? niceDomain(domain[0], domain[1]) : { min: 0, ...niceScale(maxValue) }
-  );
-  const yOf = (v: number) =>
-    M.top +
-    plotHeight -
-    ((Math.min(scale.max, Math.max(scale.min, v)) - scale.min) / (scale.max - scale.min)) *
-      plotHeight;
-  const xOf = (i: number) =>
-    M.left + (data.length <= 1 ? plotWidth / 2 : (i / (data.length - 1)) * plotWidth);
-  const labelStep = $derived(
-    Math.max(1, Math.ceil(data.length / Math.max(1, Math.floor(plotWidth / 64))))
-  );
+  const scale = $derived(domain && !piles ? niceDomain(domain[0], domain[1]) : { min: 0, ...niceScale(maxValue) });
+  const yOf = (v: number) => M.top + plotHeight - ((Math.min(scale.max, Math.max(scale.min, v)) - scale.min) / (scale.max - scale.min)) * plotHeight;
+  const xOf = (i: number) => M.left + (data.length <= 1 ? plotWidth / 2 : (i / (data.length - 1)) * plotWidth);
+  const labelStep = $derived(Math.max(1, Math.ceil(data.length / Math.max(1, Math.floor(plotWidth / 64)))));
   /**
    * Which x labels are drawn: every `labelStep`-th one and always the last. The last is anchored
    * at its end, so it reaches back about a label's width; a regular label closer than one and a
@@ -123,11 +108,11 @@
   };
 
   /** A series' path; a gap (missing value) breaks the line instead of inventing a zero. */
-  function linePath(si: number) {
+  function linePath(si: number, valueAt: (i: number) => number | null = (i) => drawn(i, si)) {
     let d = "";
     let open = false;
     data.forEach((_, i) => {
-      const v = drawn(i, si);
+      const v = valueAt(i);
       if (v == null) {
         open = false;
         return;
@@ -140,17 +125,11 @@
 
   /** The fill: down to the base line, or down to the series below when stacked. */
   function areaPath(si: number) {
-    const points = data.map((_, i) => [i, drawn(i, si)] as const).filter(([, v]) => v != null) as [
-      number,
-      number,
-    ][];
+    const points = data.map((_, i) => [i, drawn(i, si)] as const).filter(([, v]) => v != null) as [number, number][];
     if (points.length < 2) return "";
     const top = points.map(([i, v], n) => `${n ? "L" : "M"}${xOf(i)},${yOf(v)}`).join("");
     if (piles && si > 0) {
-      const below = [...points]
-        .reverse()
-        .map(([i]) => `L${xOf(i)},${yOf(drawn(i, si - 1) ?? 0)}`)
-        .join("");
+      const below = [...points].reverse().map(([i]) => `L${xOf(i)},${yOf(drawn(i, si - 1) ?? 0)}`).join("");
       return `${top}${below}Z`;
     }
     const base = yOf(scale.min);
@@ -175,7 +154,7 @@
   const readout = $derived(
     active == null || !data[active]
       ? ""
-      : `${category(active)}: ${series.map((s) => `${s.label} ${fmt(valueOf(data[active!], s.key))}`).join(", ")}${piles ? `, ${totalLabel} ${format(totalOf(data[active]))}` : ""}`
+      : `${category(active)}: ${series.map((s) => `${s.label} ${fmt(valueOf(data[active!], s.key))}`).join(", ")}${piles ? `, ${totalLabel} ${format(totalOf(data[active]))}` : ""}${compare ? `, ${compare.label} ${fmt(compareOf(data[active]))}` : ""}`
   );
 
   const table = $derived({
@@ -183,19 +162,27 @@
       { label: xLabel ?? x },
       ...series.map((s) => ({ label: s.label, numeric: true })),
       ...(piles ? [{ label: totalLabel, numeric: true }] : []),
+      ...(compare ? [{ label: compare.label, numeric: true }] : []),
     ],
     rows: data.map((row, i) => [
       category(i),
       ...series.map((s) => fmt(valueOf(row, s.key))),
       ...(piles ? [format(totalOf(row))] : []),
+      ...(compare ? [fmt(compareOf(row))] : []),
     ]),
   });
+
+  const COMPARE_COLOR = "rgb(var(--ta-text-dim))";
+  const legend = $derived(
+    series.length > 1 || compare
+      ? [...series.map((s) => ({ label: s.label })), ...(compare ? [{ label: compare.label, color: COMPARE_COLOR, dashed: true }] : [])]
+      : undefined
+  );
 
   function onKey(e: KeyboardEvent) {
     if (!data.length) return;
     if (e.key === "ArrowRight") active = active == null ? 0 : Math.min(data.length - 1, active + 1);
-    else if (e.key === "ArrowLeft")
-      active = active == null ? data.length - 1 : Math.max(0, active - 1);
+    else if (e.key === "ArrowLeft") active = active == null ? data.length - 1 : Math.max(0, active - 1);
     else if (e.key === "Home") active = 0;
     else if (e.key === "End") active = data.length - 1;
     else if (e.key === "Escape") active = null;
@@ -207,7 +194,7 @@
 <ChartFigure
   {title}
   {hideTitle}
-  legend={series.length > 1 ? series.map((s) => ({ label: s.label })) : undefined}
+  {legend}
   legendMarker={piles ? "square" : "line"}
   empty={data.length === 0}
   {emptyText}
@@ -234,87 +221,40 @@
     onpointermove={onMove}
     onpointerleave={() => (active = null)}
   >
-    <svg
-      width="100%"
-      {height}
-      viewBox={`0 0 ${chartWidth} ${height}`}
-      class="ta-chart-svg"
-      aria-hidden="true"
-    >
+    <svg width="100%" {height} viewBox={`0 0 ${chartWidth} ${height}`} class="ta-chart-svg" aria-hidden="true">
       {#each scale.ticks as t (t)}
-        <line
-          x1={M.left}
-          x2={M.left + plotWidth}
-          y1={yOf(t)}
-          y2={yOf(t)}
-          class={t === scale.min ? "ta-chart-base" : "ta-chart-grid"}
-        />
-        <text
-          x={M.left - 8}
-          y={yOf(t)}
-          class="ta-chart-axis"
-          text-anchor="end"
-          dominant-baseline="middle">{format(t)}</text
-        >
+        <line x1={M.left} x2={M.left + plotWidth} y1={yOf(t)} y2={yOf(t)} class={t === scale.min ? "ta-chart-base" : "ta-chart-grid"} />
+        <text x={M.left - 8} y={yOf(t)} class="ta-chart-axis" text-anchor="end" dominant-baseline="middle">{format(t)}</text>
       {/each}
       {#each data as _, i (i)}
         {#if labelled(i)}
-          <text
-            x={xOf(i)}
-            y={height - 8}
-            class="ta-chart-axis"
-            text-anchor={i === data.length - 1 && data.length > 1 ? "end" : "middle"}
-            >{category(i)}</text
-          >
+          <text x={xOf(i)} y={height - 8} class="ta-chart-axis" text-anchor={i === data.length - 1 && data.length > 1 ? "end" : "middle"}>{category(i)}</text>
         {/if}
       {/each}
 
       {#if area || piles}
-        {#each series as s, si (s.key)}<path
-            d={areaPath(si)}
-            fill={seriesColor(si)}
-            fill-opacity={piles ? 0.35 : 0.1}
-          />{/each}
+        {#each series as s, si (s.key)}<path d={areaPath(si)} fill={seriesColor(si)} fill-opacity={piles ? 0.35 : 0.1} />{/each}
+      {/if}
+      {#if compare}
+        <path d={linePath(-1, (i) => compareOf(data[i]))} fill="none" stroke={COMPARE_COLOR} stroke-width="1.5" stroke-dasharray="5 4" stroke-linejoin="round" stroke-linecap="round" class="ta-chart-compare" />
       {/if}
       {#each series as s, si (s.key)}
-        <path
-          d={linePath(si)}
-          fill="none"
-          stroke={seriesColor(si)}
-          stroke-width="2"
-          stroke-linejoin="round"
-          stroke-linecap="round"
-        />
+        <path d={linePath(si)} fill="none" stroke={seriesColor(si)} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
         {@const u = lastIndex(si)}
         {#if u >= 0}
-          <circle
-            cx={xOf(u)}
-            cy={yOf(drawn(u, si)!)}
-            r="4"
-            fill={seriesColor(si)}
-            class="ta-chart-dot"
-          />
+          <circle cx={xOf(u)} cy={yOf(drawn(u, si)!)} r="4" fill={seriesColor(si)} class="ta-chart-dot" />
         {/if}
       {/each}
 
       {#if active != null && data[active]}
-        <line
-          x1={xOf(active)}
-          x2={xOf(active)}
-          y1={M.top}
-          y2={M.top + plotHeight}
-          class="ta-chart-crosshair"
-        />
+        <line x1={xOf(active)} x2={xOf(active)} y1={M.top} y2={M.top + plotHeight} class="ta-chart-crosshair" />
         {#each series as s, si (s.key)}
           {@const v = drawn(active, si)}
-          {#if v != null}<circle
-              cx={xOf(active)}
-              cy={yOf(v)}
-              r="4"
-              fill={seriesColor(si)}
-              class="ta-chart-dot"
-            />{/if}
+          {#if v != null}<circle cx={xOf(active)} cy={yOf(v)} r="4" fill={seriesColor(si)} class="ta-chart-dot" />{/if}
         {/each}
+        {#if compare && compareOf(data[active]) != null}
+          <circle cx={xOf(active)} cy={yOf(compareOf(data[active])!)} r="3" fill={COMPARE_COLOR} class="ta-chart-dot" />
+        {/if}
       {/if}
     </svg>
 
@@ -327,10 +267,7 @@
         <span class="ta-chart-tooltip-x">{category(active)}</span>
         {#each series as s, si (s.key)}
           <span class="ta-chart-tooltip-row">
-            <span
-              class={piles ? "ta-chart-key" : "ta-chart-line"}
-              style:background={seriesColor(si)}
-            ></span>
+            <span class={piles ? "ta-chart-key" : "ta-chart-line"} style:background={seriesColor(si)}></span>
             <strong>{fmt(valueOf(data[active], s.key))}</strong>
             <span>{s.label}</span>
           </span>
@@ -341,22 +278,23 @@
             <span>{totalLabel}</span>
           </span>
         {/if}
+        {#if compare}
+          <span class="ta-chart-tooltip-row">
+            <span class="ta-chart-line ta-chart-line--dashed" style:color={COMPARE_COLOR}></span>
+            <strong>{fmt(compareOf(data[active]))}</strong>
+            <span>{compare.label}</span>
+          </span>
+        {/if}
       </div>
     {/if}
   </div>
 </ChartFigure>
 
 <style>
-  .ta-chart-tooltip-total {
-    margin-top: 0.125rem;
-    padding-top: 0.25rem;
-    border-top: 1px solid rgb(var(--ta-border));
-  }
+  .ta-chart-tooltip-total { margin-top: 0.125rem; padding-top: 0.25rem; border-top: 1px solid rgb(var(--ta-border)); }
 
   @media (pointer: coarse) {
     /* The chart itself is the control: tall enough to step through with a finger. */
-    .ta-chart-canvas {
-      min-height: 2.75rem;
-    }
+    .ta-chart-canvas { min-height: 2.75rem; }
   }
 </style>

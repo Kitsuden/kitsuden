@@ -60,9 +60,7 @@
   const word = (item: StatusBarItem) =>
     item.status
       ? (item.statusLabel ??
-        { ok: L.statusOk, warn: L.statusWarn, down: L.statusDown, unknown: L.statusUnknown }[
-          item.status
-        ])
+        { ok: L.statusOk, warn: L.statusWarn, down: L.statusDown, unknown: L.statusUnknown }[item.status])
       : undefined;
 </script>
 
@@ -79,9 +77,7 @@
         >
           {#if item.live}<span class="ta-statusbar-live" aria-hidden="true"></span>{/if}
           {#if item.status}
-            <span class="ta-statusbar-glyph" aria-hidden="true">
-              <Icon name={GLYPH[item.status]} size={12} />
-            </span>
+            <span class="ta-statusbar-glyph" aria-hidden="true"><Icon name={GLYPH[item.status]} size={12} /></span>
           {/if}
           <span class="ta-statusbar-label">{item.label}</span>
           {#if item.value !== undefined && item.value !== ""}
@@ -107,8 +103,7 @@
     background: rgb(var(--ta-float, var(--ta-surface)) / var(--ta-float-alpha, 1));
     -webkit-backdrop-filter: blur(var(--ta-float-blur, 0px));
     backdrop-filter: blur(var(--ta-float-blur, 0px));
-    border-top: 1px solid
-      rgb(var(--ta-float-edge, var(--ta-border)) / var(--ta-float-edge-alpha, 1));
+    border-top: 1px solid rgb(var(--ta-float-edge, var(--ta-border)) / var(--ta-float-edge-alpha, 1));
   }
   .ta-statusbar-list {
     display: flex;
@@ -137,15 +132,9 @@
     text-decoration: none;
     border-radius: var(--ta-radius-sm);
   }
-  .ta-statusbar-entry--ok {
-    --ta-statusbar-tone: var(--ta-success);
-  }
-  .ta-statusbar-entry--warn {
-    --ta-statusbar-tone: var(--ta-warning);
-  }
-  .ta-statusbar-entry--down {
-    --ta-statusbar-tone: var(--ta-danger);
-  }
+  .ta-statusbar-entry--ok { --ta-statusbar-tone: var(--ta-success); }
+  .ta-statusbar-entry--warn { --ta-statusbar-tone: var(--ta-warning); }
+  .ta-statusbar-entry--down { --ta-statusbar-tone: var(--ta-danger); }
   a.ta-statusbar-entry:hover .ta-statusbar-label {
     color: rgb(var(--ta-text));
     text-decoration: underline;
@@ -184,14 +173,8 @@
     animation: ta-statusbar-pulse 1.6s var(--ta-ease-out, ease-out) infinite;
   }
   @keyframes ta-statusbar-pulse {
-    from {
-      transform: scale(1);
-      opacity: 0.6;
-    }
-    to {
-      transform: scale(2.6);
-      opacity: 0;
-    }
+    from { transform: scale(1); opacity: 0.6; }
+    to { transform: scale(2.6); opacity: 0; }
   }
   .ta-statusbar-sr {
     position: absolute;

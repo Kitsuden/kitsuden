@@ -139,7 +139,7 @@ services:
   # value that needs no URL encoding (openssl rand -hex 32): it goes in REDIS_URL.
   # ═══════════════════════════════════════════════════════════════════════
   kitsuden_state:
-    image: valkey/valkey:9-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+    image: valkey/valkey:9-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
     container_name: ${KITSUDEN_INSTANCE:-kitsuden}_state_prod
     restart: unless-stopped
     # The password reaches valkey-server on stdin (`-` reads config from it), not
@@ -204,7 +204,7 @@ services:
     # An exact version, never `latest`: `latest` is exactly what left MinIO frozen
     # without anything warning. (Postgres and Valkey above follow their major:
     # `pg16`, `9-alpine`. The dev and test compose files pin them by digest.)
-    image: chrislusf/seaweedfs:4.52@sha256:57877e32bb90073b37dc109b438ba66e84fd5ed9ced5f5c04f56444ef243ce59
+    image: chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
     container_name: ${KITSUDEN_INSTANCE:-kitsuden}_seaweedfs_prod
     restart: unless-stopped
     profiles: ["s3", "full", "dev"]
@@ -354,6 +354,8 @@ services:
       - KITSUDEN_SIGNUP=${KITSUDEN_SIGNUP:-}
       # optional | required: must admins use an authenticator app. Empty = optional.
       - KITSUDEN_ADMIN_MFA=${KITSUDEN_ADMIN_MFA:-}
+      # staff | everyone: who may set a username to sign in with. Empty = staff.
+      - KITSUDEN_USERNAMES=${KITSUDEN_USERNAMES:-}
       # Social sign-in. A provider is on only when both its id and its secret are set;
       # empty = off. The callback is BETTER_AUTH_URL/api/auth/callback/<provider>.
       - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID:-}

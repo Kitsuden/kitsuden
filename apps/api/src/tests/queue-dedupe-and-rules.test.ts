@@ -22,7 +22,14 @@ import { PermanentError, queue, ruleQueues } from "../../../../packages/engine/s
 import { db } from "../db";
 import { dryRunAction, executeRuleAction, ruleProblem } from "../lib/actions/rules";
 import type { Action, ActionContext } from "../lib/actions/types";
-import { pauseWorker, processPending, retryJob, setupWorkers, shutdownQueues } from "../lib/queue";
+import {
+  pauseWorker,
+  processPending,
+  retryJob,
+  setupWorkers,
+  shutdownQueues,
+  workerSettled,
+} from "../lib/queue";
 
 import { generateTestId, isDatabaseAvailable } from "./setup";
 
@@ -153,6 +160,7 @@ describe("the queue: dedupe keys, lanes and rules", () => {
       true
     );
     pauseWorker(true);
+    await workerSettled();
     const again = await queue.dispatch(FAST, "identify", { n: 9 }, { dedupeKey: "contact:1" });
     expect(again.deduplicated).toBe(false);
   });
@@ -170,6 +178,7 @@ describe("the queue: dedupe keys, lanes and rules", () => {
       )
     ).toBe(true);
     pauseWorker(true);
+    await workerSettled();
 
     // Dead: the key is free, and another job takes it.
     const next = await queue.dispatch(FAST, "identify", {}, { dedupeKey: "contact:dead" });
@@ -190,6 +199,7 @@ describe("the queue: dedupe keys, lanes and rules", () => {
       true
     );
     pauseWorker(true);
+    await workerSettled();
   });
 
   it("a lane is a queue: a blocked one does not hold another back", async () => {

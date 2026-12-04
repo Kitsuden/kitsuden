@@ -315,7 +315,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.9.8"
 
@@ -378,7 +378,7 @@ jobs:
         if: steps.llm_key.outputs.present == 'true'
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         if: steps.llm_key.outputs.present == 'true'
         with:
           version: "0.9.8"
@@ -679,7 +679,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.9.8"
 
@@ -741,7 +741,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.9.8"
 
@@ -767,6 +767,9 @@ jobs:
           context: .
           file: ./docker/Dockerfile.prod
           target: api
+          # The final stage runs `apk upgrade`: never from cache, or a fixed
+          # Alpine package (OpenSSL) stays at the cached version and Trivy fails.
+          no-cache-filters: api
           push: false
           load: true
           tags: kitsuden-api:ci
@@ -779,6 +782,9 @@ jobs:
           context: .
           file: ./docker/Dockerfile.prod
           target: admin
+          # The final stage runs `apk upgrade`: never from cache, or a fixed
+          # Alpine package (OpenSSL) stays at the cached version and Trivy fails.
+          no-cache-filters: admin
           push: false
           load: true
           tags: kitsuden-admin:ci
@@ -791,6 +797,9 @@ jobs:
           context: .
           file: ./docker/mcp/Dockerfile
           target: production
+          # The final stage runs `apk upgrade`: never from cache, or a fixed
+          # Alpine package (OpenSSL) stays at the cached version and Trivy fails.
+          no-cache-filters: production
           push: false
           load: true
           tags: kitsuden-mcp:ci
@@ -804,6 +813,9 @@ jobs:
           context: .
           file: ./docker/Dockerfile.web
           target: web
+          # The final stage runs `apk upgrade`: never from cache, or a fixed
+          # Alpine package (OpenSSL) stays at the cached version and Trivy fails.
+          no-cache-filters: web
           push: false
           load: true
           tags: kitsuden-web:ci

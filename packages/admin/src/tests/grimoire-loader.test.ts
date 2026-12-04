@@ -98,8 +98,8 @@ describe("Grimoire Loader", () => {
     });
 
     it("respects the apiBase the kon declares", () => {
-      // The four kons that do expose a CRUD API per table (directory, dms,
-      // ocr-training, vekstudio) declare it on purpose, and there the explorer
+      // The kons that do expose a CRUD API per table (directory, dms, vlkr)
+      // declare it on purpose, and there the explorer
       // appends the table: `/api/directory` + `/employees`.
       const config = generateExplorerConfig({
         id: "test",

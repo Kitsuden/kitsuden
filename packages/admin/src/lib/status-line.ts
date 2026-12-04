@@ -103,11 +103,7 @@ export function statusItems(
     });
   }
 
-  items.push({
-    id: "sync",
-    label: t("statusLine.synced"),
-    value: new Intl.DateTimeFormat(locale, { timeStyle: "medium" }).format(poll.at),
-  });
+  // When it was read is the bar's SyncStatus (it ticks, and refreshes on demand), not an item.
   return items;
 }
 

@@ -375,7 +375,7 @@ export const ADMIN_ONLY_ROUTES: GateRule[] = [
   // Their routes treated "having an account" as "being on the team" (and some read
   // personal data without a session). Reviewed in the security round of
   // 2026-10-15 and measured with `scripts/authorization-matrix.ts --without-patches`:
-  //   - conta, agile, dms, ocr-training, ocr and payments/portal authorize
+  //   - conta, agile, dms, vlkr and payments/portal authorize
   //     themselves (policies + their own RLS) and are no longer here;
   //   - the CRM has no per-organization isolation: it belongs to the whole team;
   //   - DMS files go to the PUBLIC store of /media with a

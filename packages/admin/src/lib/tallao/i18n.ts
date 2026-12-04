@@ -49,8 +49,12 @@ export interface Labels {
   nextMonth: string;
   chooseFiles: string;
   dropFiles: string;
+  pasteFiles: string;
+  pastedFileName: string;
   actions: string;
   breadcrumb: string;
+  /** Name of a CategoryNav when none is given. */
+  categories: string;
   resize: string;
   navigation: string;
   collapse: string;
@@ -86,10 +90,44 @@ export interface Labels {
   planSteps: string;
   /** "Skipped" state of a step (Steps). */
   skipped: string;
+  /** "Stopped" state: the run ended on purpose at this step (FlowNode). */
+  stopped: string;
+  /** Name of ThemeToggle while the theme is dark. */
+  themeToLight: string;
+  /** Name of ThemeToggle while the theme is light. */
+  themeToDark: string;
   /** Accessible name of the suggestion group (SuggestionChips). */
   suggestions: string;
   /** Accessible name of the source list (Sources). */
   sources: string;
+  showPassword: string;
+  conversation: string;
+  jumpToLatest: string;
+  /** Close button of a document tab; `{label}` is the tab's name (DocumentTabs). */
+  closeTab: string;
+  /** The button that adds a document tab (DocumentTabs). */
+  newTab: string;
+  /** Hidden text of a tab that is working / has unsaved changes (DocumentTabs). */
+  tabBusy: string;
+  tabDirty: string;
+  /** Empty state of a line diff (CodeDiff). */
+  noDifferences: string;
+  /** Row that folds unchanged lines; `{n}` is how many (CodeDiff). */
+  unchangedLines: string;
+  /** Accessible name of a line diff, and its two sides (CodeDiff). */
+  codeDiff: string;
+  diffBefore: string;
+  diffAfter: string;
+  player: string;
+  playerRole: string;
+  play: string;
+  pause: string;
+  previousChapter: string;
+  nextChapter: string;
+  seek: string;
+  chapters: string;
+  /** "{time} of {total}". */
+  timeOf: string;
   /** Label for quota usage (UsageMeter). */
   usage: string;
   /** Accessible name of a one-time code field (InputOTP). */
@@ -135,6 +173,8 @@ export interface Labels {
   /** Column headers of the data table (ScatterChart). */
   label: string;
   group: string;
+  /** CohortGrid: heading of the column that names each cohort. */
+  cohort: string;
   /** Accessible name of the filter bar (FilterBar). */
   filters: string;
   /** Menu with the filters that are not shown yet (FilterBar). */
@@ -251,6 +291,24 @@ export interface Labels {
   value: string;
   /** Note under a flow chart: "{n}" is replaced (SankeyChart). */
   flowsNotDrawn: string;
+  /** Button that adds one more item to a list (SchemaForm arrays of objects). */
+  addItem: string;
+  /** SortableList: the handle ("{item}" is replaced), its move buttons and what is announced. */
+  moveItem: string;
+  moveUp: string;
+  moveDown: string;
+  sortInstructions: string;
+  /** "{item}", "{position}" and "{total}" are replaced. */
+  sortPicked: string;
+  sortMoved: string;
+  sortDropped: string;
+  sortCancelled: string;
+  /** Default name of a Terminal's transcript, and its Replay button. */
+  terminal: string;
+  terminalReplay: string;
+  /** Default name of an EventFeed, and what it says when it has no events. */
+  eventFeed: string;
+  noEvents: string;
   /** The verdicts of a StatusTile, read out with its label (never by colour alone). */
   statusOk: string;
   statusWarn: string;
@@ -258,6 +316,23 @@ export interface Labels {
   statusUnknown: string;
   /** Default name of a StatusBar's region. */
   statusBar: string;
+  /** SyncStatus: when the data was last read; `{time}` is the relative time ("12 s ago"). */
+  synced: string;
+  syncing: string;
+  /** SyncStatus when the last read failed. */
+  syncFailed: string;
+  /** SyncStatus before the first read finishes. */
+  syncReady: string;
+  /** Relative times of SyncStatus: under 5 s, seconds and minutes (`{n}`). */
+  justNow: string;
+  secondsAgo: string;
+  minutesAgo: string;
+  /** SyncStatus' refresh button. */
+  refresh: string;
+  /** SyncStatus' badge for a view that drives something on air. */
+  live: string;
+  /** Accessible name of a ShortcutList. */
+  keyboardShortcuts: string;
 }
 
 export const en: Labels = {
@@ -297,8 +372,11 @@ export const en: Labels = {
   nextMonth: "Next month",
   chooseFiles: "Choose files",
   dropFiles: "or drop them here",
+  pasteFiles: "or paste them with Ctrl+V",
+  pastedFileName: "Pasted image {n}",
   actions: "Actions",
   breadcrumb: "Breadcrumb",
+  categories: "Categories",
   resize: "Resize",
   navigation: "Navigation",
   collapse: "Collapse",
@@ -326,8 +404,32 @@ export const en: Labels = {
   copied: "Copied",
   planSteps: "Plan steps",
   skipped: "Skipped",
+  stopped: "Stopped",
+  themeToLight: "Switch to light theme",
+  themeToDark: "Switch to dark theme",
   suggestions: "Suggestions",
   sources: "Sources",
+  showPassword: "Show password",
+  conversation: "Conversation",
+  jumpToLatest: "Jump to latest",
+  closeTab: "Close {label}",
+  newTab: "New tab",
+  tabBusy: "Working",
+  tabDirty: "Unsaved changes",
+  noDifferences: "No differences",
+  unchangedLines: "{n} unchanged lines",
+  codeDiff: "Differences",
+  diffBefore: "Before",
+  diffAfter: "After",
+  player: "Player",
+  playerRole: "player",
+  play: "Play",
+  pause: "Pause",
+  previousChapter: "Previous chapter",
+  nextChapter: "Next chapter",
+  seek: "Position",
+  chapters: "Chapters",
+  timeOf: "{time} of {total}",
   usage: "Usage",
   oneTimeCode: "One-time code",
   otpDigit: "Digit {n} of {total}",
@@ -353,6 +455,7 @@ export const en: Labels = {
   ofPreviousStep: "{percent} of the previous step",
   label: "Label",
   group: "Group",
+  cohort: "Cohort",
   filters: "Filters",
   addFilter: "Add filter",
   clearAll: "Clear all",
@@ -432,11 +535,34 @@ export const en: Labels = {
   to: "To",
   value: "Value",
   flowsNotDrawn: "{n} not drawn: it would close a loop",
+  addItem: "Add",
+  moveItem: "Move {item}",
+  moveUp: "Move up",
+  moveDown: "Move down",
+  sortInstructions: "Press the handle to pick the item up, the arrow keys to move it, the handle again to drop it, Escape to cancel.",
+  sortPicked: "{item} picked up, position {position} of {total}.",
+  sortMoved: "{item}, position {position} of {total}.",
+  sortDropped: "{item} dropped at position {position} of {total}.",
+  sortCancelled: "{item} back at position {position} of {total}.",
+  terminal: "Terminal output",
+  terminalReplay: "Replay",
+  eventFeed: "Activity",
+  noEvents: "No events yet",
   statusOk: "OK",
   statusWarn: "Check",
   statusDown: "Down",
   statusUnknown: "Unknown",
   statusBar: "Status",
+  synced: "Synced {time}",
+  syncing: "Syncing",
+  syncFailed: "Cannot reach the server",
+  syncReady: "Ready",
+  justNow: "just now",
+  secondsAgo: "{n} s ago",
+  minutesAgo: "{n} min ago",
+  refresh: "Refresh",
+  live: "Live",
+  keyboardShortcuts: "Keyboard shortcuts",
 };
 
 export const es: Labels = {
@@ -476,8 +602,11 @@ export const es: Labels = {
   nextMonth: "Mes siguiente",
   chooseFiles: "Elegir archivos",
   dropFiles: "o suéltalos aquí",
+  pasteFiles: "o pégalos con Ctrl+V",
+  pastedFileName: "Imagen pegada {n}",
   actions: "Acciones",
   breadcrumb: "Ruta de navegación",
+  categories: "Categorías",
   resize: "Redimensionar",
   navigation: "Navegación",
   collapse: "Contraer",
@@ -505,8 +634,32 @@ export const es: Labels = {
   copied: "Copiado",
   planSteps: "Pasos del plan",
   skipped: "Saltado",
+  stopped: "Detenido",
+  themeToLight: "Cambiar a tema claro",
+  themeToDark: "Cambiar a tema oscuro",
   suggestions: "Sugerencias",
   sources: "Fuentes",
+  showPassword: "Mostrar contraseña",
+  conversation: "Conversación",
+  jumpToLatest: "Ir al final",
+  closeTab: "Cerrar {label}",
+  newTab: "Nueva pestaña",
+  tabBusy: "En curso",
+  tabDirty: "Cambios sin guardar",
+  noDifferences: "Sin diferencias",
+  unchangedLines: "{n} líneas sin cambios",
+  codeDiff: "Diferencias",
+  diffBefore: "Antes",
+  diffAfter: "Después",
+  player: "Reproductor",
+  playerRole: "reproductor",
+  play: "Reproducir",
+  pause: "Pausar",
+  previousChapter: "Capítulo anterior",
+  nextChapter: "Capítulo siguiente",
+  seek: "Posición",
+  chapters: "Capítulos",
+  timeOf: "{time} de {total}",
   usage: "Uso",
   oneTimeCode: "Código de un solo uso",
   otpDigit: "Dígito {n} de {total}",
@@ -532,6 +685,7 @@ export const es: Labels = {
   ofPreviousStep: "{percent} del paso anterior",
   label: "Etiqueta",
   group: "Grupo",
+  cohort: "Cohorte",
   filters: "Filtros",
   addFilter: "Añadir filtro",
   clearAll: "Quitar todo",
@@ -611,11 +765,34 @@ export const es: Labels = {
   to: "Hasta",
   value: "Valor",
   flowsNotDrawn: "{n} sin dibujar: cerraría un ciclo",
+  addItem: "Añadir",
+  moveItem: "Mover {item}",
+  moveUp: "Subir",
+  moveDown: "Bajar",
+  sortInstructions: "Pulsa el asa para tomar el elemento, las flechas para moverlo, el asa otra vez para soltarlo y Escape para cancelar.",
+  sortPicked: "{item} tomado, posición {position} de {total}.",
+  sortMoved: "{item}, posición {position} de {total}.",
+  sortDropped: "{item} soltado en la posición {position} de {total}.",
+  sortCancelled: "{item} vuelve a la posición {position} de {total}.",
+  terminal: "Salida de terminal",
+  terminalReplay: "Repetir",
+  eventFeed: "Actividad",
+  noEvents: "Aún no hay eventos",
   statusOk: "Bien",
   statusWarn: "Revisar",
   statusDown: "Caído",
   statusUnknown: "Desconocido",
   statusBar: "Estado",
+  synced: "Sincronizado {time}",
+  syncing: "Sincronizando",
+  syncFailed: "No se puede contactar con el servidor",
+  syncReady: "Listo",
+  justNow: "ahora mismo",
+  secondsAgo: "hace {n} s",
+  minutesAgo: "hace {n} min",
+  refresh: "Actualizar",
+  live: "En directo",
+  keyboardShortcuts: "Atajos de teclado",
 };
 
 const KEY = Symbol("tallao-labels");
