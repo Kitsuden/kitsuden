@@ -134,7 +134,10 @@ describe("Postgres queue: atomicity with the request", () => {
   it("stores the request's actor and re-reads it on execution", async () => {
     if (!available) return;
     const seen: string[] = [];
+    // The hook is global and processPending() walks every queue: jobs other test files left
+    // (emails with no actor) go through it too. Only this file's queue is the test's.
     setRereadActor(async (row) => {
+      if (row.queue !== QUEUE) return { ok: true, actor: null };
       seen.push(String(row.user_id));
       return { ok: true, actor: { id: String(row.user_id), role: "user" } };
     });

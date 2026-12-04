@@ -25,6 +25,14 @@ import { claimTick, tickOf } from "../lib/schedule-claim";
 import { generateTestId, isDatabaseAvailable } from "./setup";
 
 let dbAvailable = false;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/**
+ * Yesterday at 00:00 UTC. The ticks these tests claim must be recent: kitsuden_schedule_claim
+ * (migration 0091) sometimes prunes claims older than 7 days, and a fixed date that aged past
+ * that let the prune delete the claim just made, so the same tick was claimed twice.
+ */
+const RECENT_DAY = Math.floor(Date.now() / DAY) * DAY - DAY;
 const KON = `kon-sched-${generateTestId()
   .toLowerCase()
   .replace(/[^a-z0-9]/g, "")}`.slice(0, 40);
@@ -91,11 +99,13 @@ describe("kon schedules", () => {
 
   it("two replicas firing the same tick: one claims it, one job is queued", async () => {
     if (!dbAvailable) return;
-    const at = new Date("2026-11-20T03:00:00.010Z");
+    const first = new Date(RECENT_DAY + 3 * HOUR);
+    const next = new Date(first.getTime() + DAY);
+    const at = new Date(first.getTime() + 10);
     const outcomes = await Promise.all([fireTick(KON, "sync", at), fireTick(KON, "sync", at)]);
     expect(outcomes.sort()).toEqual(["claimed", "skipped"]);
     // The next tick is a new claim.
-    expect(await fireTick(KON, "sync", new Date("2026-11-21T03:00:00.000Z"))).toBe("claimed");
+    expect(await fireTick(KON, "sync", next)).toBe("claimed");
 
     const queued = rows<{ payload: { scheduledAt: string } }>(
       await db.execute(
@@ -103,8 +113,8 @@ describe("kon schedules", () => {
       )
     );
     expect(queued.map((r) => r.payload.scheduledAt)).toEqual([
-      "2026-11-20T03:00:00.000Z",
-      "2026-11-21T03:00:00.000Z",
+      first.toISOString(),
+      next.toISOString(),
     ]);
   });
 
@@ -127,11 +137,11 @@ describe("kon schedules", () => {
   it("the claim is per key and instant", async () => {
     if (!dbAvailable) return;
     const key = `test:${generateTestId()}`;
-    const at = new Date("2026-11-20T10:00:00.000Z");
+    const at = new Date(RECENT_DAY + 10 * HOUR);
     expect(await claimTick(key, at)).toBe(true);
     expect(await claimTick(key, at)).toBe(false);
     expect(await claimTick(`${key}:other`, at)).toBe(true);
-    expect(await claimTick(key, new Date("2026-11-20T10:01:00.000Z"))).toBe(true);
+    expect(await claimTick(key, new Date(at.getTime() + 60_000))).toBe(true);
     await db.execute(sql`DELETE FROM kitsuden_schedule_ticks WHERE key LIKE ${`${key}%`}`);
   });
 });
