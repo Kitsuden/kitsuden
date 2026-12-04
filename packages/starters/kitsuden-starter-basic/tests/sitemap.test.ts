@@ -28,7 +28,11 @@ function api(totalPosts: number | null) {
         const start = (page - 1) * limit;
         const count = Math.max(0, Math.min(limit, totalPosts - start));
         return {
-          docs: Array.from({ length: count }, (_, i) => ({ id: `p${start + i}`, title: "", slug: `post-${start + i}` })),
+          docs: Array.from({ length: count }, (_, i) => ({
+            id: `p${start + i}`,
+            title: "",
+            slug: `post-${start + i}`,
+          })),
           totalDocs: totalPosts,
           totalPages,
           page,

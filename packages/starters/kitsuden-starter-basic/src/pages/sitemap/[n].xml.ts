@@ -6,7 +6,14 @@
 import type { APIRoute } from "astro";
 
 import { site as settings } from "../../lib/site";
-import { pageEntries, postEntries, postFiles, postsOfFile, urlsetXml, xmlResponse } from "../../lib/sitemap";
+import {
+  pageEntries,
+  postEntries,
+  postFiles,
+  postsOfFile,
+  urlsetXml,
+  xmlResponse,
+} from "../../lib/sitemap";
 
 export const GET: APIRoute = async ({ locals, params, site, url }) => {
   const n = /^[1-9][0-9]?$/.test(params.n ?? "") ? Number(params.n) : 0;

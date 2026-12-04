@@ -24,7 +24,9 @@ export const MAX_FILES = MAX_POSTS / POSTS_PER_FILE;
 /** What the sitemap reads from the API client (`locals.kitsuden`). */
 export interface SitemapSource {
   pages: { listAll(): Promise<PageSummary[]> };
-  posts: { list(opts: { page?: number; limit?: number; locale?: string }): Promise<PostList | null> };
+  posts: {
+    list(opts: { page?: number; limit?: number; locale?: string }): Promise<PostList | null>;
+  };
 }
 
 export interface SitemapEntry {
@@ -67,7 +69,10 @@ export async function postsOfFile(
   const to = n * REQUESTS_PER_FILE;
   const posts: Post[] = [];
   for (let page = from; page <= to; page++) {
-    const list = page === 1 && firstPage ? firstPage : await source.posts.list({ page, limit: POSTS_PER_REQUEST, locale });
+    const list =
+      page === 1 && firstPage
+        ? firstPage
+        : await source.posts.list({ page, limit: POSTS_PER_REQUEST, locale });
     if (!list) break;
     posts.push(...list.docs);
     if (!list.hasNextPage) break;
@@ -107,7 +112,8 @@ export function sitemapIndexXml(files: number, base: URL): string {
     `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
     Array.from(
       { length: files },
-      (_, i) => `  <sitemap><loc>${escapeXml(new URL(`/sitemap/${i + 1}.xml`, base).href)}</loc></sitemap>`
+      (_, i) =>
+        `  <sitemap><loc>${escapeXml(new URL(`/sitemap/${i + 1}.xml`, base).href)}</loc></sitemap>`
     ).join("\n") +
     `\n</sitemapindex>\n`
   );

@@ -32,5 +32,7 @@ export const GET: APIRoute = async ({ locals, site, url }) => {
 
   const pages = await kitsuden.pages.listAll();
   const posts = first ? await postsOfFile(kitsuden, 1, settings.locale, first) : [];
-  return xmlResponse(urlsetXml([...pageEntries(pages, posts, files > 0), ...postEntries(posts)], base));
+  return xmlResponse(
+    urlsetXml([...pageEntries(pages, posts, files > 0), ...postEntries(posts)], base)
+  );
 };
