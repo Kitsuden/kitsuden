@@ -34,6 +34,7 @@
     Kbd,
     Sidebar,
     StatusBar,
+    SyncStatus,
     Tooltip,
     type SidebarGroup,
     type SidebarItem,
@@ -60,7 +61,15 @@
   const apiOnline = $derived(health ? health.reachable : null);
   const statusLine = $derived(statusItems(health, { admin: isAdmin, locale: localeFormat(), t }));
 
+  let polling = $state(false);
+  /** The bar's SyncStatus: first read, a read while the readings stay, unreachable, or fine. */
+  const syncState = $derived<"loading" | "syncing" | "ready" | "error">(
+    !health ? "loading" : polling ? "syncing" : health.reachable ? "ready" : "error"
+  );
+
   async function pollHealth() {
+    if (polling) return;
+    polling = true;
     const API = import.meta.env.VITE_API_URL ?? "";
     try {
       // A 503 still carries the verdicts: read the body whatever the status.
@@ -69,6 +78,8 @@
       health = { body, reachable: true, at: new Date() };
     } catch {
       health = { body: null, reachable: false, at: new Date() };
+    } finally {
+      polling = false;
     }
   }
 
@@ -337,6 +348,13 @@
   {#snippet footer()}
     <StatusBar items={statusLine} ariaLabel={t("statusLine.region")} data-testid="status-bar">
       {#snippet end()}
+        <!-- When the readings were taken, ticking, with Refresh: tallao's SyncStatus. -->
+        <SyncStatus
+          variant="bare"
+          status={syncState}
+          updatedAt={health?.at ?? null}
+          onRefresh={pollHealth}
+        />
         {@const env = environmentLine(health?.body)}
         {#if env}<span class="kitsuden-status-env ta-data">{env}</span>{/if}
       {/snippet}

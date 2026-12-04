@@ -65,11 +65,6 @@ export const GRIMOIRE_VIEW_REGISTRY: Record<string, () => Promise<{ default: Com
   "grimoire-dms": () => import("$views/dms/DMSView.svelte"),
   "kon-dms": () => import("$views/dms/DMSView.svelte"),
 
-  // ═══ OCR / documents: AI settings (vision LLM) ═══
-  "kon-ocr-training": () => import("$views/ocr/VisionConfigView.svelte"),
-  "vision-config": () => import("$views/ocr/VisionConfigView.svelte"),
-  "grimoire-documents": () => import("$views/ocr/VisionConfigView.svelte"),
-
   // ═══ CRM CUSTOM VIEWS (Hybrid Rendering) ═══
   "grimoire-crm-dashboard": () => import("$views/crm/CrmDashboard.svelte"),
   "grimoire-crm-deal-form": () => import("$views/crm/DealForm.svelte"),

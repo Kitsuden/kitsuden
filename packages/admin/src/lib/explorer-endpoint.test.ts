@@ -23,8 +23,8 @@ describe("explorerEndpoint", () => {
     }
   });
 
-  it("kon-vekstudio: /api/ocr + ocr_documents", () => {
-    expect(explorerEndpoint("/api/ocr", "ocr_documents")).toBe("/api/ocr/documents");
+  it("kon-vlkr: /api/vlkr + vlkr_documents", () => {
+    expect(explorerEndpoint("/api/vlkr", "vlkr_documents")).toBe("/api/vlkr/documents");
   });
 
   it("a table without the prefix keeps its name, with dashes as in routes", () => {

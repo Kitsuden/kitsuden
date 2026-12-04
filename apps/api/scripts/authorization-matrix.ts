@@ -127,8 +127,7 @@ const PATCHED_PREFIXES = [
   "/api/dms",
   "/api/agile",
   "/api/booking",
-  "/api/ocr-training",
-  "/api/ocr",
+  "/api/vlkr",
   "/api/payments/portal",
 ];
 const withoutPatches = args.includes("--without-patches");

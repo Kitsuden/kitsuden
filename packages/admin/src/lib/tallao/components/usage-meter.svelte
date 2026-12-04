@@ -23,6 +23,12 @@
     cost?: string;
     /** Only the numbers, no bar. */
     compact?: boolean;
+    /**
+     * How `used` and `max` are written (`Intl.NumberFormat` options; whole numbers by default).
+     * A currency (`{ style: "currency", currency: "USD" }`) leaves `unit` out: the symbol says it.
+     */
+    format?: Intl.NumberFormatOptions;
+    locale?: string;
     class?: string;
     [key: string]: unknown;
   }
@@ -35,6 +41,8 @@
     warnAt = 80,
     cost,
     compact = false,
+    format,
+    locale,
     class: className = "",
     ...rest
   }: Props = $props();
@@ -42,26 +50,22 @@
   const percentage = $derived(max > 0 ? Math.min(100, (used / max) * 100) : 0);
   const level = $derived(percentage >= 100 ? "exhausted" : percentage >= warnAt ? "warning" : "ok");
 
-  const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
-  const count = $derived(`${numberFormat.format(used)} / ${numberFormat.format(max)} ${unit}`);
+  const numberFormat = $derived(new Intl.NumberFormat(locale, format ?? { maximumFractionDigits: 0 }));
+  const count = $derived(
+    `${numberFormat.format(used)} / ${numberFormat.format(max)}${format?.style === "currency" ? "" : ` ${unit}`}`
+  );
 </script>
 
-<div
-  {...rest}
-  class={cn("ta-usage", `ta-usage--${level}`, compact && "ta-usage--compact", className)}
->
+<div {...rest} class={cn("ta-usage", `ta-usage--${level}`, compact && "ta-usage--compact", className)}>
   <div class="ta-usage-row">
     <span class="ta-usage-label">{label}</span>
-    <span class="ta-usage-count"
-      >{count}{#if cost}
-        · {cost}{/if}</span
-    >
+    <span class="ta-usage-count">{count}{#if cost} · {cost}{/if}</span>
   </div>
   {#if !compact}
     <meter
       class="ta-usage-bar"
       min="0"
-      {max}
+      max={max}
       value={Math.min(used, max)}
       low={max * (warnAt / 100)}
       high={max * (warnAt / 100)}
@@ -110,42 +114,26 @@
     border: none;
     border-radius: 9999px;
   }
-  .ta-usage-bar::-webkit-meter-inner-element {
-    display: block;
-  }
+  .ta-usage-bar::-webkit-meter-inner-element { display: block; }
   .ta-usage-bar::-webkit-meter-optimum-value,
   .ta-usage-bar::-webkit-meter-suboptimum-value,
   .ta-usage-bar::-webkit-meter-even-less-good-value {
     border-radius: 9999px;
   }
-  .ta-usage-bar::-webkit-meter-optimum-value {
-    background: rgb(var(--ta-accent));
-  }
-  .ta-usage-bar::-webkit-meter-suboptimum-value {
-    background: rgb(var(--ta-warning));
-  }
-  .ta-usage-bar::-webkit-meter-even-less-good-value {
-    background: rgb(var(--ta-danger));
-  }
+  .ta-usage-bar::-webkit-meter-optimum-value { background: rgb(var(--ta-accent)); }
+  .ta-usage-bar::-webkit-meter-suboptimum-value { background: rgb(var(--ta-warning)); }
+  .ta-usage-bar::-webkit-meter-even-less-good-value { background: rgb(var(--ta-danger)); }
 
   .ta-usage-bar::-moz-meter-bar {
     border-radius: 9999px;
     background: rgb(var(--ta-accent));
   }
-  .ta-usage-bar:-moz-meter-sub-optimum::-moz-meter-bar {
-    background: rgb(var(--ta-warning));
-  }
-  .ta-usage-bar:-moz-meter-sub-sub-optimum::-moz-meter-bar {
-    background: rgb(var(--ta-danger));
-  }
+  .ta-usage-bar:-moz-meter-sub-optimum::-moz-meter-bar { background: rgb(var(--ta-warning)); }
+  .ta-usage-bar:-moz-meter-sub-sub-optimum::-moz-meter-bar { background: rgb(var(--ta-danger)); }
 
   /* The number's color follows the bar's (two channels, not just one) */
-  .ta-usage--warning .ta-usage-count {
-    color: rgb(var(--ta-warning));
-  }
-  .ta-usage--exhausted .ta-usage-count {
-    color: rgb(var(--ta-danger));
-  }
+  .ta-usage--warning .ta-usage-count { color: rgb(var(--ta-warning)); }
+  .ta-usage--exhausted .ta-usage-count { color: rgb(var(--ta-danger)); }
 
   .ta-usage--compact {
     min-width: 0;

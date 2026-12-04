@@ -509,6 +509,18 @@ class Worker {
     await Promise.allSettled([...this.active]);
   }
 
+  /**
+   * Tests: waits until no claim round and no job is in flight. Pausing stops new wake-ups, but a
+   * round a finished job started can still be claiming: without this, a job dispatched right after
+   * `pauseWorker(true)` may be claimed and run anyway.
+   */
+  async settled(): Promise<void> {
+    while (this.pumping || this.active.size > 0) {
+      await Promise.allSettled([...this.active]);
+      await new Promise((r) => setTimeout(r, 5));
+    }
+  }
+
   async sweep(): Promise<void> {
     try {
       const [r] = rowsValue(
@@ -716,6 +728,14 @@ let pausedForTests = false;
 export function pauseWorker(paused: boolean): void {
   pausedForTests = paused;
   if (worker) worker.paused = paused;
+}
+
+/**
+ * Tests only: after `pauseWorker(true)`, waits for the claim round or job still in flight, so
+ * nothing dispatched afterwards is claimed until the next `processPending()` or unpause.
+ */
+export async function workerSettled(): Promise<void> {
+  await worker?.settled();
 }
 
 /** Tests only: one claim round, waiting for what was claimed. */
