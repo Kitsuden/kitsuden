@@ -1,30 +1,36 @@
 # Backend in 15 Minutes — Kitsuden Demo
 
-> **Prerequisite:** Node.js, Bun, pnpm and Docker Desktop installed.  
-> **Goal:** Go from zero to a working backend with auth, database, admin panel, and typed frontend hooks.
+> **Prerequisite:** Node.js 22.12+, Bun 1.3+, pnpm 9, Docker Desktop and a clone of
+> Kitsuden (`git clone https://github.com/Kitsuden/kitsuden.git`).  
+> **Goal:** Go from zero to a working backend with auth, database, admin panel, a
+> website that shows your content, and a typed client.
 >
 > **Note:** the `kitsuden` CLI is on npm as `@kitsuden/cli` (and `kitsuden`), in beta:
 > `npx @kitsuden/cli@beta …`. From the Kitsuden repository you can also build it
 > (`pnpm --filter @kitsuden/cli build`) and run `pnpm kitsuden`;
-> this page calls it `kitsuden`. Only `kitsuden new` and `kitsuden make` are
-> tested (`packages/cli/README.md`); the other commands used here are
-> experimental. For a tested installation, follow `docs/install/`.
+> this page calls it `kitsuden`. `kitsuden new`, `kitsuden make` and
+> `kitsuden init --template` are tested (`packages/cli/README.md`); the other
+> commands used here are experimental. For a tested installation, follow `docs/install/`.
 
 ---
 
 ## Minute 0–2: Initialize
 
 ```bash
-kitsuden init my-app --template blog
+kitsuden init my-store --template commerce --kitsuden ../kitsuden
 ```
+
+`--kitsuden` names your Kitsuden clone. You can leave it out when you run the
+command inside the clone or one of its folders.
 
 **What happens:**
 
-- Creates `my-app/` with a Docker Compose file for the infrastructure (Postgres; Valkey behind `--profile replicas`), a `.env` with generated secrets, `kitsuden.config.ts`, `grimoire.json` and a README that explains how to run the API from a checkout
-- Template `blog`: `kon-auth` + `kon-datasets` + `kon-media` + `kon-blog`
+- Creates `my-store/` with a Docker Compose file for the infrastructure (Postgres; Valkey behind `--profile replicas`), a `.env` with generated secrets, `grimoire.json`, a README and `scripts/kitsuden.mjs` (setup, api, site, doctor)
+- Template `commerce`: the `grimoire-commerce` grimoire (`kon-ecommerce` + `kon-payments`), three sample products in `seed.sql`, and a website in `site/` with a `/store` page
+- The other templates: `gaming` (games and a wiki per game, at `/games`), `tournaments` (a bracket, at `/tournaments`), `worlds` (a world wiki with a map, at `/world`). `default` is the infrastructure with no grimoire
 
 ```bash
-cd my-app
+cd my-store
 ```
 
 ---
@@ -32,18 +38,28 @@ cd my-app
 ## Minute 2–5: Start Services
 
 ```bash
-docker compose up -d        # Postgres, on 127.0.0.1 only
+docker compose up -d                 # Postgres, on 127.0.0.1 only
+node scripts/kitsuden.mjs setup      # the kons, the migrations, the sample content
+node scripts/kitsuden.mjs api        # the API on http://localhost:3000
 ```
 
-Then follow the generated `README.md`: clone Kitsuden, copy the project's `.env`
-to `apps/api/.env`, migrate as the database superuser and start the API
-(`bun run dev` in `apps/api`). The admin panel runs from the checkout with
-`pnpm dev:admin`.
+`setup` takes the kons from a `kitsuden-kons` folder next to your clone, or
+clones the official repository into `.kitsuden/kons`. The API runs from your
+Kitsuden clone with **this folder's** `.env`: nothing is written into the clone.
+The admin panel runs from the clone with `pnpm dev:admin`.
+
+In another terminal:
+
+```bash
+node scripts/kitsuden.mjs site       # the website: http://localhost:4321/store
+```
 
 **Verify:**
 
 ```bash
 curl http://localhost:3000/api/health
+curl http://localhost:3000/api/shop/products     # the three sample products
+node scripts/kitsuden.mjs doctor                 # what is missing, one line each
 ```
 
 ---
@@ -66,71 +82,87 @@ Restart the API so it picks the provider up.
 
 ### Way A — Via Admin UI
 
-1. Open the admin panel (`pnpm dev:admin`; http://localhost:5173 by default)
+1. Open the admin panel (`pnpm dev:admin` in the clone; http://localhost:5173 by default)
 2. Complete the first-run setup to create the initial admin (see `docs/install/first-run.md`)
-3. Go to **Blog Posts** → **New Post**
-4. Write title, content, tags, SEO meta
+3. Open the **Shop** kon's **Products** view and add a product
+4. In its **Variants** view, give it a price: the store shows each product with its active variants
 
 ### Way B — Via API / MCP
 
-Describe the collection first (MCP tool `kitsuden_describe_collection`) so the
-payload matches its schema, then create the record with an agent key:
+With an agent key that has the `ecommerce` scope, create the product, then its
+price (a variant):
 
 ```bash
-curl -X POST http://localhost:3000/api/items/blog-posts \
+curl -X POST http://localhost:3000/api/shop/admin/products \
   -H "Authorization: Bearer $KITSUDEN_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "title": "Hello Kitsuden",
     "slug": "hello-kitsuden",
-    "status": "published",
-    "excerpt": "My first post"
+    "name": "Hello Kitsuden",
+    "description": "My first product",
+    "kind": "digital"
   }'
+# 201 { "product": { "id": "…", … } }
+
+curl -X POST http://localhost:3000/api/shop/admin/products/<product id>/variants \
+  -H "Authorization: Bearer $KITSUDEN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "Standard", "priceCents": 900, "currency": "USD" }'
 ```
+
+Reload http://localhost:4321/store: the new product is there. The same
+operations are MCP tools (`ecommerce__create-product`, `ecommerce__create-variant`),
+described in `GET /api/llms.txt`.
 
 ---
 
-## Minute 10–13: Generate Frontend Code
+## Minute 10–13: Generate a Typed Client
 
 ```bash
-# Types + React hooks + components for one collection
-curl -X POST http://localhost:3000/api/generate-code \
-  -H "Authorization: Bearer $KITSUDEN_API_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{ "collection": "blog-posts", "framework": "react", "type": "all" }'
-
-# Response: { collection, framework, files: [{ filename, content, language }] }
+kitsuden generate-sdk --output ./site/src/lib/kitsuden-sdk --base-url http://localhost:3000/api
 ```
 
-`framework` is `react`, `vue` or `svelte`; `type` is `hook`, `component`,
-`form`, `types` or `all`. The same generator is the MCP tool
-`kitsuden_generate_frontend_hook`.
+The client is built from the API's OpenAPI (`/api/docs/openapi.json`), which
+includes the operations of every kon that is on, so the store is in it.
 
-For a typed client of the whole API instead, run
-`kitsuden generate-sdk --output ./src/lib/kitsuden-sdk --base-url http://localhost:3000/api`.
-
-**Copy the generated files into your frontend project.**
+For datasets and core tables there is also a per-collection generator of types,
+hooks and components (`POST /api/generate-code`, or the MCP tool
+`kitsuden_generate_frontend_hook`; `framework` is `react`, `vue` or `svelte`).
+It does not cover kon tables such as `shop_products`.
 
 ---
 
 ## Minute 13–15: Wire It Up
 
-In your React/Vue/Svelte app, import what was generated. For example, with
-React (the file and hook names come from the generated `files`):
+The website in `site/` (Astro) is already wired: `site/src/lib/store.ts` reads
+`/api/shop/products`, and `site/src/pages/store/` shows the list and one page
+per product. Change those pages to make the store yours.
+
+From any other frontend, the catalogue is a public read:
 
 ```tsx
-import { useBlogPosts } from "./sdk/blog-posts/useBlogPosts";
-import { BlogPostList } from "./sdk/blog-posts/BlogPostList";
+import { useEffect, useState } from "react";
 
-export default function BlogPage() {
-  const { posts, loading, error } = useBlogPosts({ status: "published" });
+export default function StorePage() {
+  const [products, setProducts] = useState<{ slug: string; name: string }[]>([]);
 
-  if (loading) return <div>Loading...</div>;
-  if (error) return <div>Error: {error.message}</div>;
+  useEffect(() => {
+    fetch("http://localhost:3000/api/shop/products")
+      .then((r) => r.json())
+      .then((data) => setProducts(data.products));
+  }, []);
 
-  return <BlogPostList posts={posts} />;
+  return (
+    <ul>
+      {products.map((p) => (
+        <li key={p.slug}>{p.name}</li>
+      ))}
+    </ul>
+  );
 }
 ```
+
+Add your frontend's origin to `ALLOWED_ORIGINS` in `.env` so the browser may call the API.
 
 **Done.** You now have:
 
@@ -138,7 +170,8 @@ export default function BlogPage() {
 - Database (PostgreSQL with RLS)
 - Admin panel
 - REST API (http://localhost:3000/api)
-- Typed frontend code
+- A store with sample content and a website that shows it (http://localhost:4321/store)
+- A typed client
 - MCP server for AI agents (`http://localhost:3000/api/mcp`)
 
 ---
@@ -161,9 +194,11 @@ kitsuden mcp --ide cursor
 
 ## Troubleshooting
 
-| Problem                        | Solution                                            |
-| ------------------------------ | --------------------------------------------------- |
-| Port 3000 already in use       | Edit `.env` → change `API_PORT=3002`                |
-| Database connection failed     | Wait 10s for Postgres to start, then restart API    |
-| Auth redirect fails            | Check `BETTER_AUTH_URL` matches your localhost port |
-| Generated code has wrong types | Generate it again after schema changes              |
+| Problem                           | Solution                                                                    |
+| --------------------------------- | --------------------------------------------------------------------------- |
+| Port 3000 already in use          | Edit `.env` → change `API_PORT=3002`, and `KITSUDEN_API_URL` in `site/.env` |
+| Database connection failed        | Wait 10s for Postgres to start, then restart the API                        |
+| `/store` says the store is not on | The API is not running, or `site/.env` points at another one                |
+| `/api/health` answers 503         | Run `node scripts/kitsuden.mjs doctor`; keep the role `kitsuden_app`        |
+| Auth redirect fails               | Check `BETTER_AUTH_URL` matches your localhost port                         |
+| Typed client out of date          | Generate it again after turning kons on or off                              |
