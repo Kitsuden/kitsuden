@@ -14,9 +14,11 @@ import { eq } from "drizzle-orm";
 import { db } from "../db";
 import { authSessions, authUsers, dataSets } from "../db/schema-core";
 
+import { agentActivityFor, maySubscribeToAgentActivity } from "./agent-activity";
 import { events } from "./events";
 import { konSwitchedOff } from "./kon-activation";
 import {
+  AGENT_ACTIVITY_CHANNEL,
   setSessionValidator,
   setSubscriptionAuthorizer,
   setRowFilter,
@@ -143,6 +145,9 @@ export function wireRealtimeAuthorization(): void {
     // A kon's channel: only the kon decides, admins included (lib/realtime-kon-channels.ts).
     if (isKonChannel(channel))
       return authorizeKonChannel(channel, { id: user.id ?? null, role: user.role ?? null });
+    // What agents are doing: admins and editors (lib/agent-activity.ts). A kon
+    // cannot open it: it is not under `kon:`.
+    if (channel === AGENT_ACTIVITY_CHANNEL) return maySubscribeToAgentActivity(user);
     const resource = resourceOf(channel);
     // Channels that are not table ones (entry:, content:) keep the
     // conservative behavior: admin only until they have their own policy.
@@ -155,6 +160,9 @@ export function wireRealtimeAuthorization(): void {
     // The kon authorized this socket on subscribe and re-authorizes it every
     // sweep; what it broadcasts on its own channel is for whoever it let in.
     if (isKonChannel(channel)) return data;
+    // Rebuilt from its fixed fields and trimmed to the subscriber's role (editors
+    // never get `write.blocked`).
+    if (channel === AGENT_ACTIVITY_CHANNEL) return agentActivityFor(data, user);
     const resource = resourceOf(channel);
     if (!resource) return user.role === "admin" && user.id ? data : null;
 

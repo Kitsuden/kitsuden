@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "$lib/i18n";
+  import { getLocale, t } from "$lib/i18n";
   /**
    * Framework-agnostic admin view host.
    *
@@ -30,6 +30,11 @@
     /** Data the view receives as the `params` property. */
     params?: Record<string, unknown>;
     theme?: "light" | "dark";
+    /**
+     * The view's language. Defaults to the panel's own (the language switch reloads the page):
+     * it said "es" here, and the panel never passes one, so every kon view was told "es" in an
+     * English panel.
+     */
     locale?: string;
     apiBase?: string;
   }
@@ -39,7 +44,7 @@
     viewId,
     params = {},
     theme = "dark",
-    locale = "es",
+    locale = getLocale(),
     apiBase = `${API_ORIGIN}/api`,
   }: Props = $props();
 

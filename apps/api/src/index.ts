@@ -50,6 +50,7 @@ import {
 } from "./db/schema-core";
 import { initActionsEngine } from "./lib/actions";
 import { adminMfaGate } from "./lib/admin-mfa";
+import { agentActivityBlocks, startAgentActivity } from "./lib/agent-activity";
 import { agentGuideResponse } from "./lib/agent-guide";
 import { agentQuotas } from "./lib/agent-quotas";
 import {
@@ -386,6 +387,8 @@ app.use("*", accessLogAndMetrics());
 // The "glass box": one trace per request in Postgres,
 // in batches and with reads sampled. See lib/traces.ts.
 app.use("*", requestTraces());
+// An agent's write that the owner filter or RLS set aside → `agents:activity` (lib/agent-activity.ts).
+app.use("*", agentActivityBlocks());
 startTraces();
 
 // ═══════════════════════════════════════════════
@@ -1610,6 +1613,12 @@ bridgeEventsToRealtime();
 realtimeManager.initialize().catch((err) => {
   console.error("Real-time init failed (non-fatal):", messageOf(err));
 });
+// Runs, proposals and blocked writes of agents, live (migration 0102, lib/agent-activity.ts).
+startAgentActivity((channel, message) => realtimeManager.deliverLocal(channel, message)).catch(
+  (err) => {
+    console.error("Agent activity init failed (non-fatal):", messageOf(err));
+  }
+);
 
 // ══════════════════════════════════════════════
 // 🌐 BUN SERVER WITH WEBSOCKET SUPPORT

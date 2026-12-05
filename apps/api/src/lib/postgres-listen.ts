@@ -131,6 +131,14 @@ export async function listen(channel: string, fn: Listener): Promise<() => Promi
   };
 }
 
+/**
+ * Has someone a handler on this channel? `closeListener()` drops them all, so a
+ * caller that listened once can tell whether it must listen again.
+ */
+export function isListening(channel: string): boolean {
+  return (listeners.get(channel)?.size ?? 0) > 0;
+}
+
 /** Is there a live listen connection right now? */
 export function activeListening(): boolean {
   return client !== null;
