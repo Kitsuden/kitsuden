@@ -5,7 +5,7 @@
   import { t } from "$lib/i18n";
   import { modelSource, type RecordSource } from "$lib/list/source";
   import { findModel } from "$lib/services/models";
-  import { EmptyState, Skeleton } from "$lib/tallao";
+  import { EmptyState, Skeleton } from "tallao";
 
   import { page } from "$app/state";
 

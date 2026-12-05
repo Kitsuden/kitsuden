@@ -4,12 +4,12 @@
   The API is GET /api/approvals/reviews; see docs/agents/ledger.md.
 -->
 <script lang="ts">
-  import { Alert, Badge, Button, EmptyState, Select, Skeleton } from "$lib/tallao";
+  import { Alert, Badge, Button, EmptyState, Select, Skeleton } from "tallao";
   import { t } from "$lib/i18n";
   import { formatDateTime } from "$lib/utils";
   import { RefreshCw } from "lucide-svelte";
   import { onMount } from "svelte";
-  import { toast } from "$lib/tallao";
+  import { toast } from "tallao";
   import { closeReview, listReviews } from "$lib/services/approvals";
   import type { LedgerReview } from "$lib/types/approvals";
 

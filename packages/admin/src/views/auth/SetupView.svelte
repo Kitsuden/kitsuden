@@ -3,7 +3,7 @@
   import { Eye, EyeOff } from "lucide-svelte";
 
   import LanguageSwitcher from "$lib/components/LanguageSwitcher.svelte";
-  import { Alert, Button, Card, CardContent, Input, Label } from "$lib/tallao";
+  import { Alert, Button, Card, CardContent, Input, Label } from "tallao";
   import { checkInit, checkSession, needsSetupToken } from "../../lib/auth.svelte";
 
   let name = $state("");

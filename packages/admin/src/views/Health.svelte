@@ -63,7 +63,7 @@
     TableHeader,
     TableRow,
     UsageMeter,
-  } from "$lib/tallao";
+  } from "tallao";
 
   const REFRESH_MS = 30_000;
   const admin = $derived(isAdmin());

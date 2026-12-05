@@ -54,8 +54,6 @@ export default tseslint.config(
       // since the flat config does not read .gitignore, `pnpm lint` walked all of them
       // with `import/no-cycle` and took over 40 minutes.
       "gamedata/**",
-      // tallao, copied by scripts/sync-tallao.mjs: generated, never edited by hand.
-      "packages/admin/src/lib/tallao/**",
       // A kon's `admin/*.js` is the bundle compiled from its `admin-src/` (Svelte), the
       // same kind of output as `build/`. With kons installed locally, linting those
       // bundles gave ~9,800 `no-var` and `no-unused-expressions` errors.

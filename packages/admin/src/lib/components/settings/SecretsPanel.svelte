@@ -16,7 +16,7 @@
     TableHead,
     TableHeader,
     TableRow,
-  } from "$lib/tallao";
+  } from "tallao";
   import { t, localeFormat } from "$lib/i18n";
   /**
    * KITSUDEN Secrets Manager — Admin panel (KITSUDEN architecture §7)

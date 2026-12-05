@@ -5,7 +5,7 @@
 <script lang="ts">
   import { pendingConfirm, settleConfirm, type ConfirmOptions } from "$lib/confirm.svelte";
   import { t } from "$lib/i18n";
-  import { ConfirmDialog } from "$lib/tallao";
+  import { ConfirmDialog } from "tallao";
 
   const pending = $derived(pendingConfirm());
   // The last request stays rendered while the dialog closes, so its text does not blank out.

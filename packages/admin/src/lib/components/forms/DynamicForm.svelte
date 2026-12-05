@@ -22,21 +22,12 @@
     Calculator,
     CircleSlash,
   } from "lucide-svelte";
-  import { toast } from "$lib/tallao";
+  import { toast } from "tallao";
 
   import MediaPicker from "$lib/components/media/MediaPicker.svelte";
   import { t } from "$lib/i18n";
   import { uploadMedia } from "$lib/media/upload";
-  import {
-    Button,
-    Checkbox,
-    Input,
-    NumberInput,
-    Select,
-    Spinner,
-    Switch,
-    Textarea,
-  } from "$lib/tallao";
+  import { Button, Checkbox, Input, NumberInput, Select, Spinner, Switch, Textarea } from "tallao";
 
   import type { FieldDefinition } from "../../../types/datasets";
 

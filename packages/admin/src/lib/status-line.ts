@@ -5,7 +5,7 @@
  * else (no latency, queue counts or environment); an administrator gets the details too. The
  * bar shows what it was given and never invents a figure. Pure functions: AppFrame only polls.
  */
-import type { StatusBarItem } from "$lib/tallao";
+import type { StatusBarItem } from "tallao";
 
 type Verdict = NonNullable<StatusBarItem["status"]>;
 

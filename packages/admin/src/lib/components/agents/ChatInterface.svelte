@@ -3,7 +3,7 @@
   Interactive chat panel for testing agents
 -->
 <script lang="ts">
-  import { Button, Input, Spinner } from "$lib/tallao";
+  import { Button, Input, Spinner } from "tallao";
   import { t, localeFormat } from "$lib/i18n";
   import { Send, Bot, User, Wrench, Sparkles } from "lucide-svelte";
   import { tick } from "svelte";

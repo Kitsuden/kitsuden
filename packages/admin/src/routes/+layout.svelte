@@ -19,7 +19,7 @@
   import ConfirmHost from "$lib/components/feedback/ConfirmHost.svelte";
   import AppFrame from "$lib/components/layout/AppFrame.svelte";
   import ShellSkeleton from "$lib/components/layout/ShellSkeleton.svelte";
-  import { es, setLabels, Toaster } from "$lib/tallao";
+  import { es, setLabels, Toaster } from "tallao";
   import { loadTheme } from "$lib/theme.svelte";
   import LoginView from "$views/auth/LoginView.svelte";
   import SetupView from "$views/auth/SetupView.svelte";

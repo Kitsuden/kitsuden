@@ -17,7 +17,7 @@
     TableHeader,
     TableRow,
     Tabs,
-  } from "$lib/tallao";
+  } from "tallao";
   import { t as tr, localeFormat } from "$lib/i18n";
   import { RefreshCw, ExternalLink, BookOpen } from "lucide-svelte";
   import { onMount } from "svelte";

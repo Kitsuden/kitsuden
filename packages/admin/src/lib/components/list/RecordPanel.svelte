@@ -40,8 +40,8 @@
     toast,
     type DescriptionItem,
     type TabItem,
-  } from "$lib/tallao";
-  import { viewTransition } from "$lib/tallao/motion";
+  } from "tallao";
+  import { viewTransition } from "tallao/motion";
 
   interface Props {
     source: RecordSource;

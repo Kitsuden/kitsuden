@@ -32,7 +32,7 @@
     MenuSeparator,
     Skeleton,
     toast,
-  } from "$lib/tallao";
+  } from "tallao";
 
   import RecordPanel from "$lib/components/list/RecordPanel.svelte";
   import type { RecordSource } from "$lib/list/source";

@@ -2,7 +2,7 @@
   import { t } from "$lib/i18n";
   import { Coffee, Check, Download, Trash2 } from "lucide-svelte";
 
-  import { Badge, Button, Card } from "$lib/tallao";
+  import { Badge, Button, Card } from "tallao";
   import { currentTheme, setTheme, themes } from "$lib/theme.svelte";
 
   // Installing and uninstalling themes does not exist yet: the two themes ship

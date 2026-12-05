@@ -17,7 +17,7 @@
   import ProposalInbox from "$lib/components/approvals/ProposalInbox.svelte";
   import { approvals } from "$lib/states/approvals.svelte";
   import { queryChoice, setQuery } from "$lib/page";
-  import { Badge, Tabs, type TabItem } from "$lib/tallao";
+  import { Badge, Tabs, type TabItem } from "tallao";
 
   import { page } from "$app/state";
 

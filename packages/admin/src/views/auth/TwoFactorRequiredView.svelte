@@ -10,7 +10,7 @@
    */
   import TwoFactorPanel from "$lib/components/settings/TwoFactorPanel.svelte";
   import { signOut } from "$lib/auth.svelte";
-  import { Button } from "$lib/tallao";
+  import { Button } from "tallao";
 
   async function leave() {
     await signOut();

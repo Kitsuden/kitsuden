@@ -2,7 +2,7 @@
   import Page from "$lib/components/layout/Page.svelte";
   import { t } from "$lib/i18n";
   import type { DatasetDefinition } from "@kitsuden/shared";
-  import { Alert, Button, EmptyState, Skeleton } from "$lib/tallao";
+  import { Alert, Button, EmptyState, Skeleton } from "tallao";
   import { onMount } from "svelte";
 
   import SchemaBuilder from "$lib/components/datasets/SchemaBuilder.svelte";

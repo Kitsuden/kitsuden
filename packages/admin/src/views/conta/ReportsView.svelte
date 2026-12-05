@@ -18,7 +18,7 @@
     TableRow,
     TableHead,
     TableCell,
-  } from "$lib/tallao";
+  } from "tallao";
 
   import { api } from "$lib/api";
 

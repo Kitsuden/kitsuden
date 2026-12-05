@@ -13,7 +13,7 @@
     Sheet,
     Spinner,
     toast,
-  } from "$lib/tallao";
+  } from "tallao";
   import { t } from "$lib/i18n";
   import KonIcon from "$lib/components/KonIcon.svelte";
   import { Archive, Braces, Trash2 } from "lucide-svelte";

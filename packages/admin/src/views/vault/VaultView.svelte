@@ -19,7 +19,7 @@
     TableHeader,
     TableRow,
     toast,
-  } from "$lib/tallao";
+  } from "tallao";
   import { confirmDialog } from "$lib/confirm.svelte";
   import { t as tr } from "$lib/i18n";
   /**

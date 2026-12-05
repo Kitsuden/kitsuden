@@ -15,7 +15,7 @@
     Tabs,
     ToggleGroup,
     type TabItem,
-  } from "$lib/tallao";
+  } from "tallao";
   import { t as tr } from "$lib/i18n";
   /**
    * SchemaBuilder.svelte — Drag-and-drop field designer

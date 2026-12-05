@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from "$lib/i18n";
   import LanguageSwitcher from "$lib/components/LanguageSwitcher.svelte";
-  import { Alert, Button, Card, CardContent, Checkbox, Input, Label } from "$lib/tallao";
+  import { Alert, Button, Card, CardContent, Checkbox, Input, Label } from "tallao";
   import {
     signIn,
     signOut,

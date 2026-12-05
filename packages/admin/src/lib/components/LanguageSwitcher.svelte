@@ -4,7 +4,7 @@
    * Saves the choice and reloads: see `$lib/i18n/locale.svelte.ts`. tallao's Select.
    */
   import { t, getLocale, setLocale, type Language } from "$lib/i18n";
-  import { Select } from "$lib/tallao";
+  import { Select } from "tallao";
 
   let { class: kind = "" }: { class?: string } = $props();
 

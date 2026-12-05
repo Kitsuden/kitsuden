@@ -20,7 +20,7 @@
     TableCell,
     Tabs,
     Textarea,
-  } from "$lib/tallao";
+  } from "tallao";
   import ViewPage from "$lib/components/admin/ViewPage.svelte";
   import { confirmDialog } from "$lib/confirm.svelte";
   import { t, localeFormat } from "$lib/i18n";

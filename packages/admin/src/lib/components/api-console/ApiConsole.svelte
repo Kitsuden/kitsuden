@@ -20,7 +20,7 @@
     type ConsoleOperation,
   } from "$lib/api-console/spec";
   import { t } from "$lib/i18n";
-  import { Alert, EmptyState, Field, Select, Skeleton } from "$lib/tallao";
+  import { Alert, EmptyState, Field, Select, Skeleton } from "tallao";
   import { currentTheme } from "$lib/theme.svelte";
 
   const { konId }: { konId: string } = $props();

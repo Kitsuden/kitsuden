@@ -13,7 +13,7 @@
     Select,
     Spinner,
     toast,
-  } from "$lib/tallao";
+  } from "tallao";
   import { t } from "$lib/i18n";
   import { Users, ChevronDown, ChevronRight, User, Mail } from "lucide-svelte";
   import { onMount } from "svelte";

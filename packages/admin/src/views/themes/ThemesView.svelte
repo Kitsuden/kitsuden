@@ -2,7 +2,7 @@
   import ViewPage from "$lib/components/admin/ViewPage.svelte";
   import { t as tr } from "$lib/i18n";
   import { Palette, Check, Download, Trash2, Eye, Upload, AlertCircle } from "lucide-svelte";
-  import { Alert, Badge, Button, Card, Dialog, Textarea, toast } from "$lib/tallao";
+  import { Alert, Badge, Button, Card, Dialog, Textarea, toast } from "tallao";
 
   import { currentTheme, setTheme, themes as builtinThemes } from "$lib/theme.svelte";
 

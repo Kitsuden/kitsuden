@@ -25,15 +25,7 @@
   />
 -->
 <script lang="ts">
-  import {
-    Badge,
-    Button,
-    Tabs,
-    ToggleGroup,
-    toast,
-    type TabItem,
-    type ToggleOption,
-  } from "$lib/tallao";
+  import { Badge, Button, Tabs, ToggleGroup, toast, type TabItem, type ToggleOption } from "tallao";
   import { t, localeFormat } from "$lib/i18n";
   import {
     MessageCircle,

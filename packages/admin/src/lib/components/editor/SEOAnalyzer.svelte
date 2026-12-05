@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from "$lib/i18n";
-  import { Badge, Button, Input, Label, Textarea } from "$lib/tallao";
+  import { Badge, Button, Input, Label, Textarea } from "tallao";
   import { Gauge, ImagePlus, X, CheckCircle2, XCircle } from "lucide-svelte";
 
   export interface SEOData {

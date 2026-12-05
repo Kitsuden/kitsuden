@@ -25,7 +25,7 @@
     TableHeader,
     TableRow,
     toast,
-  } from "$lib/tallao";
+  } from "tallao";
   import { t } from "$lib/i18n";
   import {
     Plug,

@@ -70,7 +70,7 @@
     Timeline,
     toast,
     type TabItem,
-  } from "$lib/tallao";
+  } from "tallao";
   import type { Agent, AgentTraceStep } from "$lib/types/agents";
   import type { Proposal } from "$lib/types/approvals";
 

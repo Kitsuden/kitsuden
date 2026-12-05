@@ -26,7 +26,7 @@
   import RecordPage from "$lib/components/list/RecordPage.svelte";
   import { konViewActions } from "$lib/list/kon-actions";
   import { explorerSource, singularOf, type RecordSource } from "$lib/list/source";
-  import { Button, EmptyState, Skeleton, Tabs, type TabItem } from "$lib/tallao";
+  import { Button, EmptyState, Skeleton, Tabs, type TabItem } from "tallao";
   import { moduleStore } from "$lib/states/modules.svelte";
   import {
     getGrimoireConfig,

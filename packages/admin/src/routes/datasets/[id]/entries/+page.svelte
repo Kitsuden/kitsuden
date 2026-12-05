@@ -9,7 +9,7 @@
   import { localeFormat, t } from "$lib/i18n";
   import { loadDataset } from "$lib/list/dataset-loader";
   import { datasetSource, type RecordSource } from "$lib/list/source";
-  import { Button, EmptyState, Skeleton } from "$lib/tallao";
+  import { Button, EmptyState, Skeleton } from "tallao";
 
   import { page } from "$app/state";
 

@@ -3,17 +3,7 @@
   import ListView from "$lib/components/list/ListView.svelte";
   import { t } from "$lib/i18n";
   import { memorySource, type Row } from "$lib/list/source";
-  import {
-    Badge,
-    Button,
-    Dialog,
-    Field,
-    Input,
-    MenuItem,
-    Select,
-    Textarea,
-    toast,
-  } from "$lib/tallao";
+  import { Badge, Button, Dialog, Field, Input, MenuItem, Select, Textarea, toast } from "tallao";
   /**
    * ActionsView.svelte — Unified UI for Workers + Webhooks, on the list template
    *

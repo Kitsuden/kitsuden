@@ -10,7 +10,7 @@
   import { localeFormat, t } from "$lib/i18n";
   import { modelSource, type RecordSource } from "$lib/list/source";
   import { findModel, type MountedModel } from "$lib/services/models";
-  import { Button, EmptyState, Skeleton } from "$lib/tallao";
+  import { Button, EmptyState, Skeleton } from "tallao";
 
   import { page } from "$app/state";
 

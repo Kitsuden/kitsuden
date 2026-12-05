@@ -20,7 +20,7 @@
     TableRow,
     TableHead,
     TableCell,
-  } from "$lib/tallao";
+  } from "tallao";
   import ViewPage from "$lib/components/admin/ViewPage.svelte";
   import { t, localeFormat } from "$lib/i18n";
   /**

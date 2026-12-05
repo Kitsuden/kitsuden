@@ -2,7 +2,7 @@
   import { t } from "$lib/i18n";
   import { Archive, Database, Trash2, RotateCcw, Package } from "lucide-svelte";
 
-  import { Badge, Button, Card, CardContent, CardFooter } from "$lib/tallao";
+  import { Badge, Button, Card, CardContent, CardFooter } from "tallao";
   import type { UninstalledKon } from "$lib/states/modules.svelte";
 
   interface Props {

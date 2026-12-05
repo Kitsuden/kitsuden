@@ -28,7 +28,7 @@
     TableHeader,
     TableRow,
     toast,
-  } from "$lib/tallao";
+  } from "tallao";
 
   import {
     approveTool,

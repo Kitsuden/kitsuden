@@ -2,7 +2,7 @@
   import { t } from "$lib/i18n";
   import { ArrowLeft, Save, Play } from "lucide-svelte";
   import { onMount } from "svelte";
-  import { toast, Button, Card, Checkbox, Field, Input, Spinner, Textarea } from "$lib/tallao";
+  import { toast, Button, Card, Checkbox, Field, Input, Spinner, Textarea } from "tallao";
 
   import { api } from "$lib/api";
 
