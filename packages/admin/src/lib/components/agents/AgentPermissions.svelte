@@ -27,12 +27,12 @@
     TableRow,
     TableHead,
     TableCell,
-  } from "$lib/tallao";
+  } from "tallao";
   import UnsavedGuard from "$lib/components/feedback/UnsavedGuard.svelte";
   import { t } from "$lib/i18n";
   import { Check, Ban, ShieldCheck } from "lucide-svelte";
   import { onMount } from "svelte";
-  import { toast } from "$lib/tallao";
+  import { toast } from "tallao";
   import { getAccessCatalog, getAgentAccess, setAgentScopes } from "$lib/services/agents";
   import type { AccessCatalog, AgentAccess, AccessState } from "$lib/types/agents";
 

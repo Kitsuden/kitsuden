@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Badge, Button, Card, CardContent, CardFooter, Spinner, toast } from "$lib/tallao";
+  import { Badge, Button, Card, CardContent, CardFooter, Spinner, toast } from "tallao";
   import { t } from "$lib/i18n";
   import { Castle, Plus } from "lucide-svelte";
   import { onMount } from "svelte";

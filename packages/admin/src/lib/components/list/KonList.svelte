@@ -12,7 +12,7 @@
   import { t } from "$lib/i18n";
   import { getGrimoireConfig } from "$lib/grimoire-loader";
   import { explorerSource, singularOf, type RecordSource, type Row } from "$lib/list/source";
-  import { EmptyState, Skeleton } from "$lib/tallao";
+  import { EmptyState, Skeleton } from "tallao";
 
   import ListView from "./ListView.svelte";
 

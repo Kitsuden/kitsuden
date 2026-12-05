@@ -32,7 +32,7 @@
     MenuItem,
     Select,
     Textarea,
-  } from "$lib/tallao";
+  } from "tallao";
   import type { Agent, CreateAgentInput } from "$lib/types/agents";
 
   import { goto } from "$app/navigation";

@@ -2,7 +2,7 @@
   import { t } from "$lib/i18n";
   import KonIcon from "$lib/components/KonIcon.svelte";
   import { CheckCircle, PowerOff, Lock, Sparkles } from "lucide-svelte";
-  import { Badge, Button, Card, CardContent, Spinner, Switch } from "$lib/tallao";
+  import { Badge, Button, Card, CardContent, Spinner, Switch } from "tallao";
   import { slide } from "svelte/transition";
 
   interface ModuleData {

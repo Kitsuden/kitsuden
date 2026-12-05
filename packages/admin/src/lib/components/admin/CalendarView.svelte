@@ -3,7 +3,7 @@
   import { ChevronLeft, ChevronRight } from "lucide-svelte";
   import { onMount } from "svelte";
 
-  import { Button, Card, EmptyState, Spinner } from "$lib/tallao";
+  import { Button, Card, EmptyState, Spinner } from "tallao";
 
   import type { CalendarView as CalendarViewType } from "$lib/types/admin";
 

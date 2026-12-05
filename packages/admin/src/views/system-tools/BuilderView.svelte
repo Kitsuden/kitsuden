@@ -17,7 +17,7 @@
   import { t } from "$lib/i18n";
   import { Save, ArrowLeft, Eye, Trash2 } from "lucide-svelte";
   import { onMount } from "svelte";
-  import { toast, Button, Input } from "$lib/tallao";
+  import { toast, Button, Input } from "tallao";
 
   import { api } from "$lib/api";
   import PageBuilder from "$lib/components/builder/PageBuilder.svelte";

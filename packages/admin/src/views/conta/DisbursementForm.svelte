@@ -2,7 +2,7 @@
   import { t } from "$lib/i18n";
   import { ArrowLeft, Save, FileText, DollarSign } from "lucide-svelte";
   import { onMount } from "svelte";
-  import { toast, Badge, Button, Field, Input, Select, Spinner, Textarea } from "$lib/tallao";
+  import { toast, Badge, Button, Field, Input, Select, Spinner, Textarea } from "tallao";
 
   import { api } from "$lib/api";
 

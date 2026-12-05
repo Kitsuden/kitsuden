@@ -20,15 +20,7 @@
     type ImportField,
   } from "$lib/list/csv";
   import type { RecordSource } from "$lib/list/source";
-  import {
-    Alert,
-    Button,
-    Dialog,
-    FileUpload,
-    Progress,
-    Select,
-    type SelectOption,
-  } from "$lib/tallao";
+  import { Alert, Button, Dialog, FileUpload, Progress, Select, type SelectOption } from "tallao";
 
   const MAX_ROWS = 1000;
 

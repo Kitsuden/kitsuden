@@ -80,7 +80,6 @@
     "sdk:openapi": "pnpm --filter @kitsuden/shared build && cd apps/api && bun --no-env-file scripts/sdk-openapi.ts",
     "sdk:generate": "node scripts/sdk/generate.mjs",
     "sdk:watch": "node scripts/sdk/watch.mjs",
-    "sync:tallao": "node scripts/sync-tallao.mjs",
     "sdk:check": "node scripts/sdk/generate.mjs --check && node scripts/sdk/tron-fixtures.mjs --check && cd apps/api && bun --no-env-file scripts/sdk-openapi.ts --check",
     "api:diff": "node scripts/api-contract/oasdiff.mjs",
     "api:lint": "node scripts/api-contract/lint.mjs",

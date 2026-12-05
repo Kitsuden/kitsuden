@@ -20,7 +20,7 @@
     TableHead,
     TableHeader,
     TableRow,
-  } from "$lib/tallao";
+  } from "tallao";
   import { t, localeFormat } from "$lib/i18n";
   import { RefreshCw } from "lucide-svelte";
   import { onMount } from "svelte";

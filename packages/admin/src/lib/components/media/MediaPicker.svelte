@@ -23,7 +23,7 @@
   import { Plus } from "lucide-svelte";
 
   import { api } from "$lib/api";
-  import { Alert, Button, Dialog, EmptyState, SearchInput, Spinner } from "$lib/tallao";
+  import { Alert, Button, Dialog, EmptyState, SearchInput, Spinner } from "tallao";
   import { uploadMedia } from "$lib/media/upload";
   import { mediaUrl } from "$lib/states/media.svelte";
 

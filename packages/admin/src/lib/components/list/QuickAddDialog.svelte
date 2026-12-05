@@ -7,7 +7,7 @@
   import DynamicForm from "$lib/components/forms/DynamicForm.svelte";
   import { t } from "$lib/i18n";
   import type { RecordSource, Row } from "$lib/list/source";
-  import { Alert, Button, Dialog, toast } from "$lib/tallao";
+  import { Alert, Button, Dialog, toast } from "tallao";
 
   interface Props {
     open?: boolean;

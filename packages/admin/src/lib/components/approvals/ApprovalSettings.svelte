@@ -29,14 +29,14 @@
     TableRow,
     TableHead,
     TableCell,
-  } from "$lib/tallao";
-  import { Switch } from "$lib/tallao";
+  } from "tallao";
+  import { Switch } from "tallao";
   import { confirmDialog } from "$lib/confirm.svelte";
   import { t } from "$lib/i18n";
   import { formatDateTime } from "$lib/utils";
   import { Plus, Trash2 } from "lucide-svelte";
   import { onMount } from "svelte";
-  import { toast } from "$lib/tallao";
+  import { toast } from "tallao";
 
   import { isAdmin } from "$lib/auth.svelte";
   import {

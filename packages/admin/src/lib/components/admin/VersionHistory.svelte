@@ -4,7 +4,7 @@
   import { History, Trash2, RotateCcw } from "lucide-svelte";
 
   import { autosaveStore } from "$lib/states/autosave.svelte";
-  import { Button } from "$lib/tallao";
+  import { Button } from "tallao";
 
   interface Props {
     onRestore?: () => void;

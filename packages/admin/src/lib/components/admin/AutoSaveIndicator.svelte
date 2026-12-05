@@ -3,7 +3,7 @@
   import { Save, Check, AlertCircle, ChevronDown } from "lucide-svelte";
 
   import { autosaveStore } from "$lib/states/autosave.svelte";
-  import { Button, Popover } from "$lib/tallao";
+  import { Button, Popover } from "tallao";
 
   import VersionHistory from "./VersionHistory.svelte";
 

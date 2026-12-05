@@ -20,12 +20,12 @@
     TableRow,
     TableHead,
     TableCell,
-  } from "$lib/tallao";
+  } from "tallao";
   import { t } from "$lib/i18n";
   import { formatDateTime } from "$lib/utils";
   import { KeyRound, RefreshCw, Ban, Plus } from "lucide-svelte";
   import { onMount } from "svelte";
-  import { toast } from "$lib/tallao";
+  import { toast } from "tallao";
 
   import TokenDisplay from "$lib/components/agents/TokenDisplay.svelte";
   import {

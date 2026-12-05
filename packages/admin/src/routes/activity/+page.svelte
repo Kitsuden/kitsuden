@@ -11,7 +11,7 @@
   import RequestTraces from "$lib/components/system/RequestTraces.svelte";
   import { t } from "$lib/i18n";
   import { queryChoice, setQuery } from "$lib/page";
-  import { Tabs, type TabItem } from "$lib/tallao";
+  import { Tabs, type TabItem } from "tallao";
 
   import { page } from "$app/state";
 

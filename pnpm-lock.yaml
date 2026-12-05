@@ -324,6 +324,9 @@ importers:
       tailwind-merge:
         specifier: ^3.7.1
         version: 3.7.1
+      tallao:
+        specifier: 0.8.5
+        version: 0.8.5(@codemirror/commands@6.10.2)(@codemirror/lang-javascript@6.2.5)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)(@lezer/highlight@1.2.5)(svelte@5.59.2(@typescript-eslint/types@8.74.0))
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -5521,6 +5524,44 @@ packages:
 
   tailwindcss@4.3.5:
     resolution: {integrity: sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ==}
+
+  tallao@0.8.5:
+    resolution: {integrity: sha512-YDmT4PmHLgblA1VgTBVj1/Gw1C9LHz1Hq5OWDvfW0/ET5H+N1Nmhzkue1ud7ZXG+yMDjkov2v1yK6z58xZnZ6Q==}
+    engines: {node: '>=18'}
+    hasBin: true
+    peerDependencies:
+      '@codemirror/commands': ^6
+      '@codemirror/lang-javascript': ^6
+      '@codemirror/lang-json': ^6
+      '@codemirror/lang-markdown': ^6
+      '@codemirror/language': ^6
+      '@codemirror/state': ^6
+      '@codemirror/view': ^6
+      '@lezer/highlight': ^1
+      leaflet: ^1.9.4
+      sveaflet: ^0.1.5
+      svelte: ^5.29.0
+    peerDependenciesMeta:
+      '@codemirror/commands':
+        optional: true
+      '@codemirror/lang-javascript':
+        optional: true
+      '@codemirror/lang-json':
+        optional: true
+      '@codemirror/lang-markdown':
+        optional: true
+      '@codemirror/language':
+        optional: true
+      '@codemirror/state':
+        optional: true
+      '@codemirror/view':
+        optional: true
+      '@lezer/highlight':
+        optional: true
+      leaflet:
+        optional: true
+      sveaflet:
+        optional: true
 
   tapable@2.3.3:
     resolution: {integrity: sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A==}
@@ -10896,6 +10937,19 @@ snapshots:
   tailwind-merge@3.7.1: {}
 
   tailwindcss@4.3.5: {}
+
+  tallao@0.8.5(@codemirror/commands@6.10.2)(@codemirror/lang-javascript@6.2.5)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)(@lezer/highlight@1.2.5)(svelte@5.59.2(@typescript-eslint/types@8.74.0)):
+    dependencies:
+      '@floating-ui/dom': 1.8.0
+      svelte: 5.59.2(@typescript-eslint/types@8.74.0)
+    optionalDependencies:
+      '@codemirror/commands': 6.10.2
+      '@codemirror/lang-javascript': 6.2.5
+      '@codemirror/lang-markdown': 6.5.3
+      '@codemirror/language': 6.13.1
+      '@codemirror/state': 6.7.6
+      '@codemirror/view': 6.44.2
+      '@lezer/highlight': 1.2.5
 
   tapable@2.3.3: {}
 

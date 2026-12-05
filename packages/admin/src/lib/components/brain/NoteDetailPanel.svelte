@@ -1,16 +1,7 @@
 <script lang="ts">
   import { t } from "$lib/i18n";
   import { Network, FileText, Tag } from "lucide-svelte";
-  import {
-    Alert,
-    Badge,
-    Button,
-    Card,
-    CodeBlock,
-    EmptyState,
-    Progress,
-    Spinner,
-  } from "$lib/tallao";
+  import { Alert, Badge, Button, Card, CodeBlock, EmptyState, Progress, Spinner } from "tallao";
 
   import { getBrainNeighborhood, getBrainNote } from "$lib/services/brain";
   import type { BrainNeighborhood, BrainNote, KnowledgeGraphNode } from "$lib/types/brain";

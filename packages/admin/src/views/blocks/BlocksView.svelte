@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Badge, Button, Card, EmptyState, Spinner } from "$lib/tallao";
+  import { Badge, Button, Card, EmptyState, Spinner } from "tallao";
   import ViewPage from "$lib/components/admin/ViewPage.svelte";
   import { t } from "$lib/i18n";
   import { Plus, Database } from "lucide-svelte";

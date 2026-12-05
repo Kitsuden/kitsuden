@@ -15,7 +15,7 @@
     TableHead,
     TableHeader,
     TableRow,
-  } from "$lib/tallao";
+  } from "tallao";
   import { t } from "$lib/i18n";
   import { formatDateTime } from "$lib/utils";
   import { RefreshCw } from "lucide-svelte";

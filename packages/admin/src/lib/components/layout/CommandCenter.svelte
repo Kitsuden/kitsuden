@@ -32,7 +32,7 @@
   import type { RecentItem } from "$lib/recent";
   import { listModels, modelPath, type MountedModel } from "$lib/services/models";
   import { datasetStore } from "$lib/states/datasets.svelte";
-  import { Command, Kbd, Sheet, type CommandItem } from "$lib/tallao";
+  import { Command, Kbd, Sheet, type CommandItem } from "tallao";
 
   import NavIcon from "./NavIcon.svelte";
 

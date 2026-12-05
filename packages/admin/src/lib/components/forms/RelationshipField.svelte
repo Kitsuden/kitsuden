@@ -7,7 +7,7 @@
   import { X } from "lucide-svelte";
   import { onMount } from "svelte";
 
-  import { Button, Combobox, type ComboboxOption } from "$lib/tallao";
+  import { Button, Combobox, type ComboboxOption } from "tallao";
 
   import type { RelationType, RelationTarget } from "../../../types/datasets";
 

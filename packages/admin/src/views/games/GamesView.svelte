@@ -44,7 +44,7 @@
     Spinner,
     Stat,
     Tabs,
-  } from "$lib/tallao";
+  } from "tallao";
 
   import { api } from "$lib/api";
 

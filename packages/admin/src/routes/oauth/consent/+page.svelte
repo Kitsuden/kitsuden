@@ -11,7 +11,7 @@
   import { onMount } from "svelte";
 
   import Page from "$lib/components/layout/Page.svelte";
-  import { Alert, Button, Card, CardContent, Checkbox, Input, Skeleton } from "$lib/tallao";
+  import { Alert, Button, Card, CardContent, Checkbox, Input, Skeleton } from "tallao";
   import { decide, readConsent, inputScopes, type ConsentView } from "$lib/services/oauth";
 
   import { page } from "$app/state";

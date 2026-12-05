@@ -6,7 +6,7 @@
   import Page from "$lib/components/layout/Page.svelte";
   import { t } from "$lib/i18n";
   import { queryChoice, setQuery } from "$lib/page";
-  import { Tabs, type TabItem } from "$lib/tallao";
+  import { Tabs, type TabItem } from "tallao";
   import GrimoiresView from "$views/grimoires/GrimoiresView.svelte";
   import Kons from "$views/Kons.svelte";
 

@@ -9,16 +9,7 @@
    */
   import { AtSign } from "lucide-svelte";
 
-  import {
-    Alert,
-    Button,
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-    Input,
-    Label,
-  } from "$lib/tallao";
+  import { Alert, Button, Card, CardContent, CardHeader, CardTitle, Input, Label } from "tallao";
 
   import { getUser, setUsername } from "$lib/auth.svelte";
 

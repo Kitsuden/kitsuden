@@ -24,7 +24,7 @@
     Spinner,
     Stat,
     Textarea,
-  } from "$lib/tallao";
+  } from "tallao";
 
   import { api } from "$lib/api";
 

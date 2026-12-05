@@ -4,7 +4,7 @@
   The token is shown only once (one-way)
 -->
 <script lang="ts">
-  import { Button, Dialog } from "$lib/tallao";
+  import { Button, Dialog } from "tallao";
   import { t as tr } from "$lib/i18n";
   import { Copy, Check, Eye, EyeOff, AlertTriangle } from "lucide-svelte";
   import { cn } from "$lib/utils";

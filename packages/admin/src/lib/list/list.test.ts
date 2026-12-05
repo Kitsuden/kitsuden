@@ -4,9 +4,8 @@
  * saved views, previous / next, the CSV export and the history mapped from what the API
  * keeps about a record.
  */
+import { diffKind } from "tallao";
 import { describe, expect, it } from "vitest";
-
-import { diffKind } from "../tallao/components/diff-view.svelte";
 
 import { toCsv } from "./csv";
 import {

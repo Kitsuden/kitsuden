@@ -2,7 +2,7 @@
   import { t as tr } from "$lib/i18n";
   import { ArrowLeft } from "lucide-svelte";
   import { onMount } from "svelte";
-  import { toast, Button, Input, Label, NumberInput, Select, Textarea } from "$lib/tallao";
+  import { toast, Button, Input, Label, NumberInput, Select, Textarea } from "tallao";
 
   import { api } from "$lib/api";
 

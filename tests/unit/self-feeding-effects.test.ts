@@ -32,9 +32,8 @@ function svelteFiles(dir: string): string[] {
   const out: string[] = [];
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, e.name);
-    // The vendored kit has its own tests.
     if (e.isDirectory()) {
-      if (e.name !== "tallao" && e.name !== "node_modules") out.push(...svelteFiles(path));
+      if (e.name !== "node_modules") out.push(...svelteFiles(path));
     } else if (e.name.endsWith(".svelte")) out.push(path);
   }
   return out;

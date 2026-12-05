@@ -15,10 +15,10 @@
     SaveBar,
     Select,
     Skeleton,
-  } from "$lib/tallao";
+  } from "tallao";
   import { t } from "$lib/i18n";
   import { onMount } from "svelte";
-  import { toast } from "$lib/tallao";
+  import { toast } from "tallao";
   import { getAgentMcpSettings, setAgentMcpSettings } from "$lib/services/agents";
   import type { AgentMcpSettings, UntrustedWrap } from "$lib/types/agents";
 

@@ -4,7 +4,7 @@
   Difference: Thought, Tool Call, Tool Response
 -->
 <script lang="ts">
-  import { Badge } from "$lib/tallao";
+  import { Badge } from "tallao";
   import { t, localeFormat } from "$lib/i18n";
   import {
     Brain,

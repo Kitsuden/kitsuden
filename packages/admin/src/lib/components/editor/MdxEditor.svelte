@@ -4,7 +4,7 @@
    * MdxEditor.svelte — Split-screen MDX editor with content preview
    * CodeMirror 6 integration for Svelte
    */
-  import { Alert, Spinner } from "$lib/tallao";
+  import { Alert, Spinner } from "tallao";
   import { marked } from "marked";
   import DOMPurify from "dompurify";
   import { onMount, tick } from "svelte";

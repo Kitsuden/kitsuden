@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Switch, Button, Field, Input, Label, NumberInput, Select, Textarea } from "$lib/tallao";
+  import { Switch, Button, Field, Input, Label, NumberInput, Select, Textarea } from "tallao";
   import { t } from "$lib/i18n";
   /**
    * BlockEditor.svelte — Edit form for a single block's data
