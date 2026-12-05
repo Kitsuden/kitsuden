@@ -27,6 +27,15 @@ function apiOrigin() {
   }
 }
 
+/**
+ * The API's realtime socket (`/api/realtime`) on that origin: `ws://` or `wss://`. A source
+ * `http://host` does not cover `ws://host`, so without it a panel on another origin than the API
+ * could not open the socket the kon views (koe's inbox, the office floor) listen on.
+ */
+function apiSocketOrigin() {
+  return apiOrigin().map((o) => o.replace(/^http/, "ws"));
+}
+
 /** More hosts the panel may call (`KITSUDEN_PANEL_CONNECT_SRC`, space or comma separated). */
 const extraConnect = (process.env.KITSUDEN_PANEL_CONNECT_SRC ?? "").split(/[\s,]+/).filter(Boolean);
 
@@ -57,7 +66,14 @@ const config = {
     mode: "hash",
     directives: {
       "script-src": ["self", ...apiOrigin()],
-      "connect-src": ["self", ...apiOrigin(), ...extraConnect],
+      "connect-src": ["self", ...apiOrigin(), ...apiSocketOrigin(), ...extraConnect],
+      /**
+       * Workers, as the proxies' header already says (`worker-src 'self' blob:`). Without it
+       * workers fall back to `script-src`, which has no `blob:`, so this <meta> blocked every
+       * worker built from a blob ("Creating a worker from blob: violates script-src") even
+       * though the header allowed it: a browser enforces both policies.
+       */
+      "worker-src": ["self", "blob:"],
       "object-src": ["none"],
       "base-uri": ["self"],
     },

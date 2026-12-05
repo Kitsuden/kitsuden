@@ -150,6 +150,41 @@ describe("Grimoire Loader", () => {
       expect(config.views[0].type).toBe("calendar");
     });
 
+    it("keeps the singular name each view declares, on every view type", () => {
+      const config = generateExplorerConfig({
+        id: "kon-crm",
+        name: "CRM",
+        category: "data" as const,
+        hasCustomView: false,
+        tables: [
+          { name: "crm_contacts", label: "Crm contacts" },
+          { name: "crm_deals", label: "Crm deals" },
+        ],
+        views: [
+          {
+            id: "contacts",
+            type: "grid" as const,
+            title: "Contacts",
+            table: "crm_contacts",
+            singularName: "contact",
+          },
+          {
+            id: "deals",
+            type: "kanban" as const,
+            title: "Deals",
+            table: "crm_deals",
+            singularName: "deal",
+          },
+        ],
+        defaultView: "contacts",
+      });
+
+      expect(config.views.map((v) => (v as { singularName?: string }).singularName)).toEqual([
+        "contact",
+        "deal",
+      ]);
+    });
+
     it("should filter out custom views", () => {
       const mockGrimoire = {
         id: "test",

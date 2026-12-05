@@ -1,0 +1,69 @@
+---
+/**
+ * The world's timeline (kon-lore), in calendar order and grouped by era. Dates come described
+ * by the API on the world's own calendar ("4 Frostfall, 287 AT"). This static route wins over
+ * `[page].astro`: a wiki page with the slug `timeline` is not reachable at /world/timeline.
+ */
+import Base from "../../layouts/Base.astro";
+import { listTimeline, pickWorld, when } from "../../lib/lore";
+import { listWikis } from "../../lib/wiki";
+
+const api = Astro.locals.kitsuden;
+const wikis = await listWikis(api);
+const wiki = wikis?.find((w) => !w.game) ?? wikis?.[0] ?? null;
+const world = await pickWorld(api, wiki?.slug);
+const events = world ? await listTimeline(api, world.slug) : [];
+
+const eras: { name: string; events: typeof events }[] = [];
+for (const e of events) {
+  const name = e.start.era?.name ?? "Before every era";
+  const last = eras[eras.length - 1];
+  if (last?.name === name) last.events.push(e);
+  else eras.push({ name, events: [e] });
+}
+---
+
+<Base title={world ? `Timeline · ${world.name}` : "Timeline"} noindex={!world}>
+  <p><a href="/world">← {world?.name ?? "World"}</a></p>
+  <h1>Timeline</h1>
+  {!world && <p class="muted">No lore yet: turn on kon-lore and create a world in the panel.</p>}
+  {world && events.length === 0 && <p class="muted">No events yet.</p>}
+  {
+    eras.map((era) => (
+      <section>
+        <h2>{era.name}</h2>
+        <ol class="timeline">
+          {era.events.map((e) => (
+            <li>
+              <span class="when">{when(e)}</span>
+              <strong>
+                {e.entity ? <a href={`/world/entities/${e.entity.slug}`}>{e.title}</a> : e.title}
+              </strong>
+              {e.summary && <p>{e.summary}</p>}
+              {e.entities.length > 0 && (
+                <p class="involved">
+                  {e.entities.map((x, i) => (
+                    <>
+                      {i > 0 && ", "}
+                      <a href={`/world/entities/${x.slug}`}>{x.name}</a>
+                      {x.role && <span class="muted"> ({x.role})</span>}
+                    </>
+                  ))}
+                </p>
+              )}
+            </li>
+          ))}
+        </ol>
+      </section>
+    ))
+  }
+</Base>
+
+<style>
+  section { margin-top: 2rem; }
+  .timeline { padding-left: 1.25rem; }
+  .timeline li { margin-bottom: 1rem; }
+  .timeline p { margin: 0.2rem 0 0; }
+  .when { display: block; font-size: 0.85rem; color: var(--muted, #6b7280); }
+  .involved { font-size: 0.9rem; }
+</style>

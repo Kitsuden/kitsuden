@@ -865,6 +865,17 @@ Inside a Kitsuden project: \`kitsuden kon add ${slug}\`, then restart the API.
 ## What it adds
 
 ${readmeWhat}
+## Limits
+
+What this kon does not do. Keep it true as the kon grows (the docs guard of Kitsuden's kons
+repository fails when this section has no bullet).
+
+- Maturity is \`experimental\`: this is the generated scaffold, tested only by its generated test.
+- The list returns the newest items only: 50 by default, at most 100 (\`limit\`). There is no
+  \`offset\`, search or filter, so older items are reached by id alone.
+- Deleting is permanent: no trash, no history of earlier versions.
+- No settings, no outside services, no scheduled jobs and no events to other kons.
+
 ## HTTP API
 
 | Route | Who |

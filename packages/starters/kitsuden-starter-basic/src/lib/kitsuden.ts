@@ -171,6 +171,16 @@ export function createKitsuden(options: ClientOptions) {
     /** The API origin as the server sees it (for the media proxy) */
     apiUrl: base,
 
+    /**
+     * Any other public read, such as a kon's catalogue (`/api/shop/products`):
+     * same headers, memo and errors as the reads below. `null` for a 404 or
+     * another 4xx; throws `ApiUnavailableError` for a 429, a 5xx or no answer.
+     */
+    json<T>(path: string): Promise<T | null> {
+      if (!path.startsWith("/api/")) throw new Error(`Not an API path: ${path}`);
+      return get<T>(path);
+    },
+
     pages: {
       async list(limit = 100): Promise<PageSummary[]> {
         const data = await get<{ docs?: PageSummary[] }>(`/api/page-builder/pages?limit=${limit}`);
