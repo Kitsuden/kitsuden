@@ -157,6 +157,89 @@ export function mountKonRls(app: AppWithMiddleware, route: string, konId?: strin
 }
 
 /**
+ * The paths a renamed kon was mounted at before (`mount.formerPaths` in kon.json): websites keep
+ * embedding `/api/chat/public/widget.js` long after kon-chat became kon-assistant at
+ * `/api/assistant`. Each one is checked like a mount path (`konMountPathProblem`); one that is the
+ * kon's own path, another kon's mount path (`taken`) or malformed is skipped with a warning.
+ */
+export function konFormerPaths(
+  konId: string,
+  manifest: { mount?: { formerPaths?: unknown } } | null | undefined,
+  mountPath: string,
+  taken: ReadonlySet<string> = new Set()
+): string[] {
+  const declared = manifest?.mount?.formerPaths;
+  if (declared === undefined) return [];
+  if (!Array.isArray(declared)) {
+    console.warn(`  ⚠️  ${konId}: mount.formerPaths is not a list; ignored`);
+    return [];
+  }
+  const own = mountPath.replace(/\/+$/, "");
+  const paths: string[] = [];
+  for (const path of declared) {
+    const problem = konMountPathProblem(konId, path);
+    if (problem) {
+      console.warn(`  ⚠️  ${problem.replace(/; not mounted$/, "")} (former path; not mounted)`);
+      continue;
+    }
+    const clean = (path as string).replace(/\/+$/, "");
+    if (clean === own || paths.includes(clean)) continue;
+    if (taken.has(clean)) {
+      console.warn(`  ⚠️  ${konId}: former path ${clean} is another kon's mount path; not mounted`);
+      continue;
+    }
+    paths.push(clean);
+  }
+  return paths;
+}
+
+/**
+ * On a former path: the answer says it is deprecated and where the same route lives now
+ * (`Deprecation: true`, `Link: </api/assistant/…>; rel="successor-version"`). Set after the
+ * route ran, so it is on every answer, streams included.
+ */
+export function deprecatedMountHeaders(formerPath: string, mountPath: string): MiddlewareHandler {
+  const former = formerPath.replace(/\/+$/, "");
+  const current = mountPath.replace(/\/+$/, "");
+  return async (c, next) => {
+    await next();
+    const path = new URL(c.req.url).pathname;
+    const successor = path.startsWith(former) ? `${current}${path.slice(former.length)}` : current;
+    const set = (res: Response) => {
+      res.headers.set("Deprecation", "true");
+      res.headers.set("Link", `<${successor}>; rel="successor-version"`);
+    };
+    try {
+      set(c.res);
+    } catch {
+      // Immutable headers (a fetched Response): the same body in a Response of our own.
+      c.res = new Response(c.res.body, c.res);
+      set(c.res);
+    }
+  };
+}
+
+/**
+ * Serves a kon's router at one of its former paths with the same chain as its mount path: rate
+ * limits, kon scope, activation guard, RLS transaction, and the router's own authorization. Not
+ * registered in the route registry: the OpenAPI and the agents' guide document the current path.
+ */
+export function mountKonFormerPath(
+  app: Hono<any>,
+  konDef: KonDefinition,
+  konId: string,
+  formerPath: string,
+  mountPath: string,
+  router: Hono<any>
+): void {
+  app.use(formerPath, deprecatedMountHeaders(formerPath, mountPath));
+  app.use(`${formerPath}/*`, deprecatedMountHeaders(formerPath, mountPath));
+  applyKonRateLimits(app, konDef, formerPath);
+  mountKonRls(app, formerPath, konId);
+  app.route(formerPath, router);
+}
+
+/**
  * Content Publishing Registry — defined here to avoid importing from the engine.
  *
  * The types DO come from `@kitsuden/shared`, which is where the contract lives
@@ -449,7 +532,11 @@ export function createKonContext(): KonContext {
         const { runAgent } = await import("../services/agent-engine");
         // Only the KonAgentRun fields, never a spread: a kon in plain JS could pass engine-only options
         // (H70). Memory and brain notes off: one agent serves every visitor (lib/kon-setup.ts).
-        const result = await runAgent(konAgentRunOptions(options));
+        // `konId` is added by the kon's bound context (lib/kon-setup.ts), never taken from the kon itself.
+        const konId = (options as { konId?: unknown }).konId;
+        const result = await runAgent(
+          konAgentRunOptions(options, typeof konId === "string" ? konId : undefined)
+        );
         return {
           response: result.response,
           sessionId: result.sessionId,
@@ -458,6 +545,7 @@ export function createKonContext(): KonContext {
           model: result.model,
           tokensIn: result.tokensIn,
           tokensOut: result.tokensOut,
+          ...(result.blocked ? { blocked: result.blocked } : {}),
           toolCalls: (result.toolCalls ?? []).map((t) => ({
             name: t.name,
             ok: t.ok,
@@ -467,14 +555,16 @@ export function createKonContext(): KonContext {
       },
     },
     ai: {
+      // Batched: a document of 40 passages is a couple of requests, not 40.
       embed: async (texts: string[]) => {
-        const { generateEmbedding, hasRealEmbeddingProvider } =
+        const { generateEmbeddings, hasRealEmbeddingProvider } =
           await import("../services/embeddings");
         if (!hasRealEmbeddingProvider()) return null;
-        const out: number[][] = [];
-        for (const text of texts) out.push(await generateEmbedding(text));
-        return out;
+        return generateEmbeddings(texts);
       },
+      embeddingModel: async () => (await import("../services/embeddings")).embeddingModelInfo(),
+      rerank: async (query: string, texts: string[]) =>
+        (await import("../services/embeddings")).rerank(query, texts),
     },
 
     // Realtime
@@ -653,6 +743,8 @@ interface KonManifest {
   minKitsudenVersion?: string;
   mount?: {
     path: string;
+    /** Where a renamed kon was mounted before: served too, deprecated (`konFormerPaths`). */
+    formerPaths?: string[];
   };
   tables?: string[];
   dependencies?: string[];
@@ -1231,6 +1323,13 @@ export async function loadKons(app: Hono<any>, existingContext?: KonContext): Pr
 
   const loaded: string[] = [];
   const failed: string[] = [];
+  // Every kon's own mount path: a former path (`mount.formerPaths`) never takes one of them.
+  const mainMountPaths = new Set(
+    sortedKons
+      .map((k) => k.manifest?.mount?.path)
+      .filter((p): p is string => typeof p === "string")
+      .map((p) => p.replace(/\/+$/, ""))
+  );
   const modern: string[] = [];
   const legacy: string[] = [];
   const fromNpm: string[] = [];
@@ -1372,6 +1471,12 @@ export async function loadKons(app: Hono<any>, existingContext?: KonContext): Pr
         trackStartupKon(kon.id, hadModulesRow(kon.id));
         mountKonRls(app, finalMountPath, kon.id);
         app.route(finalMountPath, router);
+        // A renamed kon keeps answering where it used to (`mount.formerPaths`), through the
+        // same chain, with a `Deprecation` header naming the new path.
+        for (const former of konFormerPaths(kon.id, kon.manifest, finalMountPath, mainMountPaths)) {
+          mountKonFormerPath(app, konDef, kon.id, former, finalMountPath, router);
+          console.log(`    ↪ ${kon.id} also answers at its former path ${former} (deprecated)`);
+        }
         // What is mounted is what is documented: the OpenAPI, the 404 with
         // suggestions and the guide for agents come from this registry.
         registerKonRouter(kon.id, finalMountPath, router);
@@ -1596,7 +1701,7 @@ async function reserveDisabledKonPaths(
  */
 export async function candidateMountRoutes(
   route: string,
-  manifest: { id: string; mount?: { path?: string } },
+  manifest: { id: string; mount?: { path?: string; formerPaths?: unknown } },
   isFromGrimoire: boolean
 ): Promise<string[]> {
   const cleanName = manifest.id.replace(/^kon-/, "");
@@ -1624,6 +1729,10 @@ export async function candidateMountRoutes(
 
   routes.push(`/api/${cleanName}`);
   if (!isFromGrimoire) routes.push(`/api/custom/${manifest.id}`);
+  // A renamed kon switched on without a restart answers at its former paths too (without the
+  // `Deprecation` header a kon mounted at startup adds there).
+  if (manifest.mount?.path)
+    routes.push(...konFormerPaths(manifest.id, manifest, manifest.mount.path));
   return [...new Set(routes)];
 }
 

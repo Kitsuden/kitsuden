@@ -12,12 +12,17 @@ import { publishedOrOwn } from "@kitsuden/shared";
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 
+import {
+  defaultSearchLanguage,
+  searchConfigSql,
+} from "../../../../packages/core/datasets/datasets.search";
 import { db } from "../db";
 import { requireAdminRole } from "../middleware/auth-guard";
 import {
   generateEmbedding as generateRealEmbedding,
   hasRealEmbeddingProvider,
 } from "../services/embeddings";
+import { indexSource, searchKnowledge } from "../services/knowledge";
 import type { AppVariables } from "../types/hono";
 
 import { inProduction } from "./environment";
@@ -86,6 +91,23 @@ export async function initializeSearchExtensions(): Promise<void> {
 export async function searchFullText(options: SearchOptions): Promise<SearchResult[]> {
   const { query, limit = 20, offset = 0 } = options;
 
+  // Each dataset is indexed in its own language (migration 0097). The query is the OR of
+  // the query in each language the searched datasets use: one constant tsquery, so the
+  // GIN index still serves it. A word stemmed in another language matching by chance is
+  // the price; one query per dataset would not page.
+  const languages = (
+    await db.execute<{ search_language: string }>(sql`
+      SELECT DISTINCT d.search_language FROM data_sets d
+      WHERE ${PUBLIC_DATASET_SQL}
+        ${options.datasetId ? sql`AND d.id = ${options.datasetId}` : sql``}
+    `)
+  ).rows.map((r) => r.search_language);
+  if (languages.length === 0) return [];
+  const tsQuery = sql.join(
+    languages.map((l) => sql`websearch_to_tsquery(${searchConfigSql(l)}, ${query})`),
+    sql` || `
+  );
+
   // `data_entries` has no `content` or `type`, and its dataset column is
   // `data_set_id`: this query answered 500 to every search. Public rows only, in
   // the SQL itself, so a page is not emptied by filtering it afterwards. The
@@ -103,14 +125,14 @@ export async function searchFullText(options: SearchOptions): Promise<SearchResu
       m.title,
       m.data_set_id AS dataset_id,
       m.score,
-      ts_headline('english', m.title || ' ' || m.data::text, m.query, 'MaxFragments=3,MaxWords=50,MinWords=10,StartSel="",StopSel=""') AS fragment,
+      ts_headline(kitsuden_search_config(m.search_language), kitsuden_entry_search_text(m.title, m.data), m.query, 'MaxFragments=3,MaxWords=50,MinWords=10,StartSel="",StopSel=""') AS fragment,
       m.created_at
     FROM (
-      SELECT e.id, e.title, e.data, e.data_set_id, e.created_at, q.query,
+      SELECT e.id, e.title, e.data, e.data_set_id, e.created_at, d.search_language, q.query,
              ts_rank_cd(e.search_vector, q.query) AS score
       FROM data_entries e
       JOIN data_sets d ON d.id = e.data_set_id
-      CROSS JOIN plainto_tsquery('english', ${query}) AS q(query)
+      CROSS JOIN (SELECT ${tsQuery}) AS q(query)
       WHERE e.search_vector @@ q.query
         AND ${PUBLIC_DATASET_SQL}
         AND ${publishedOrOwn(null, "e")}
@@ -159,6 +181,8 @@ export async function searchPages(
   limit = 10,
   executor: Pick<typeof db, "execute"> = db
 ): Promise<PageSearchResult[]> {
+  // Pages have no language of their own: the installation's (KITSUDEN_SEARCH_LANGUAGE).
+  const config = searchConfigSql(defaultSearchLanguage());
   const result = await executor.execute<{
     id: string;
     title: string;
@@ -170,16 +194,16 @@ export async function searchPages(
   }>(sql`
     SELECT m.id, m.title, m.slug, m.description, m.updated_at,
            ts_rank_cd(m.doc, m.query) AS score,
-           ts_headline('english', m.body, m.query,
+           ts_headline(${config}, m.body, m.query,
              'MaxFragments=2,MaxWords=40,MinWords=8,StartSel="",StopSel=""') AS fragment
     FROM (
       SELECT p.id, p.title, p.slug, p.description, p.updated_at, q.query,
              concat_ws(' ', p.title, p.description, p.meta_title, p.meta_description, b.body) AS body,
-             setweight(to_tsvector('english', concat_ws(' ', p.title, p.meta_title)), 'A')
-               || setweight(to_tsvector('english', concat_ws(' ', p.description, p.meta_description)), 'B')
-               || setweight(to_tsvector('english', coalesce(b.body, '')), 'C') AS doc
+             setweight(to_tsvector(${config}, concat_ws(' ', p.title, p.meta_title)), 'A')
+               || setweight(to_tsvector(${config}, concat_ws(' ', p.description, p.meta_description)), 'B')
+               || setweight(to_tsvector(${config}, coalesce(b.body, '')), 'C') AS doc
       FROM block_pages p
-      CROSS JOIN plainto_tsquery('english', ${query}) AS q(query)
+      CROSS JOIN websearch_to_tsquery(${config}, ${query}) AS q(query)
       LEFT JOIN LATERAL (
         SELECT string_agg(j.item #>> '{}', ' ') AS body
         FROM block_contents c
@@ -248,42 +272,27 @@ export async function generateEmbedding(text: string): Promise<number[]> {
 }
 
 /**
- * Creates the vectors table for documents
+ * Before 0099 this created `vector_documents`, which held one 384-dimension vector per document. Search by meaning
+ * now lives in `knowledge_passages` (services/knowledge.ts), created by migration 0099: kept so `/init` still
+ * answers.
  */
 export async function createVectorTable(): Promise<void> {
-  await db.execute(sql`
-    CREATE TABLE IF NOT EXISTS vector_documents (
-      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      content TEXT NOT NULL,
-      embedding VECTOR(384),
-      metadata JSONB DEFAULT '{}',
-      dataset_id UUID REFERENCES data_sets(id) ON DELETE CASCADE,
-      source_type VARCHAR(50),
-      source_id VARCHAR(255),
-      created_at TIMESTAMP DEFAULT NOW(),
-      updated_at TIMESTAMP DEFAULT NOW()
-    );
-  `);
-
-  // HNSW index for efficient vector search
-  await db.execute(sql`
-    CREATE INDEX IF NOT EXISTS vector_documents_embedding_idx 
-    ON vector_documents 
-    USING hnsw (embedding vector_cosine_ops)
-    WITH (m = 16, ef_construction = 64);
-  `);
-
-  // Additional indexes
-  await db.execute(sql`
-    CREATE INDEX IF NOT EXISTS vector_documents_dataset_idx ON vector_documents(dataset_id);
-    CREATE INDEX IF NOT EXISTS vector_documents_source_idx ON vector_documents(source_type, source_id);
-  `);
-
-  console.log("✅ Vector documents table created");
+  const [row] = (
+    (await db.execute(
+      sql`SELECT to_regclass('public.knowledge_passages') IS NOT NULL AS ok`
+    )) as unknown as { rows: Array<{ ok: boolean }> }
+  ).rows;
+  if (!row?.ok) throw new Error("knowledge_passages is missing: run the migrations (0099)");
 }
 
+/** The owner of what `/api/search/index` writes in the core's knowledge passages. */
+export const SEARCH_KNOWLEDGE_OWNER = "core-search";
+/** The collection of documents indexed without a dataset. */
+const LOOSE_DOCUMENTS = "documents";
+
 /**
- * Inserts or updates a vector document
+ * Indexes a document for search by meaning: cut into passages sized to the embeddings model, each with its
+ * model (services/knowledge.ts). Indexing the same id again replaces it. Returns the document's id.
  */
 export async function upsertVectorDocument(
   content: string,
@@ -293,44 +302,22 @@ export async function upsertVectorDocument(
     datasetId?: string;
     sourceType?: string;
     sourceId?: string;
-    embedding?: number[];
   } = {}
 ): Promise<string> {
-  const embedding = options.embedding || (await generateEmbedding(content));
-  const embeddingLiteral = `[${embedding.join(",")}]`;
-
-  if (options.id) {
-    // Update
-    await db.execute(sql`
-      UPDATE vector_documents
-      SET 
-        content = ${content},
-        embedding = ${embeddingLiteral}::vector,
-        metadata = ${JSON.stringify(metadata)}::jsonb,
-        updated_at = NOW()
-      WHERE id = ${options.id}
-    `);
-    return options.id;
-  } else {
-    // Insert
-    const result = await db.execute<{ id: string }>(sql`
-      INSERT INTO vector_documents (content, embedding, metadata, dataset_id, source_type, source_id)
-      VALUES (
-        ${content},
-        ${embeddingLiteral}::vector,
-        ${JSON.stringify(metadata)}::jsonb,
-        ${options.datasetId || null},
-        ${options.sourceType || null},
-        ${options.sourceId || null}
-      )
-      RETURNING id
-    `);
-    return result.rows[0].id;
-  }
+  const id = options.id || options.sourceId || crypto.randomUUID();
+  await indexSource(SEARCH_KNOWLEDGE_OWNER, {
+    collection: options.datasetId || LOOSE_DOCUMENTS,
+    sourceId: id,
+    title: typeof metadata.title === "string" ? metadata.title : "",
+    text: content,
+    language: defaultSearchLanguage(),
+  });
+  return id;
 }
 
 /**
- * Semantic search by vector similarity
+ * Semantic search: the passages closest in meaning (and in words) to the query, one result per document.
+ * `threshold` is kept for callers and ignored: the knowledge service applies thresholds measured on real text.
  */
 export async function searchVector(
   query: string,
@@ -341,114 +328,61 @@ export async function searchVector(
     sourceType?: string;
   } = {}
 ): Promise<SearchResult[]> {
-  const { limit = 10, threshold = 0.7 } = options;
-
-  // Without a provider the embedding is a mock: useless as a search, and it runs
-  // on the event loop. Not in production.
+  const limit = options.limit ?? 10;
+  // Without a provider the knowledge service searches by words only; in production that is not "semantic".
   if (inProduction() && !hasRealEmbeddingProvider()) return [];
-
-  const queryEmbedding = await generateEmbedding(query);
-  const embeddingLiteral = `[${queryEmbedding.join(",")}]`;
-
-  const results = await db.execute<{
-    id: string;
-    content: string;
-    metadata: Record<string, unknown>;
-    dataset_id: string;
-    source_type: string;
-    similarity: number;
-    created_at: string;
-  }>(sql`
-    SELECT 
-      id,
-      content,
-      metadata,
-      dataset_id,
-      source_type,
-      1 - (embedding <=> ${embeddingLiteral}::vector) as similarity,
-      created_at
-    FROM vector_documents
-    WHERE embedding IS NOT NULL
-    ${options.datasetId ? sql`AND dataset_id = ${options.datasetId}` : sql``}
-    ${options.sourceType ? sql`AND source_type = ${options.sourceType}` : sql``}
-    ORDER BY embedding <=> ${embeddingLiteral}::vector
-    LIMIT ${limit}
-  `);
-
-  return results.rows
-    .filter((row) => row.similarity >= threshold)
-    .map((row) => ({
-      id: row.id,
-      // `metadata` comes from jsonb, so its content is free-form: the title is
-      // optional and it must be assumed that it may not be text. Truncating the
-      // content is the fallback, not an oddity.
-      title:
-        typeof row.metadata?.title === "string" ? row.metadata.title : row.content.slice(0, 100),
-      content: row.content,
-      type: row.source_type || "vector_doc",
-      datasetId: row.dataset_id,
-      score: row.similarity,
-      metadata: row.metadata,
-      createdAt: row.created_at,
-    }));
+  const hits = await searchKnowledge(SEARCH_KNOWLEDGE_OWNER, {
+    collections: [options.datasetId || LOOSE_DOCUMENTS],
+    question: query,
+    limit: limit * 3,
+  });
+  const seen = new Set<string>();
+  const out: SearchResult[] = [];
+  for (const h of hits) {
+    if (seen.has(h.sourceId)) continue;
+    seen.add(h.sourceId);
+    out.push({
+      id: h.sourceId,
+      title: h.title || h.text.slice(0, 100),
+      content: h.text,
+      type: options.sourceType || "document",
+      datasetId: options.datasetId,
+      score: h.score,
+      createdAt: new Date(0).toISOString(),
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 /**
- * Hybrid search: combines full-text + vector
+ * Hybrid search: full text and meaning, merged by place (reciprocal rank fusion). Adding the two scores, as
+ * before, compared a `ts_rank` with a cosine, which share no scale.
  */
 export async function searchHybrid(options: SearchOptions): Promise<SearchResult[]> {
-  // Run both searches in parallel
+  const limit = options.limit || 10;
   const [fulltextResults, vectorResults] = await Promise.all([
-    searchFullText({ ...options, limit: (options.limit || 10) * 2 }),
-    // The semantic half is optional: `vector_documents` has a fixed dimension, and a
-    // provider with another one must not take the full-text results down with it.
-    searchVector(options.query, {
-      datasetId: options.datasetId,
-      limit: (options.limit || 10) * 2,
-    }).catch((error) => {
-      console.error("Vector search failed, using full text only:", error);
-      return [] as SearchResult[];
-    }),
-  ]);
-
-  // Combine and deduplicate results
-  const seen = new Set<string>();
-  const combined: SearchResult[] = [];
-
-  // Normalize scores (0-1)
-  const maxFulltextScore = Math.max(...fulltextResults.map((r) => r.score), 1);
-  const maxVectorScore = Math.max(...vectorResults.map((r) => r.score), 1);
-
-  // Add full-text with weight 0.6
-  for (const result of fulltextResults) {
-    if (!seen.has(result.id)) {
-      seen.add(result.id);
-      combined.push({
-        ...result,
-        score: (result.score / maxFulltextScore) * 0.6,
-      });
-    }
-  }
-
-  // Add vector with weight 0.4
-  for (const result of vectorResults) {
-    if (!seen.has(result.id)) {
-      seen.add(result.id);
-      combined.push({
-        ...result,
-        score: (result.score / maxVectorScore) * 0.4,
-      });
-    } else {
-      // Boost existing result
-      const existing = combined.find((r) => r.id === result.id);
-      if (existing) {
-        existing.score += (result.score / maxVectorScore) * 0.4;
+    searchFullText({ ...options, limit: limit * 2 }),
+    // The semantic half is optional: a provider that fails must not take the full-text results down with it.
+    searchVector(options.query, { datasetId: options.datasetId, limit: limit * 2 }).catch(
+      (error) => {
+        console.error("Vector search failed, using full text only:", error);
+        return [] as SearchResult[];
       }
-    }
+    ),
+  ]);
+  const merged = new Map<string, SearchResult>();
+  for (const list of [fulltextResults, vectorResults]) {
+    list.forEach((result, place) => {
+      const share = 1 / (60 + place + 1);
+      const had = merged.get(result.id);
+      merged.set(
+        result.id,
+        had ? { ...had, score: had.score + share } : { ...result, score: share }
+      );
+    });
   }
-
-  // Sort by combined score and limit
-  return combined.sort((a, b) => b.score - a.score).slice(0, options.limit || 10);
+  return [...merged.values()].sort((a, b) => b.score - a.score).slice(0, limit);
 }
 
 /**
@@ -648,7 +582,10 @@ searchRoutes.post("/index", requireAdminRole, async (c) => {
 searchRoutes.get("/stats", requireAdminRole, async (c) => {
   try {
     const [vectorCount, tableInfo] = await Promise.all([
-      db.execute<{ count: number }>(sql`SELECT COUNT(*) as count FROM vector_documents`),
+      db.execute<{ count: number }>(
+        sql`SELECT COUNT(DISTINCT (collection, source_id))::int AS count FROM knowledge_passages
+             WHERE owner = ${SEARCH_KNOWLEDGE_OWNER}`
+      ),
       db.execute<{ tablename: string; hassearch: boolean }>(sql`
         SELECT 
           tablename,

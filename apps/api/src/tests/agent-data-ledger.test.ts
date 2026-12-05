@@ -196,7 +196,8 @@ describe("agent data ledger", () => {
     invalidateApprovalsConfig();
     const r = await asAdmin("PUT", "/api/approvals/settings", { enabled: true });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
-  });
+    // Run alone, the first request pays the app's cold import, past bun's 5 s default for a hook.
+  }, 30_000);
 
   afterAll(async () => {
     for (const s of open) await s.close();

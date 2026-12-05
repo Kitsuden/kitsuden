@@ -21,6 +21,10 @@
       "description": "Where an agent is told that its proposals were resolved (administrators only)."
     },
     {
+      "name": "kon-agent-scores",
+      "description": "How each agent does in its real runs, by deterministic check (administrators only)."
+    },
+    {
       "name": "kon-agent-token",
       "description": "An agent exchanges its key for a short-lived token."
     },
@@ -681,6 +685,216 @@
             "lang": "python",
             "label": "kitsuden (Python)",
             "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.agent_notifications.rotate_notification_secret(id=\"<id>\")\nif res.ok:\n    print(res.data)"
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Not an MCP tool",
+            "label": "Not an MCP tool",
+            "color": "#6b7280"
+          }
+        ]
+      }
+    },
+    "/admin/agents/{id}/scores": {
+      "get": {
+        "operationId": "agent-scores.agent-scores",
+        "summary": "Agent scores in real runs (admin)",
+        "description": "Per deterministic check: runs scored, runs passed and the average score over the last `days` (1 to 90, default 7). Runs are scored only when the agent's sample rate is above 0.",
+        "tags": [
+          "kon-agent-scores",
+          "agents"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sampleRate": {
+                      "type": "number"
+                    },
+                    "scores": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "scorer": {
+                            "type": "string"
+                          },
+                          "runs": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "passed": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "average": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "scorer",
+                          "runs",
+                          "passed",
+                          "average"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "sampleRate",
+                    "scores"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`KITSUDEN_E_BAD_REQUEST`: Bad request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`KITSUDEN_E_UNAUTHENTICATED`: Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`KITSUDEN_E_FORBIDDEN`: Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`KITSUDEN_E_NOT_FOUND`: Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`KITSUDEN_E_VALIDATION`: Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`KITSUDEN_E_RATE_LIMITED`: Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`KITSUDEN_E_INTERNAL`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-kitsuden-operation": {
+          "kon": "kon-agent-scores",
+          "id": "agent-scores",
+          "access": "session",
+          "scope": "kon:agent-scores:agent-scores",
+          "grantedBy": [
+            "kon:agent-scores:agent-scores",
+            "agent-scores:*",
+            "admin"
+          ],
+          "roles": [
+            "admin"
+          ],
+          "sensitive": false,
+          "readOnly": true,
+          "idempotent": true,
+          "errors": [
+            "KITSUDEN_E_VALIDATION",
+            "KITSUDEN_E_BAD_REQUEST",
+            "KITSUDEN_E_NOT_FOUND",
+            "KITSUDEN_E_UNAUTHENTICATED",
+            "KITSUDEN_E_FORBIDDEN",
+            "KITSUDEN_E_RATE_LIMITED",
+            "KITSUDEN_E_INTERNAL"
+          ],
+          "mcp": {
+            "excluded": "Agent management is for human administrators: an agent does not read how other agents are graded."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "@kitsuden/sdk",
+            "source": "import { createKitsuden } from \"@kitsuden/sdk\";\n\nconst kitsuden = createKitsuden(); // KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nconst res = await kitsuden.agentScores.agentScores({ id: \"<id>\" });\nif (res.kind === \"ok\") console.log(res.data);"
+          },
+          {
+            "lang": "python",
+            "label": "kitsuden (Python)",
+            "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.agent_scores.agent_scores(id=\"<id>\")\nif res.ok:\n    print(res.data)"
           }
         ],
         "x-badges": [
@@ -16750,6 +16964,14 @@
                               }
                             ]
                           },
+                          "searchLanguage": {
+                            "description": "Language its rows are searched in",
+                            "type": "string"
+                          },
+                          "semanticSearch": {
+                            "description": "Entries are also found by meaning",
+                            "type": "boolean"
+                          },
                           "createdAt": {
                             "anyOf": [
                               {
@@ -16980,6 +17202,14 @@
                   },
                   "workflowJson": {},
                   "contentConfig": {},
+                  "searchLanguage": {
+                    "description": "Language its rows are searched in: english, spanish, portuguese, french, german, italian, … or simple (no stemming). Default KITSUDEN_SEARCH_LANGUAGE, else english. Changing it re-indexes the rows (admin only)",
+                    "type": "string"
+                  },
+                  "semanticSearch": {
+                    "description": "Also find entries by meaning (search mode=hybrid): each entry written is cut into passages and embedded, a cost per write. Default false (admin only)",
+                    "type": "boolean"
+                  },
                   "sourceName": {
                     "type": [
                       "string",
@@ -17063,6 +17293,14 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "searchLanguage": {
+                      "description": "Language its rows are searched in",
+                      "type": "string"
+                    },
+                    "semanticSearch": {
+                      "description": "Entries are also found by meaning",
+                      "type": "boolean"
                     },
                     "createdAt": {
                       "anyOf": [
@@ -18351,6 +18589,14 @@
                         }
                       ]
                     },
+                    "searchLanguage": {
+                      "description": "Language its rows are searched in",
+                      "type": "string"
+                    },
+                    "semanticSearch": {
+                      "description": "Entries are also found by meaning",
+                      "type": "boolean"
+                    },
                     "createdAt": {
                       "anyOf": [
                         {
@@ -18562,6 +18808,14 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "searchLanguage": {
+                      "description": "Language its rows are searched in",
+                      "type": "string"
+                    },
+                    "semanticSearch": {
+                      "description": "Entries are also found by meaning",
+                      "type": "boolean"
                     },
                     "createdAt": {
                       "anyOf": [
@@ -18977,6 +19231,14 @@
                   },
                   "workflowJson": {},
                   "contentConfig": {},
+                  "searchLanguage": {
+                    "description": "Language its rows are searched in: english, spanish, portuguese, french, german, italian, … or simple (no stemming). Default KITSUDEN_SEARCH_LANGUAGE, else english. Changing it re-indexes the rows (admin only)",
+                    "type": "string"
+                  },
+                  "semanticSearch": {
+                    "description": "Also find entries by meaning (search mode=hybrid): each entry written is cut into passages and embedded, a cost per write. Default false (admin only)",
+                    "type": "boolean"
+                  },
                   "sourceName": {
                     "type": [
                       "string",
@@ -19060,6 +19322,14 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "searchLanguage": {
+                      "description": "Language its rows are searched in",
+                      "type": "string"
+                    },
+                    "semanticSearch": {
+                      "description": "Entries are also found by meaning",
+                      "type": "boolean"
                     },
                     "createdAt": {
                       "anyOf": [
@@ -23923,10 +24193,23 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "Full-text query",
+              "description": "Full-text query in the dataset's searchLanguage, web search syntax (\"exact phrase\", or, -word). Results come by relevance, each with match {score, fragment}",
               "type": "string"
             },
-            "description": "Full-text query"
+            "description": "Full-text query in the dataset's searchLanguage, web search syntax (\"exact phrase\", or, -word). Results come by relevance, each with match {score, fragment}"
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "match: each row carries only id, title, status and match (no data)",
+              "type": "string",
+              "enum": [
+                "match"
+              ]
+            },
+            "description": "match: each row carries only id, title, status and match (no data)"
           },
           {
             "name": "filters",
@@ -23947,6 +24230,20 @@
               "type": "string"
             },
             "description": "Comma-separated fields to count (max 8)"
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "hybrid: also entries whose text answers q by meaning, merged with the word matches (needs semanticSearch on the dataset and an embeddings provider; otherwise words). Ranks the best 200 matches",
+              "type": "string",
+              "enum": [
+                "words",
+                "hybrid"
+              ]
+            },
+            "description": "hybrid: also entries whose text answers q by meaning, merged with the word matches (needs semanticSearch on the dataset and an embeddings provider; otherwise words). Ranks the best 200 matches"
           },
           {
             "name": "status",
@@ -23984,80 +24281,150 @@
                     "data": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "format": "uuid",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
-                          },
-                          "dataSetId": {
-                            "type": "string",
-                            "format": "uuid",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
-                          },
-                          "title": {
-                            "type": "string"
-                          },
-                          "data": {
+                        "anyOf": [
+                          {
                             "type": "object",
-                            "propertyNames": {
-                              "type": "string"
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "dataSetId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "data": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "sortOrder": {
+                                "type": "number"
+                              },
+                              "ownerId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "thumbnailUrl": {
+                                "type": "string"
+                              },
+                              "createdAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "updatedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "match": {
+                                "type": "object",
+                                "properties": {
+                                  "score": {
+                                    "type": "number",
+                                    "description": "Rank within this search; 0 when only the title matched"
+                                  },
+                                  "fragment": {
+                                    "type": "string",
+                                    "description": "Up to two passages of the title and values holding the match"
+                                  },
+                                  "byMeaning": {
+                                    "description": "mode=hybrid: found by meaning too",
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "score",
+                                  "fragment"
+                                ],
+                                "description": "Present when the search had q"
+                              }
                             },
+                            "required": [
+                              "id",
+                              "dataSetId",
+                              "title",
+                              "data",
+                              "status",
+                              "sortOrder",
+                              "ownerId",
+                              "createdAt",
+                              "updatedAt"
+                            ],
                             "additionalProperties": {}
                           },
-                          "status": {
-                            "type": "string"
-                          },
-                          "sortOrder": {
-                            "type": "number"
-                          },
-                          "ownerId": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "thumbnailUrl": {
-                            "type": "string"
-                          },
-                          "createdAt": {
-                            "anyOf": [
-                              {
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": {
                                 "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                               },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "updatedAt": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                              "title": {
+                                "type": "string"
                               },
-                              {
-                                "type": "null"
+                              "status": {
+                                "type": "string"
+                              },
+                              "match": {
+                                "type": "object",
+                                "properties": {
+                                  "score": {
+                                    "type": "number",
+                                    "description": "Rank within this search; 0 when only the title matched"
+                                  },
+                                  "fragment": {
+                                    "type": "string",
+                                    "description": "Up to two passages of the title and values holding the match"
+                                  },
+                                  "byMeaning": {
+                                    "description": "mode=hybrid: found by meaning too",
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "score",
+                                  "fragment"
+                                ],
+                                "description": "Present when the search had q"
                               }
-                            ]
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "status"
+                            ],
+                            "description": "With fields=match"
                           }
-                        },
-                        "required": [
-                          "id",
-                          "dataSetId",
-                          "title",
-                          "data",
-                          "status",
-                          "sortOrder",
-                          "ownerId",
-                          "createdAt",
-                          "updatedAt"
-                        ],
-                        "additionalProperties": {}
+                        ]
                       }
                     },
                     "total": {
@@ -24112,6 +24479,14 @@
                         {
                           "type": "null"
                         }
+                      ]
+                    },
+                    "mode": {
+                      "description": "How this search ran: hybrid only when asked and the dataset is searched by meaning",
+                      "type": "string",
+                      "enum": [
+                        "words",
+                        "hybrid"
                       ]
                     }
                   },

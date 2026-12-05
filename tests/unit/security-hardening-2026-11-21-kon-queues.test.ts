@@ -8,7 +8,7 @@
  *   - a kon could queue jobs on any queue: it now queues on its own, on another
  *     kon's only when that kon opened it (`senders`) or the core's legacy grants
  *     say so, and never on a core queue;
- *   - the published kons (koe, chat, ingest) keep their queue names.
+ *   - the published kons (koe, assistant (was chat), ingest) keep their queue names.
  *
  * The queue engine is the real one with a recording dispatcher; no database.
  */
@@ -78,26 +78,31 @@ afterEach(() => {
 const noop = async () => undefined;
 
 describe("the published kons keep working", () => {
-  it("koe, chat and ingest keep their queue names", () => {
+  it("koe, assistant (was chat) and ingest keep their queue names", () => {
     runAsKon("kon-koe", () => {
       for (const name of ["koe-inbound", "koe-outbound", "koe-bot-replies", "koe-notify"]) {
         konQueue.handle(name, noop);
         expect(queueHandlers().has(name)).toBe(true);
       }
     });
-    runAsKon("kon-chat", () => konQueue.handle("chat-channel-turns", noop));
+    // kon-assistant (kon-chat until 2.0) handles its own queue and kon-chat's old name.
+    runAsKon("kon-assistant", () => konQueue.handle("assistant:channel-turns", noop));
+    runAsKon("kon-assistant", () => konQueue.handle("chat-channel-turns", noop));
     runAsKon("kon-ingest", () => konQueue.handle("kitsuden-ingest", noop));
+    expect(queueHandlers().has("assistant:channel-turns")).toBe(true);
     expect(queueHandlers().has("chat-channel-turns")).toBe(true);
     expect(queueHandlers().has("kitsuden-ingest")).toBe(true);
   });
 
   it("their cross-kon jobs and kon-ingest's embeddings are allowed by the core", async () => {
+    await runAsKon("kon-koe", () => konQueue.dispatch("assistant:channel-turns", "turn", {}));
     await runAsKon("kon-koe", () => konQueue.dispatch("chat-channel-turns", "turn", {}));
     await runAsKon("kon-koe", () => konQueue.dispatch("koe-media", "download", {}));
-    await runAsKon("kon-chat", () => konQueue.dispatch("koe-bot-replies", "reply", {}));
+    await runAsKon("kon-assistant", () => konQueue.dispatch("koe-bot-replies", "reply", {}));
     await runAsKon("kon-ingest", () => konQueue.dispatch("kitsuden-ingest", "document", {}));
     await runAsKon("kon-ingest", () => konQueue.dispatch("kitsuden-embeddings", "embed:x", {}));
     expect(dispatched.map((d) => d.queue)).toEqual([
+      "assistant:channel-turns",
       "chat-channel-turns",
       "koe-media",
       "koe-bot-replies",
@@ -137,7 +142,7 @@ describe("a kon cannot take another kon's queue or the core's", () => {
     await expect(
       runAsKon("kon-evil", () => konQueue.dispatch("koe-outbound", "deliver", {}))
     ).rejects.toThrow(/belongs to kon-koe/);
-    // The core's grant is for kon-chat only.
+    // The core's grant is for kon-assistant only.
     await expect(
       runAsKon("kon-evil", () => konQueue.dispatch("koe-bot-replies", "reply", {}))
     ).rejects.toThrow(KonQueueRefused);

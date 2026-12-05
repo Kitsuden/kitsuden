@@ -84,6 +84,16 @@ export function proposalChannel(id: string): string {
 export async function notifyResolution(agentId: string, view: ProposalView): Promise<void> {
   if (!FINAL_STATES.has(view.status)) return;
   await publish(proposalChannel(view.id), view).catch(() => undefined);
+  // A run held on this proposal continues (services/agent-resume.ts), queued in the deciding transaction.
+  try {
+    const { queueResumeIfWaiting } = await import("../services/agent-resume");
+    await queueResumeIfWaiting(view);
+  } catch (err) {
+    logger.warn(
+      { err: err instanceof Error ? err.message : String(err), proposalId: view.id },
+      "[notifications] could not queue the continuation of a held run"
+    );
+  }
   try {
     const [cfg] = rows(
       await db.execute(

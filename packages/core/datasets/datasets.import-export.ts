@@ -18,6 +18,7 @@
 import { schemaFields, testPattern, type KonContext } from "@kitsuden/shared";
 import { z } from "zod";
 
+import { queueKnowledgeIfSemantic } from "./datasets.knowledge";
 import type { DataEntry, FieldDefinition } from "./datasets.schema";
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -529,6 +530,9 @@ export async function importToDataset(
   }
 
   await remember();
+  // Passages (core migration 0099): one job for the whole dataset when it is searched by meaning.
+  if (result.stats.created + result.stats.updated > 0)
+    await queueKnowledgeIfSemantic(ctx, datasetId);
   result.durationMs = Date.now() - startTime;
 
   ctx.logger.info(

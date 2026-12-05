@@ -141,6 +141,7 @@ import agentMemoryRoutes from "./routes/agent-memory";
 import { agentNotificationsRoutes } from "./routes/agent-notifications";
 import { agentPermissionsRoutes } from "./routes/agent-permissions";
 import agentPlaygroundRoutes from "./routes/agent-playground";
+import { agentScoresRoutes } from "./routes/agent-scores";
 import { AGENT_TOKEN_ROUTE, agentTokenRoutes } from "./routes/agent-token";
 import agentRoutes from "./routes/agents";
 import {
@@ -426,7 +427,7 @@ app.use("*", timing());
 const safeHeaders = secureHeaders();
 const mediaHeaders = secureHeaders({ crossOriginResourcePolicy: "cross-origin" });
 /**
- * A kon's public embed scripts (`/api/<kon>/public/…/*.js`: kon-chat's and kon-koe's chat widgets) are
+ * A kon's public embed scripts (`/api/<kon>/public/…/*.js`: kon-assistant's and kon-koe's chat widgets) are
  * loaded with a plain `<script src>` from the sites that embed them. Under `same-origin` the browser
  * fetched the script and refused to run it. They carry no data, only code anyone may read.
  */
@@ -1234,6 +1235,7 @@ app.use("*", async (c, next) => {
 });
 // B3: each agent's notification URL (signed webhook).
 app.route("/api/admin/agents", agentNotificationsRoutes);
+app.route("/api/admin/agents", agentScoresRoutes);
 console.log("  🔑 Secrets Manager (Prefect-style) → /api/admin/secrets");
 app.use("/api/admin/vault/*", withTransactionalRLS());
 // Hono RPC surface (chained): graphify + secrets + vault — see src/rpc.ts

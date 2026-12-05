@@ -12,6 +12,7 @@ async function connectSrc(apiUrl: string | undefined): Promise<string[]> {
   vi.resetModules();
   if (apiUrl === undefined) delete process.env.VITE_API_URL;
   else process.env.VITE_API_URL = apiUrl;
+  // @ts-expect-error kit.config.js is plain JS without types; the cast below names what is read.
   const { default: config } = await import("../../packages/admin/kit.config.js");
   return (config as { csp: { directives: Record<string, string[]> } }).csp.directives[
     "connect-src"
@@ -46,6 +47,7 @@ describe("panel CSP: the API's socket", () => {
 describe("panel CSP: workers", () => {
   it("allows workers from the panel and from blobs, as the proxies' header does", async () => {
     vi.resetModules();
+    // @ts-expect-error kit.config.js is plain JS without types; the cast below names what is read.
     const { default: config } = await import("../../packages/admin/kit.config.js");
     const directives = (config as { csp: { directives: Record<string, string[]> } }).csp.directives;
     expect(directives["worker-src"]).toEqual(["self", "blob:"]);

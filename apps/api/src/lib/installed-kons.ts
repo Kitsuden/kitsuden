@@ -87,7 +87,7 @@ export interface KonManifestFile {
   tier?: string;
   core?: boolean;
   defaultEnabled?: boolean;
-  mount?: { path?: string };
+  mount?: { path?: string; formerPaths?: string[] };
   tables?: unknown;
   dependencies?: unknown;
   [key: string]: unknown;
@@ -305,6 +305,45 @@ export function coreKons(root: string = projectRoot()): InstalledKon[] {
 let cache: { key: string; kons: InstalledKon[] } | null = null;
 
 /**
+ * Kons that changed id (old → new). An installation whose `kitsuden.kons.json` or `KITSUDEN_KONS`
+ * still names the old id gets the new kon, as long as the old folder no longer holds the old kon:
+ * a `path` ending in the old folder name is tried with the new one (`…/kons/kon-chat` →
+ * `…/kons/kon-assistant`). The database side of a rename is a core migration
+ * (0101_kon_chat_renamed_to_assistant.sql).
+ */
+export const RENAMED_KONS: Readonly<Record<string, string>> = {
+  "kon-chat": "kon-assistant",
+};
+
+const renameNotices = new Set<string>();
+
+/** The entry under its new id, when `oldId` names a renamed kon that is gone from its folder. */
+function renamedDeclaration(
+  oldId: string,
+  input: KonInput,
+  root: string
+): { id: string; input: KonInput } | null {
+  const newId = RENAMED_KONS[oldId];
+  if (!newId) return null;
+  const route = resolveKonRoute(oldId, input, root);
+  // The old kon is still there (an installation that has not updated the kons): keep it.
+  if (route && konIdOf(readManifestSync(route)?.id ?? oldId) === oldId) return null;
+  const moved: KonInput = { ...input };
+  if (moved.path) {
+    const segment = new RegExp(`([\\\\/]|^)(${oldId}|${oldId.replace(/^kon-/, "")})([\\\\/]?)$`);
+    moved.path = moved.path.replace(segment, `$1${newId}$3`);
+  }
+  if (moved.package) moved.package = moved.package.replace(oldId, newId);
+  if (!renameNotices.has(oldId)) {
+    renameNotices.add(oldId);
+    console.warn(
+      `  ⚠️  ${oldId} is now ${newId}: loaded as ${newId}. Rename it in ${KONS_FILE} / KITSUDEN_KONS.`
+    );
+  }
+  return { id: newId, input: moved };
+}
+
+/**
  * All installed kons: the core ones and the declared ones, resolved.
  *
  * Cached by (root, KITSUDEN_KONS): installing or removing a kon changes the
@@ -337,6 +376,14 @@ export function listInstalledKons(
       },
       source: "env",
     });
+  }
+
+  for (const [oldId, entry] of [...declaredAll]) {
+    const renamed = renamedDeclaration(oldId, entry.input, root);
+    if (!renamed) continue;
+    declaredAll.delete(oldId);
+    if (!declaredAll.has(renamed.id))
+      declaredAll.set(renamed.id, { ...entry, input: renamed.input });
   }
 
   const rest: InstalledKon[] = [];

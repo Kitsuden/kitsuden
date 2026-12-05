@@ -25,6 +25,7 @@ import { snapshotAgent } from "@/lib/agent-versions";
 import { logger } from "@/lib/logger";
 import { logAgentAction } from "@/services/agent-audit";
 import { agentKeyExpiresAt, generateAgentApiKey } from "@/services/agent-auth";
+import { processorProblems, readProcessors } from "@/services/agent-processors";
 
 import { requireAuth } from "../middleware/auth";
 import { noAgentsInAgentManagement } from "../middleware/auth-guard";
@@ -341,6 +342,8 @@ agentsRouter.put("/:id", async (c) => {
       scopes,
       rateLimit,
       isActive,
+      processors,
+      scoreSampleRate,
     } = body;
 
     const [agent] = await db
@@ -351,6 +354,19 @@ agentsRouter.put("/:id", async (c) => {
 
     if (!agent) {
       return c.json({ success: false, error: "Agent not found" }, 404);
+    }
+
+    // Filters around the model and the share of runs scored (migration 0100): refused when not valid, never
+    // dropped, so the panel can say what is wrong.
+    if (processors !== undefined) {
+      const problems = processorProblems(processors);
+      if (problems.length) return c.json({ success: false, error: problems[0] }, 400);
+    }
+    if (
+      scoreSampleRate !== undefined &&
+      (typeof scoreSampleRate !== "number" || !(scoreSampleRate >= 0 && scoreSampleRate <= 1))
+    ) {
+      return c.json({ success: false, error: "scoreSampleRate is a number from 0 to 1" }, 400);
     }
 
     // Validate scopes (see the creation): 400 instead of silently dropping the fine-grained ones.
@@ -395,6 +411,8 @@ agentsRouter.put("/:id", async (c) => {
         scopes: validScopes ?? agent.scopes,
         rateLimit: rateLimit ?? agent.rateLimit,
         isActive: isActive !== undefined ? isActive : agent.isActive,
+        ...(processors !== undefined ? { processors: readProcessors(processors) } : {}),
+        ...(scoreSampleRate !== undefined ? { scoreSampleRate } : {}),
         updatedAt: new Date(),
       })
       .where(eq(agentIdentities.id, id))

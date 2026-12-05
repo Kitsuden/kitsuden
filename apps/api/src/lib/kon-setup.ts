@@ -39,11 +39,13 @@ import type {
   KonDefinition,
   KonEntities,
   KonEvents,
+  KonKnowledge,
   KonQueue,
   KonSecrets,
 } from "@kitsuden/shared";
 
 import { messageOf } from "../../../../packages/engine/src/errors";
+import { readProcessors } from "../services/agent-processors";
 
 import { registerKonContributions } from "./kon-contributions";
 import { syncKonEntities } from "./kon-entities";
@@ -51,7 +53,7 @@ import { bindKonEvents } from "./kon-event-access";
 import { registerKonSchedules } from "./kon-schedules";
 import { registerKonSecretColumns } from "./kon-secrets";
 import { registerKonWorkers } from "./kon-workers";
-import { bindKonQueue, installKonQueueGuard, runAsKon } from "./queue-kon-access";
+import { bindKonQueue, installKonQueueGuard, konQueueName, runAsKon } from "./queue-kon-access";
 import { konCapability, konMayBroadcast, registerKonChannels } from "./realtime-kon-channels";
 
 // `queue` from `@kitsuden/engine` checks every kon's queue names from now on (lib/queue-kon-access.ts).
@@ -137,9 +139,19 @@ function bindAutomation(owner: string, base: KonAutomation): KonAutomation {
  * brain notes stay off: one agent serves every visitor of a kon, and they are
  * shared by all its sessions.
  */
-export function konAgentRunOptions(options: KonAgentRun) {
-  const { agentId, message, sessionId, history, context, allowedTools, toolset, onEvent } =
-    options ?? ({} as KonAgentRun);
+export function konAgentRunOptions(options: KonAgentRun, konId?: string) {
+  const {
+    agentId,
+    message,
+    sessionId,
+    history,
+    context,
+    allowedTools,
+    toolset,
+    onEvent,
+    resume,
+    processors,
+  } = options ?? ({} as KonAgentRun);
   return {
     agentId,
     message,
@@ -149,6 +161,21 @@ export function konAgentRunOptions(options: KonAgentRun) {
     allowedTools,
     toolset,
     onEvent,
+    // The reply goes to the kon's OWN queue: the name is mapped into its namespace here, so a kon cannot aim a
+    // continuation at another kon's queue or the core's. Without the kon's id (an older caller), no reply queue.
+    ...(resume
+      ? {
+          resume: {
+            queue:
+              konId && typeof resume.queue === "string"
+                ? konQueueName(konId, resume.queue)
+                : undefined,
+            data: resume.data,
+          },
+        }
+      : {}),
+    // Filters a kon adds for its runs (a public bot): stricter than the agent's, never weaker.
+    ...(Array.isArray(processors) ? { processors: readProcessors(processors) } : {}),
     enableMemory: false,
     enableBrainSearch: false,
   };
@@ -203,6 +230,27 @@ export function bindKonContext(base: KonContext, konId: string): KonContext {
     ...(base.events ? { events: scopedEvents(konId, bindKonEvents(konId, base.events)) } : {}),
     // Its own queues: `<short id>:`, a plain name mapped into it (lib/queue-kon-access.ts).
     queue: bindKonQueue(konId) as KonQueue,
+    // Its own passages: the owner is this kon's id, never an argument (services/knowledge.ts).
+    knowledge: bindKonKnowledge(konId),
+    // Its agent runs: a continuation's reply goes to this kon's own queue (services/agent-resume.ts).
+    ...(base.agents
+      ? { agents: { run: (options) => base.agents!.run({ ...options, konId } as never) } }
+      : {}),
+  };
+}
+
+/**
+ * `ctx.knowledge` for one kon. The service is imported on first use: it reaches the embeddings provider, which
+ * reaches the LLM providers, and none of that should load before a kon asks.
+ */
+export function bindKonKnowledge(konId: string): KonKnowledge {
+  const service = () => import("../services/knowledge");
+  return {
+    index: async (source) => (await service()).indexSource(konId, source),
+    remove: async (collection, sourceId) =>
+      (await service()).removeKnowledge(konId, collection, sourceId),
+    status: async (collection) => (await service()).knowledgeStatus(konId, collection),
+    search: async (query) => (await service()).searchKnowledge(konId, query),
   };
 }
 

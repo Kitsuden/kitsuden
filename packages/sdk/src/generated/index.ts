@@ -3,6 +3,7 @@
 import type { OperationInfo } from "../api/types";
 
 import { operations as agentNotificationsOps, type AgentNotificationsApi } from "./kons/agent-notifications";
+import { operations as agentScoresOps, type AgentScoresApi } from "./kons/agent-scores";
 import { operations as agentTokenOps, type AgentTokenApi } from "./kons/agent-token";
 import { operations as agentsOps, type AgentsApi } from "./kons/agents";
 import { operations as analyticsOps, type AnalyticsApi } from "./kons/analytics";
@@ -30,6 +31,7 @@ import { operations as secretAccessOps, type SecretAccessApi } from "./kons/secr
 import { operations as tracesOps, type TracesApi } from "./kons/traces";
 
 export * as AgentNotifications from "./kons/agent-notifications";
+export * as AgentScores from "./kons/agent-scores";
 export * as AgentToken from "./kons/agent-token";
 export * as Agents from "./kons/agents";
 export * as Analytics from "./kons/analytics";
@@ -68,6 +70,8 @@ export type KitsudenErrorCode = (typeof ERROR_CODES)[number];
 export interface KitsudenKons {
   /** kon-agent-notifications: Where an agent is told that its proposals were resolved (administrators only). */
   readonly agentNotifications: AgentNotificationsApi;
+  /** kon-agent-scores: How each agent does in its real runs, by deterministic check (administrators only). */
+  readonly agentScores: AgentScoresApi;
   /** kon-agent-token: An agent exchanges its key for a short-lived token. */
   readonly agentToken: AgentTokenApi;
   /** kon-agents: Agent permissions, keys and quotas (admin only). */
@@ -123,6 +127,7 @@ export interface KitsudenKons {
 /** Runtime description of every operation, by kon (camelCase) and operation (camelCase). */
 export const KONS = {
   agentNotifications: agentNotificationsOps,
+  agentScores: agentScoresOps,
   agentToken: agentTokenOps,
   agents: agentsOps,
   analytics: analyticsOps,

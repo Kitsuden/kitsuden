@@ -9,6 +9,24 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Knowledge in the core (`ctx.knowledge`, migration 0099).** A kon indexes its own texts and searches
+  them by meaning and by words in the text's language, merged (reciprocal rank fusion) and reranked when
+  `RERANK_URL` is set; passages are sized to the embeddings model and tagged with it. Each kon reads and
+  writes only its own passages. Datasets get `semanticSearch` (off by default) and
+  `GET /datasets/{id}/search?mode=hybrid`; `/api/search` reads the same passages, and `vector_documents`
+  is deprecated. See `docs/kons/knowledge.md`.
+
+- **Agent runs: processors, resume and scores (migration 0100).** Processors check what goes into and
+  out of a run (personal data, prompt injection, token limit) and block, redact or warn; a kon can only
+  make them stricter. A run that waits for an approval resumes from the queue
+  (`kitsuden-agent-resume` → `agent-resumed`) instead of starting over. Deterministic checks score a
+  sample of real runs (`scoreSampleRate`); `GET /api/admin/agents/{id}/scores?days=` (SDK operation
+  `agent-scores`, administrators only, `days` 1–90) sums them up.
+
+- **Renamed kons keep their old address (migration 0101).** `mount.formerPaths` in `kon.json` serves the
+  old path with `Deprecation: true` and a `successor-version` link; 0101 moves kon-chat's stored ids,
+  scopes, queues, toolsets and migration history to kon-assistant.
+
 - **`kitsuden make kon` writes a `## Limits` section in the README.** What the kon does not do,
   placed before `## HTTP API` as in every official kon, with bullets that are true of the scaffold
   (experimental; the list returns the newest 100 at most, with no offset, search or filter; deleting

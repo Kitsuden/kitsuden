@@ -16,6 +16,7 @@ import { defineKonSdk } from "@kitsuden/engine";
 import type { KonContext } from "@kitsuden/shared";
 
 import { adminConfig } from "./datasets.admin";
+import { handleKnowledgeQueue } from "./datasets.knowledge";
 import { createDatasetsRouter, datasetOperations } from "./datasets.routes";
 
 // Re-export schema for schema-merger
@@ -29,6 +30,7 @@ export * from "./datasets.import-export";
 export * from "./datasets.snapshots";
 export * from "./datasets.indexes";
 export * from "./datasets.search";
+export { entryText, fuseIds, runKnowledgeJob } from "./datasets.knowledge";
 
 /**
  * Kon definition for DataSets
@@ -60,6 +62,8 @@ export const kon = defineKonSdk({
   hooks: {
     onStartup: async (ctx) => {
       ctx.logger.info("📊 DataSets kon initialized");
+      // Entries of datasets searched by meaning become knowledge passages in the background (core migration 0099).
+      handleKnowledgeQueue(ctx);
 
       // Verify tables exist
       const hasDataSets = await ctx.db.tableExists("data_sets");

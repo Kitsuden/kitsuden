@@ -104,7 +104,9 @@ const RESERVED_QUEUE_NAMESPACES = new Set([
  * a prefix. New queues go in `<short id>:`.
  */
 export const KON_QUEUE_LEGACY_NAMES: Readonly<Record<string, readonly string[]>> = {
-  "kon-chat": ["chat-channel-turns"],
+  // kon-chat's channel turns; kon-assistant (its new id, 2.0) takes them on `assistant:channel-turns`
+  // and keeps draining the old name for one version. Remove in kon-assistant 3.0.
+  "kon-assistant": ["chat-channel-turns"],
   "kon-ingest": ["kitsuden-ingest"],
   "kon-koe": ["koe-*"],
 };
@@ -116,11 +118,11 @@ export const KON_QUEUE_LEGACY_NAMES: Readonly<Record<string, readonly string[]>>
  */
 export const LEGACY_QUEUE_GRANTS: Readonly<Record<string, readonly string[]>> = {
   // A channel bot's answer, back on the queue koe named in the turn (`replyQueue`).
-  "kon-chat": ["koe-bot-replies"],
+  "kon-assistant": ["koe-bot-replies"],
   // The embedding of each chunk, as defineModel queues it.
   "kon-ingest": ["kitsuden-embeddings"],
-  // A channel bot turn for kon-chat.
-  "kon-koe": ["chat-channel-turns"],
+  // A channel bot turn for kon-assistant: its queue, and kon-chat's old name for one version.
+  "kon-koe": ["assistant:channel-turns", "chat-channel-turns"],
 };
 
 const VALID_NAME = /^[A-Za-z0-9_.:-]{1,120}$/;

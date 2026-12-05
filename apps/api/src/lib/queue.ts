@@ -660,6 +660,9 @@ export async function setupWorkers(): Promise<void> {
   // Signed webhooks to agents when their proposal is resolved (B3).
   const { registerNotificationDelivery } = await import("./proposal-notifications");
   registerNotificationDelivery();
+  // Runs held on a proposal continue when it is decided (services/agent-resume.ts).
+  const { registerAgentResume } = await import("../services/agent-resume");
+  registerAgentResume();
   // Retries of automation rules' webhook steps (they used to sleep in this process).
   const { registerRuleWebhookDelivery } = await import("./actions/rules");
   registerRuleWebhookDelivery();

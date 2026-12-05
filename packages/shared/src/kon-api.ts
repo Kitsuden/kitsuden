@@ -448,7 +448,28 @@ export interface KonContext<TDb = any> {
    */
   ai?: {
     embed(texts: string[]): Promise<number[][] | null>;
+    /**
+     * The model `embed` uses now: `name` (`<model>/<dimensions>`) to store next to each vector, because two
+     * models' vectors of the same size are not comparable, and `maxInputTokens`, how much of a text the model
+     * reads (the rest is cut without an error; the local multilingual model reads 128). `null` when there is no
+     * real provider. Optional: an older host lacks it, and a kon then behaves as before.
+     */
+    embeddingModel?(): Promise<{ name: string; maxInputTokens: number | null } | null>;
+    /**
+     * How relevant each text is to the query (higher is more relevant), in input order, from the reranking model
+     * the core is configured with (`RERANK_URL`). `null` when there is none: keep your own order. Throws when the
+     * service fails. Optional: an older host lacks it.
+     */
+    rerank?(query: string, texts: string[]): Promise<number[] | null>;
   };
+
+  /**
+   * Passages of the kon's own texts, searched by meaning and by words in one place for every kon
+   * (docs/kons/knowledge.md). The core cuts a text to what its embeddings model reads, stores the model next to
+   * each vector, merges both searches and reranks when it has a reranker. A kon sees only its own passages: the
+   * core ties this to the kon's id. Optional: an older host lacks it, and a kon then keeps its own search.
+   */
+  knowledge?: KonKnowledge;
 
   /**
    * Seals a third party's credential for storage and records every time it is
@@ -542,6 +563,60 @@ export interface KonQueue {
   name(queue: string): string;
 }
 
+/** A text a kon gives `ctx.knowledge.index`. Indexing the same `collection` + `sourceId` replaces its passages. */
+export interface KonKnowledgeSource {
+  /** What the kon groups by: a bot, a space, a dataset. */
+  collection: string;
+  /** The document or record the text came from. */
+  sourceId: string;
+  title?: string;
+  text: string;
+  /** Absent: every search of the collection finds it. A value: only searches that name it (a conversation's attachment). */
+  scope?: string | null;
+  /** PostgreSQL text search configuration of the text: `english`, `spanish`, `portuguese`… Default `simple`. */
+  language?: string;
+}
+
+export interface KonKnowledgeHit {
+  collection: string;
+  sourceId: string;
+  scope: string | null;
+  title: string;
+  text: string;
+  /** The reranker's score when the core has one; otherwise a merged rank share. Higher is better. */
+  score: number;
+}
+
+/**
+ * `ctx.knowledge`. Errors carry `code`: `invalid` (a name or language that is not valid) or `too-much` (a text of
+ * more than 2,000 passages: split it). A provider that fails to embed throws and leaves the old passages.
+ */
+export interface KonKnowledge {
+  index(source: KonKnowledgeSource): Promise<{
+    passages: number;
+    /** False without an embeddings provider: the passages are found by words only. */
+    embedded: boolean;
+    model: string | null;
+  }>;
+  /** Drops a source's passages, or the whole collection's without `sourceId`. Returns how many went. */
+  remove(collection: string, sourceId?: string): Promise<number>;
+  /** How many passages and sources, and how many were made by another model than the current one (reindex them). */
+  status(collection: string): Promise<{
+    passages: number;
+    sources: number;
+    stale: number;
+    model: string | null;
+  }>;
+  search(query: {
+    collections: string[];
+    question: string;
+    /** Also passages with this scope. */
+    scope?: string | null;
+    /** Default: what fits in about 3,200 characters, 4 to 8. */
+    limit?: number;
+  }): Promise<KonKnowledgeHit[]>;
+}
+
 export interface KonAgentRun {
   /** The core agent identity that answers. */
   agentId: string;
@@ -558,6 +633,23 @@ export interface KonAgentRun {
   toolset?: string;
   /** Hears the run as it happens: text as it is written, each tool call, its result and any approval it waits for. */
   onEvent?: (event: KonAgentEvent) => void;
+  /**
+   * Continue the run when a person decides a proposal it made: the agent runs again in the same session with the
+   * decision, and `queue` (one of this kon's queues: `handle` it) gets a job `agent-resumed` with
+   * `{ proposalId, decision, agentId, sessionId, traceId, response, data }`. `data` comes back as given (at most
+   * 4 KB): what the kon needs to find its conversation. Optional: an older host ignores it.
+   */
+  resume?: { queue: string; data?: unknown };
+  /**
+   * Filters for this run on top of the agent's own, stricter never weaker: `personal-data` (emails, phones, cards,
+   * IBANs), `injection` (orders hidden in the message), `token-limit` (with `maxTokens`). Each with a strategy:
+   * `block`, `redact` or `warn`. A bot that talks to strangers should at least redact personal data.
+   */
+  processors?: Array<{
+    id: "personal-data" | "injection" | "token-limit";
+    strategy: "block" | "redact" | "warn";
+    maxTokens?: number;
+  }>;
 }
 
 export type KonAgentEvent =
@@ -584,6 +676,8 @@ export interface KonAgentResult {
   tokensOut: number;
   /** Each tool it called, whether it worked, and the proposal a person must approve when it was held. */
   toolCalls: Array<{ name: string; ok: boolean; pendingApproval?: { proposalId: string } }>;
+  /** A filter stopped the run: the message never reached the model, or the answer was withheld. */
+  blocked?: { processor: string; reason: string; where: "message" | "answer" };
 }
 
 /**
