@@ -21,7 +21,14 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,6 +49,10 @@ async function main() {
   if (!/^https?:\/\//.test(spec)) {
     spec = resolve(ROOT, spec);
     if (!existsSync(spec)) throw new Error(`${spec} does not exist`);
+    // Its long form: given an 8.3 short name on Windows (a temp folder such as
+    // `C:/Users/LONGNA~1/…`), Spectral fails to match the spec's own `#/components/…`
+    // references to the file and reports the `Problem` schema as unused.
+    spec = realpathSync.native(spec);
   }
   // The report goes to a folder only this process created (mkdtemp), not a guessable name.
   const work = mkdtempSync(join(tmpdir(), "kitsuden-lint-"));

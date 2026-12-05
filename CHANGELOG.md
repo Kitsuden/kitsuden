@@ -9,6 +9,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`kitsuden make kon` writes a `## Limits` section in the README.** What the kon does not do,
+  placed before `## HTTP API` as in every official kon, with bullets that are true of the scaffold
+  (experimental; the list returns the newest 100 at most, with no offset, search or filter; deleting
+  is permanent; no settings, outside services, scheduled jobs or events). The kons repository's docs
+  guard requires the section with at least one bullet, so a generated kon passes it from the start.
 - **`kitsuden doctor`**: one line per thing this machine and checkout still need (Node, git, Docker and
   Compose v2, free disk, `.env`, the active grimoire's kons, each part of `/api/health`), with the fix
   beside it. `--report` prints a block to paste when asking for help; `--json` for scripts. It never
@@ -247,6 +252,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   2027-05-18 (`x-sunset`). In Python, `get_page(include_blocks=…)` already sends the new name.
 
 ### Fixed
+
+- **`api-contract/lint.mjs` on Windows reported `Problem` as an unused component.** Given a spec
+  under an 8.3 short path (a temp folder such as `C:/Users/LONGNA~1/…`), Spectral could not match
+  the spec's own `#/components/…` references to the file. The script now passes the long form of the
+  path (`realpathSync.native`).
 
 - `create-kitsuden` did not copy `docker/postgres-entrypoint.sh` and `docker/wal-archive.sh`, which
   `docker-compose.yml` mounts, so a new project's database could not start. A test now checks every file the

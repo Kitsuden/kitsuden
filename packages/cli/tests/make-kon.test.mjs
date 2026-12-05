@@ -85,6 +85,12 @@ describe("kitsuden make kon --standalone", () => {
     ]) {
       assert.ok(existsSync(join(repo, f)), `missing ${f}`);
     }
+    // The README says what the kon does not do: a ## Limits section with bullets, before the API.
+    const readme = readFileSync(join(k, "README.md"), "utf8");
+    const limits = readme.split(/^## /m).find((s) => s.startsWith("Limits"));
+    assert.ok(limits, "README.md lacks ## Limits");
+    assert.ok(/^- \S/m.test(limits), "## Limits has no bullet");
+    assert.ok(readme.indexOf("## Limits") < readme.indexOf("## HTTP API"));
     const manifest = JSON.parse(readFileSync(join(k, "kon.json"), "utf8"));
     assert.equal(manifest.tables[0].name, "demo_notes_items");
     assert.equal(manifest.category, "content");
