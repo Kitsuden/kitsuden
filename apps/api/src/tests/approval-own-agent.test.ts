@@ -10,6 +10,11 @@
  * another editor can; an admin can, even their own agent's (admins are trusted,
  * and a solo install has one human who sponsors everything). Both the signer
  * recorded on the proposal and the agent's current signer count.
+ *
+ * The proposals target a route a kon gates to staff in its kon.json, as kon-blog
+ * does for its writes. The core installs no kon in this suite, so the test
+ * registers that gate for a fixture kon of its own: an ungated route would be
+ * refused as `legacy_without_gate` before the sponsor rule mattered.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
@@ -18,6 +23,7 @@ import { db } from "../db";
 import { agentIdentities, agentProposals } from "../db/schema";
 import { app } from "../index";
 import { reasonNotToApprove, type Proposal } from "../lib/approvals";
+import { forgetKonHttp, registerKonHttp } from "../lib/kon-http";
 import { createAgent } from "../services/agent-auth";
 
 import { enterAs, generateTestId, isDatabaseAvailable } from "./setup";
@@ -27,6 +33,10 @@ let admin = { cookie: "", userId: "" };
 let editor = { cookie: "", userId: "" };
 let otherEditor = { cookie: "", userId: "" };
 const agents: string[] = [];
+
+/** A fixture kon whose writes are gated to staff, the way kon-blog declares its own. */
+const FIXTURE_KON = "kon-approval-fixture";
+const FIXTURE_MOUNT = "/api/approval-fixture";
 
 async function agentSponsoredBy(userId: string | null): Promise<string> {
   const { agent } = await createAgent({ name: `own-${generateTestId()}`, scopes: ["admin"] });
@@ -38,7 +48,7 @@ async function agentSponsoredBy(userId: string | null): Promise<string> {
   return agent.id;
 }
 
-/** A pending proposal on a staff-gated route an editor could approve. */
+/** A pending proposal on a staff-gated kon route an editor could approve. */
 async function proposal(agentId: string, sponsorUserId: string | null): Promise<Proposal> {
   const [p] = await db
     .insert(agentProposals)
@@ -46,7 +56,7 @@ async function proposal(agentId: string, sponsorUserId: string | null): Promise<
       agentId,
       channel: "rest",
       method: "DELETE",
-      path: `/api/blog/categories/${generateTestId()}`,
+      path: `${FIXTURE_MOUNT}/items/${generateTestId()}`,
       fingerprint: generateTestId(),
       reason: "test",
       status: "pending",
@@ -59,6 +69,9 @@ async function proposal(agentId: string, sponsorUserId: string | null): Promise<
 
 describe("approving your own agent's proposals", () => {
   beforeAll(async () => {
+    registerKonHttp(FIXTURE_KON, [FIXTURE_MOUNT], {
+      gates: [{ path: "/", methods: ["POST", "PUT", "PATCH", "DELETE"], role: "staff" }],
+    });
     dbAvailable = await isDatabaseAvailable();
     if (!dbAvailable) return;
     const make = (role: "admin" | "editor") =>
@@ -74,6 +87,7 @@ describe("approving your own agent's proposals", () => {
   }, 120_000);
 
   afterAll(async () => {
+    forgetKonHttp(FIXTURE_KON);
     if (!dbAvailable || !agents.length) return;
     await db.delete(agentProposals).where(inArray(agentProposals.agentId, agents));
     await db.delete(agentIdentities).where(inArray(agentIdentities.id, agents));
