@@ -152,30 +152,11 @@ const { DO_NOT_RUN_WITH_PERMISSION } = await import("../src/middleware/authoriza
 // ── 2. The contract's OpenAPI (SDK operations) ──────────────────────────────
 //
 // Same document that apps/api/scripts/operations-coverage.ts validates.
-// Out go those that touch disk, the repository or the process (the matrix's list)
-// and those that only work by calling an outside service, which is cut off here.
-const WITH_EXTERNAL_SERVICE = [
-  // Asks Facebook to re-read the entry's Open Graph tags.
-  "POST /api/blog/{slug}/refresh-og-cache",
-  // They download the tournament from start.gg / Matcherino before looking at the database (otherwise,
-  // the request's transaction expires waiting on the network).
-  "POST /api/esports/import/tournament/{id}/import",
-  "POST /api/esports/import/tournament/{id}/prize-pool/sync",
-  // The SES adapter downloads the `SubscribeURL` and the SNS signing certificate.
-  "POST /api/newsletter/webhook/{provider}",
-  // They call the payment provider (Stripe, Lemon Squeezy…).
-  "POST /api/payments/checkout",
-  "POST /api/payments/portal",
-  "POST /api/payments/cancel",
-  // Asks storage for a signed download URL.
-  "GET /api/dms/files/{fileId}/download",
-  // They call the vlkr server. There is none here, so sending a document or syncing one with
-  // vlkr answers 502 `KITSUDEN_E_BAD_GATEWAY` (declared, and right: the upstream is down).
-  "GET /api/vlkr/summary",
-  "GET /api/vlkr/health",
-  "POST /api/vlkr/documents",
-  "POST /api/vlkr/documents/{jobId}/sync",
-];
+// Out go those that touch disk, the repository or the process (the matrix's list) and those
+// that call an outside service while answering: their kon declares it on the operation,
+// `upstream: "<service>"` (packages/shared/src/operations.ts). Every `fetch` to a host that is not
+// local is cut off here, so fuzzing them would only test their 502. The kon says it, not this
+// file: until 2026-12-07 this was a list of kon routes kept by hand in the core.
 const excludedOnes: string[] = [];
 const doc = {
   openapi: "3.1.0",
@@ -195,8 +176,8 @@ for (const { konId, mountPath, operations: operations } of mountedOperations()) 
         m === op.method && (`/api${g.path}` === prefix || `/api${g.path}`.startsWith(`${prefix}/`))
       );
     });
-    if (dangerous || op.input?.format === "multipart" || WITH_EXTERNAL_SERVICE.includes(key)) {
-      excludedOnes.push(key);
+    if (dangerous || op.input?.format === "multipart" || op.upstream) {
+      excludedOnes.push(op.upstream ? `${key} (calls ${op.upstream})` : key);
       continue;
     }
     if (!tested(`/api${g.path}`)) continue;

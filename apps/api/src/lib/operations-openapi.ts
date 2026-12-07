@@ -350,6 +350,7 @@ export function openApiOperation(
     ...(op.output.flow ? { stream: true } : {}),
     ...(op.deprecated ? { deprecated: op.deprecated } : {}),
     ...(op.unpaginated ? { unpaginated: op.unpaginated } : {}),
+    ...(op.upstream ? { upstream: op.upstream } : {}),
     mcp: exclusion === null ? { tool: toolName(konId, op) } : { excluded: exclusion },
   };
   if (op.guide) operation["x-kitsuden-guide"] = op.guide;

@@ -7,7 +7,8 @@
  *     and each call leaves a warning with the caller;
  *   - the OpenAPI says `deprecated` + `x-sunset` (what oasdiff reads), the MCP tool's
  *     description starts with the note, and the generated clients mark the method;
- *   - `unpaginated` is for a GET, with a reason.
+ *   - `unpaginated` is for a GET, with a reason;
+ *   - `upstream` names an outside service, adds the 502 and is published.
  * Plus the `?filter=` language of GET /api/docs/operations.
  */
 import { spawnSync } from "node:child_process";
@@ -15,7 +16,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { checkDeprecations, defineOperation, type KonContext } from "@kitsuden/shared";
+import {
+  checkDeprecations,
+  defineOperation,
+  type KonContext,
+  operationErrors,
+} from "@kitsuden/shared";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -79,6 +85,27 @@ describe("defineOperation: deprecated and unpaginated", () => {
         unpaginated: "A fixed catalogue of ten.",
       })
     ).not.toThrow();
+  });
+
+  it("upstream: a short service name that adds the 502 and is published", () => {
+    expect(() =>
+      defineOperation({ ...base, id: "a", route: "/a", upstream: "Stripe API" })
+    ).toThrow(/short name of a service/);
+    expect(() => defineOperation({ ...base, id: "b", route: "/b", upstream: "x" })).toThrow(
+      /short name/
+    );
+    const op = defineOperation({ ...base, id: "read-text", route: "/read", upstream: "vlkr" });
+    expect(operationErrors(op)).toContain("KITSUDEN_E_BAD_GATEWAY");
+    expect(operationErrors(newOp)).not.toContain("KITSUDEN_E_BAD_GATEWAY");
+    const meta = openApiOperation("kon-demo", "/api/demo", op as never).operation[
+      "x-kitsuden-operation"
+    ] as Record<string, unknown>;
+    expect(meta.upstream).toBe("vlkr");
+    expect(meta.errors).toContain("KITSUDEN_E_BAD_GATEWAY");
+    const plain = openApiOperation("kon-demo", "/api/demo", newOp as never).operation[
+      "x-kitsuden-operation"
+    ] as Record<string, unknown>;
+    expect(plain.upstream).toBeUndefined();
   });
 });
 

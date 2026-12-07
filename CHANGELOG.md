@@ -9,6 +9,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`upstream` on an operation.** A kon says which outside service an operation calls while it
+  answers (`upstream: "vlkr"`). It adds `KITSUDEN_E_BAD_GATEWAY` (502) to the operation's errors, is
+  published as `x-kitsuden-operation.upstream`, and the contract fuzzer
+  (`apps/api/scripts/schemathesis.ts`) leaves the operation out. That fuzzer no longer keeps a
+  hand-written list of kon routes: a kons repository whose operations call outside services
+  declares `upstream` on them.
+
 - **Knowledge in the core (`ctx.knowledge`, migration 0099).** A kon indexes its own texts and searches
   them by meaning and by words in the text's language, merged (reciprocal rank fusion) and reranked when
   `RERANK_URL` is set; passages are sized to the embeddings model and tagged with it. Each kon reads and

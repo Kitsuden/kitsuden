@@ -353,6 +353,15 @@ export interface KonOperation<
    * `x-kitsuden-operation.unpaginated`.
    */
   unpaginated?: string;
+  /**
+   * The outside service the handler calls before it answers, by a short name: `vlkr`,
+   * `stripe`, `startgg`, `storage`. Only for a call made WHILE answering (a queued job or an
+   * event handler does not count). It adds `KITSUDEN_E_BAD_GATEWAY` (502) to the errors: an
+   * agent learns that a 502 is that service, not Kitsuden, and may retry. Published as
+   * `x-kitsuden-operation.upstream`. Contract fuzzing (`apps/api/scripts/schemathesis.ts`)
+   * leaves these operations out: CI has none of those services, so it would only test the 502.
+   */
+  upstream?: string;
   /** MCP exposure (yes by default). */
   mcp?: OperationMcp;
   /** Usage guide for agents (see `OperationGuide`). Optional. */
@@ -408,7 +417,7 @@ export function exclusionMcp(op: Pick<KonOperation, "mcp" | "input">): string | 
 
 /** The errors it can return, automatic ones included, without repeats. */
 export function operationErrors(
-  op: Pick<KonOperation, "access" | "permission" | "input" | "errors"> & {
+  op: Pick<KonOperation, "access" | "permission" | "input" | "errors" | "upstream"> & {
     method?: OperationMethod;
   }
 ): KitsudenErrorCode[] {
@@ -434,6 +443,8 @@ export function operationErrors(
   // key with another body responds 422 (idempotency middleware).
   if (op.method && op.method !== "GET") list.push("KITSUDEN_E_IDEMPOTENCY_KEY_REUSED");
   list.push(...(op.errors ?? []));
+  // 502: the outside service it calls failed or is not there.
+  if (op.upstream) list.push("KITSUDEN_E_BAD_GATEWAY");
   // The global limiter (`/api/*`) responds 429 to any operation: without
   // declaring it, an agent does not know it must wait `retry_after` and retry
   // (found by Schemathesis).
@@ -581,6 +592,8 @@ export function whyGranted(
 // ── Declaring ───────────────────────────────────────────────────────────────
 
 const VALID_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** `upstream`: a short service name, kebab-case, 2 to 32 characters. */
+const VALID_UPSTREAM = /^(?=.{2,32}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
  * Declares an operation. At definition time it checks what would later be a silent
@@ -611,6 +624,11 @@ export function defineOperation<
   }
   if (op.unpaginated !== undefined && (op.method !== "GET" || op.unpaginated.trim().length < 10)) {
     throw new Error(`${where}: unpaginated is for a GET, with the reason the list is bounded`);
+  }
+  if (op.upstream !== undefined && !VALID_UPSTREAM.test(op.upstream)) {
+    throw new Error(
+      `${where}: upstream is the short name of a service ([a-z0-9-], 2-32): 'vlkr', 'stripe'`
+    );
   }
   if (op.deprecated) {
     const { since, sunset, use } = op.deprecated;
