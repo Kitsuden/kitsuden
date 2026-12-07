@@ -169,9 +169,12 @@ const WITH_EXTERNAL_SERVICE = [
   "POST /api/payments/cancel",
   // Asks storage for a signed download URL.
   "GET /api/dms/files/{fileId}/download",
-  // They call the vlkr server.
+  // They call the vlkr server. There is none here, so sending a document or syncing one with
+  // vlkr answers 502 `KITSUDEN_E_BAD_GATEWAY` (declared, and right: the upstream is down).
   "GET /api/vlkr/summary",
   "GET /api/vlkr/health",
+  "POST /api/vlkr/documents",
+  "POST /api/vlkr/documents/{jobId}/sync",
 ];
 const excludedOnes: string[] = [];
 const doc = {
