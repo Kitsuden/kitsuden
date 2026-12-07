@@ -433,8 +433,17 @@ jobs:
   # The same checks on macOS: everything that needs no service container (GitHub's
   # macOS runners have no Docker). The jobs with Postgres stay on Linux. Actions
   # pinned to the same commits as publish.yml.
+  #
+  # Once per commit. GitHub's macOS arm64 runners are short: on 2026-12-07 three of six
+  # macOS jobs waited 15 minutes and were cancelled with "The job was not acquired by
+  # Runner of type hosted", before any step ran. A branch of this repository with a pull
+  # request ran the job twice for the same commit (push and pull_request), so the
+  # pull_request run skips it; the push run tests that commit. A fork's pull request has
+  # no push run here, so it keeps the job. macos-retry.yml reruns a job left without a
+  # runner.
   macos:
     name: macOS (typecheck, unit and CLI tests)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
