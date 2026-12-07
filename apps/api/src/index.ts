@@ -859,7 +859,9 @@ if (!usesS3) {
  * console open could you discover that the routes did not exist.
  *
  * They are grouped here, over the core tables, instead of spread across each
- * kon: they are the admin front page figures, not anyone's domain.
+ * kon: they are the admin front page figures, not anyone's domain. The blog's count
+ * (`/api/blog/posts/count`) is kon-blog's own operation since 2026-12-07: the core does not read a
+ * table of a kon it does not ship.
  *
  * Team only (`admin`/`editor`): they reveal the size of the installation, and
  * "having a session" is not "being on the team" with open signup (2026-10-15).
@@ -894,20 +896,6 @@ app.get("/api/media/count", requireStaff, async (c) =>
 app.get("/api/datasets/count", requireStaff, async (c) =>
   c.json({ count: await countValue(dataSetsTable) })
 );
-
-app.get("/api/blog/posts/count", requireStaff, async (c) => {
-  // The blog is a kon: it may not be installed. A home panel cannot
-  // fail because an optional kon is missing, so 0 is returned.
-  try {
-    const rows = await db.execute(`SELECT count(*)::int AS value FROM blog_posts` as never);
-    const list = Array.isArray(rows)
-      ? (rows as { value?: number }[])
-      : ((rows as { rows?: { value?: number }[] }).rows ?? []);
-    return c.json({ count: list[0]?.value ?? 0 });
-  } catch {
-    return c.json({ count: 0 });
-  }
-});
 
 /**
  * The reason for a failure in the health checks, which are PUBLIC.

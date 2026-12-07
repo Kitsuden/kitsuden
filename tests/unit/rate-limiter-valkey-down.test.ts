@@ -57,7 +57,6 @@ describe("routes that send mail or check passwords: they fail CLOSED", () => {
     "/api/auth/change-email",
     "/api/auth/delete-user",
     "/api/auth/reset-password",
-    "/api/members/signin",
   ];
 
   it.each(SENSITIVE)("%s marks failClosed", (path) => {

@@ -93,6 +93,7 @@ import { checkKonCompatibility } from "./kitsuden-compat";
 import { konActivationGuard, trackStartupKon } from "./kon-activation";
 import { layerKonConfig, savedKonConfig } from "./kon-config";
 import { konEntities } from "./kon-entities";
+import { registerKonHttp } from "./kon-http";
 import { registerKonRouter } from "./kon-routes";
 import { konSecrets } from "./kon-secrets";
 import { announceKon, bindKonContext, konAgentRunOptions } from "./kon-setup";
@@ -1444,6 +1445,10 @@ export async function loadKons(app: Hono<any>, existingContext?: KonContext): Pr
         const finalMountPath = konDef.mountPath || customMountPath || mountPath;
         const mountProblem = konMountPathProblem(kon.id, finalMountPath);
         if (mountProblem) throw new Error(mountProblem);
+        // Its gates and own body-limit paths from kon.json (`http`), at its mount and former paths,
+        // before any of its code runs: one that does not validate stops the mount (lib/kon-http.ts).
+        const formerPaths = konFormerPaths(kon.id, kon.manifest, finalMountPath, mainMountPaths);
+        registerKonHttp(kon.id, [finalMountPath, ...formerPaths], kon.manifest?.http);
 
         // The context this kon receives: the shared one, with its kon-scoped services tied to its id
         // (lib/kon-setup.ts), so it cannot act as another kon.
@@ -1473,7 +1478,7 @@ export async function loadKons(app: Hono<any>, existingContext?: KonContext): Pr
         app.route(finalMountPath, router);
         // A renamed kon keeps answering where it used to (`mount.formerPaths`), through the
         // same chain, with a `Deprecation` header naming the new path.
-        for (const former of konFormerPaths(kon.id, kon.manifest, finalMountPath, mainMountPaths)) {
+        for (const former of formerPaths) {
           mountKonFormerPath(app, konDef, kon.id, former, finalMountPath, router);
           console.log(`    ↪ ${kon.id} also answers at its former path ${former} (deprecated)`);
         }
@@ -1528,6 +1533,7 @@ export async function loadKons(app: Hono<any>, existingContext?: KonContext): Pr
         if (isHonoRouter(exportValue)) {
           const legacyMountProblem = konMountPathProblem(kon.id, mountPath);
           if (legacyMountProblem) throw new Error(legacyMountProblem);
+          registerKonHttp(kon.id, [mountPath], kon.manifest?.http);
           trackStartupKon(kon.id, hadModulesRow(kon.id));
           mountKonRls(app, mountPath, kon.id);
           app.route(mountPath, exportValue as Hono);
@@ -1659,10 +1665,19 @@ async function reserveDisabledKonPaths(
       }
 
       const isFromGrimoire = grimoireKonKeys.has(manifest.id) || grimoireKonKeys.has(cleanName);
+      const mountRoutes = await candidateMountRoutes(kon.path, manifest, isFromGrimoire);
+      // Its gates go in now, at every candidate mount: the gate runs before the kon is imported
+      // on its first request (lib/kon-http.ts). One that does not validate is not reserved.
+      try {
+        registerKonHttp(manifest.id, mountRoutes, (manifest as { http?: unknown }).http);
+      } catch (err) {
+        console.warn(`  ⚠️  ${manifest.id} is not reserved: ${messageOf(err)}`);
+        continue;
+      }
 
       deferredItems.push({
         id: manifest.id,
-        mountRoutes: await candidateMountRoutes(kon.path, manifest, isFromGrimoire),
+        mountRoutes,
         path: kon.path,
         hasRateLimits: !!(manifest as { rateLimits?: unknown }).rateLimits,
         manifestEvents: (manifest as { events?: unknown }).events,

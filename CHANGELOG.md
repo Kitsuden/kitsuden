@@ -9,6 +9,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A kon declares what it asks of the HTTP layer (`http` in kon.json).** `http.gates` are role
+  gates on the kon's own routes (path relative to its mount; `methods`, `pattern`, `role`,
+  `agentScope: "content:edit"`, `withoutKonScope`), and `http.ownBodyLimit` lists the paths where
+  the kon applies its own body limit. `lib/kon-http.ts` validates them and applies them at the
+  kon's mount, its former paths, and the paths reserved for a kon switched on without a restart,
+  before its first request. A declaration that does not validate stops the kon from mounting.
+
 - **Knowledge in the core (`ctx.knowledge`, migration 0099).** A kon indexes its own texts and searches
   them by meaning and by words in the text's language, merged (reciprocal rank fusion) and reranked when
   `RERANK_URL` is set; passages are sized to the embeddings model and tagged with it. Each kon reads and
@@ -263,6 +270,26 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `apps/api/scripts/bench-agent-tokens.ts` and
   [benchmarks.md §4](docs/agents/benchmarks.md#4-agent-context-tokens-per-call): the tokens an
   agent reads per call, before and after.
+
+### Changed
+
+- **The core no longer names the kons of Kitsuden/kitsuden-kons.** Their rules move into each
+  kon, so the kons need their release from the same date, and the core goes first:
+  - the role gates of blog, games, streamers, esports, cardsim, autobattler, crm, directory,
+    booking and dms leave `ADMIN_ONLY_ROUTES`. Each kon declares them in `http.gates`, so the
+    behaviour is the same. One rule is tighter: the blog's `/source` rule now comes before its
+    write rule, so `blog:*` no longer opens a write under `/api/blog/source`;
+  - academy, dms, koe and vlkr declare their own body-limit paths in `http.ownBodyLimit`;
+  - the limit on kon-members' sign-in link (5 per hour, fail-closed) is kon-members'
+    `rateLimits`;
+  - `GET /api/blog/posts/count`, which read `blog_posts` from the core, is a kon-blog operation
+    with the same path;
+  - `DEFAULT_PUBLIC_EVENTS` and `LEGACY_EVENT_GRANTS` are gone. The emitters declare
+    `events.public` and `events.subscribers` in their kon.json;
+  - `LEGACY_QUEUE_GRANTS` keeps only kon-ingest's `kitsuden-embeddings`, a core queue. koe and
+    assistant open their queues to each other with `senders`;
+  - `authorization-matrix.ts --without-patches` measures without the gates the kons declare
+    instead of a list of prefixes.
 
 ### Deprecated
 

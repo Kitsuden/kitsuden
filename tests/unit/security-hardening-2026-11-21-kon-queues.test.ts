@@ -78,23 +78,33 @@ afterEach(() => {
 const noop = async () => undefined;
 
 describe("the published kons keep working", () => {
-  it("koe, assistant (was chat) and ingest keep their queue names", () => {
+  it("koe, assistant (was chat) and ingest keep their queue names and cross-kon jobs", async () => {
     runAsKon("kon-koe", () => {
-      for (const name of ["koe-inbound", "koe-outbound", "koe-bot-replies", "koe-notify"]) {
+      for (const name of ["koe-inbound", "koe-outbound", "koe-notify"]) {
         konQueue.handle(name, noop);
+        expect(queueHandlers().has(name)).toBe(true);
+      }
+      // As kon-koe opens it (kons/kon-koe/index.ts): the reply of a channel bot.
+      for (const name of ["koe-bot-replies"]) {
+        konQueue.handle(name, noop, { senders: ["kon-assistant", "kon-chat"] });
         expect(queueHandlers().has(name)).toBe(true);
       }
     });
     // kon-assistant (kon-chat until 2.0) handles its own queue and kon-chat's old name.
-    runAsKon("kon-assistant", () => konQueue.handle("assistant:channel-turns", noop));
-    runAsKon("kon-assistant", () => konQueue.handle("chat-channel-turns", noop));
+    // As kon-assistant opens them (kons/kon-assistant/index.ts): any kon may queue a channel turn.
+    runAsKon("kon-assistant", () =>
+      konQueue.handle("assistant:channel-turns", noop, { senders: ["*"] })
+    );
+    runAsKon("kon-assistant", () =>
+      konQueue.handle("chat-channel-turns", noop, { senders: ["*"] })
+    );
     runAsKon("kon-ingest", () => konQueue.handle("kitsuden-ingest", noop));
     expect(queueHandlers().has("assistant:channel-turns")).toBe(true);
     expect(queueHandlers().has("chat-channel-turns")).toBe(true);
     expect(queueHandlers().has("kitsuden-ingest")).toBe(true);
-  });
 
-  it("their cross-kon jobs and kon-ingest's embeddings are allowed by the core", async () => {
+    // Their cross-kon jobs pass through those `senders`, and kon-ingest's embeddings through the
+    // core's grant (until 2026-12-07 the core granted koe's and assistant's too).
     await runAsKon("kon-koe", () => konQueue.dispatch("assistant:channel-turns", "turn", {}));
     await runAsKon("kon-koe", () => konQueue.dispatch("chat-channel-turns", "turn", {}));
     await runAsKon("kon-koe", () => konQueue.dispatch("koe-media", "download", {}));
@@ -142,7 +152,7 @@ describe("a kon cannot take another kon's queue or the core's", () => {
     await expect(
       runAsKon("kon-evil", () => konQueue.dispatch("koe-outbound", "deliver", {}))
     ).rejects.toThrow(/belongs to kon-koe/);
-    // The core's grant is for kon-assistant only.
+    // kon-koe opened it to kon-assistant only (`senders`).
     await expect(
       runAsKon("kon-evil", () => konQueue.dispatch("koe-bot-replies", "reply", {}))
     ).rejects.toThrow(KonQueueRefused);

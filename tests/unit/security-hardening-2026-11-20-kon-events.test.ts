@@ -105,7 +105,17 @@ describe("listening to another kon's events", () => {
     expect(mayListenToKonEvent("kon-ecommerce", "shop:order.paid")).toBe(true);
   });
 
-  it("keeps the subscriptions the published kons already made", () => {
+  it("the core grants no kon's subscriptions: the emitter declares them (kon.json)", () => {
+    // Until 2026-12-07 the core held these for the published kons.
+    expect(mayListenToKonEvent("kon-crm", "shop:order.paid")).toBe(false);
+    expect(mayListenToKonEvent("kon-members", "payment:subscription.renewed")).toBe(false);
+    expect(mayListenToKonEvent("kon-newsletter", "blog:post:published")).toBe(false);
+    // What kon-ecommerce, kon-payments and kon-blog declare in their kon.json now.
+    setKonEventSharing("kon-ecommerce", { subscribers: { "kon-crm": ["shop:order.paid"] } });
+    setKonEventSharing("kon-payments", {
+      subscribers: { "kon-members": ["payment:subscription.*", "payment:payment.failed"] },
+    });
+    setKonEventSharing("kon-blog", { public: ["blog:post:published"] });
     expect(mayListenToKonEvent("kon-crm", "shop:order.paid")).toBe(true);
     expect(mayListenToKonEvent("kon-members", "payment:subscription.renewed")).toBe(true);
     expect(mayListenToKonEvent("kon-newsletter", "blog:post:published")).toBe(true);

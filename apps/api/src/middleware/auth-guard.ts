@@ -235,8 +235,15 @@ export interface GateRule {
   prefix: string;
   /** Empty = all methods. */
   methods?: string[];
-  /** If present, besides the prefix the path has to match this. */
+  /**
+   * If present, besides the prefix the path has to match this. Tested on the whole path, or on
+   * the path relative to `mount` when the rule has one (a kon's own rule, from its kon.json).
+   */
   pattern?: RegExp;
+  /** The kon that declared this rule in its kon.json (`http.gates`); `undefined` for the core's. */
+  konId?: string;
+  /** Where that kon is mounted: its `pattern` is tested on what follows (`/` for the mount itself). */
+  mount?: string;
   /**
    * `admin` by default. `session`: any account with a session (or an agent
    * that can act as a user here, see `agent-as-user.ts`); for kons that
@@ -330,8 +337,7 @@ export const ADMIN_ONLY_ROUTES: GateRule[] = [
   { prefix: "/api/mail" },
   { prefix: "/api/runs" },
 
-  // ── Site content (active kons): written by the team ──
-  { prefix: "/api/blog", methods: WRITE, role: "staff" },
+  // ── Site content of the core's own kons: written by the team ──
   {
     prefix: "/api/page-builder",
     methods: WRITE,
@@ -339,67 +345,14 @@ export const ADMIN_ONLY_ROUTES: GateRule[] = [
     agentScope: SCOPE_CONTENT,
   },
   { prefix: "/api/media", methods: WRITE, role: "staff" },
-  // The editorial layer of a game's blocks (Inti). BEFORE the
-  // general `/api/games` rule: the first match wins, and the general one does not accept
-  // the content scope (with it you cannot change the slug or delete a game).
-  {
-    prefix: "/api/games",
-    methods: ["PATCH"],
-    pattern: /^\/api\/games\/[^/]+\/blocks\/[^/]+\/editorial\/?$/,
-    role: "staff",
-    agentScope: SCOPE_CONTENT,
-  },
-  {
-    prefix: "/api/games",
-    methods: ["PUT"],
-    pattern: /^\/api\/games\/[^/]+\/blocks\/order\/?$/,
-    role: "staff",
-    agentScope: SCOPE_CONTENT,
-  },
-  { prefix: "/api/games", methods: WRITE, role: "staff" },
-  { prefix: "/api/streamers", methods: WRITE, role: "staff" },
-  { prefix: "/api/esports/pro-matches", methods: WRITE, role: "staff" },
-  // Game definitions and simulator catalog (not each
-  // user's decks and matches): PUT /games, POST /games/:slug/cards and /sync-catalog.
-  {
-    prefix: "/api/cardsim/games",
-    methods: WRITE,
-    pattern: /^\/api\/cardsim\/games(\/[^/]+\/(cards|sync-catalog))?\/?$/,
-    role: "staff",
-  },
-  { prefix: "/api/autobattler/sets/import", role: "staff" },
-  // The blog stores the whole source row (any table) and returns it here.
-  { prefix: "/api/blog/source", role: "staff", withoutKonScope: true },
 
-  // ── Internal kons (CRM, HR, bookings…) ──
-  // Their routes treated "having an account" as "being on the team" (and some read
-  // personal data without a session). Reviewed in the security round of
-  // 2026-10-15 and measured with `scripts/authorization-matrix.ts --without-patches`:
-  //   - conta, agile, dms, vlkr and payments/portal authorize
-  //     themselves (policies + their own RLS) and are no longer here;
-  //   - the CRM has no per-organization isolation: it belongs to the whole team;
-  //   - DMS files go to the PUBLIC store of /media with a
-  //     permanent URL: admin only until the core has a private store.
-  //   - bookings and directory (owner's decision, phase
-  //     D fixes, 2026-10-25): open to anyone with a SESSION, and their policies
-  //     and RLS decide. In booking each user books and sees THEIR bookings, and the team
-  //     (admin + editor, decision of 2026-10-26) manages rooms and all
-  //     bookings (only admin deletes rooms); in the directory each employee edits
-  //     the PERSONAL fields of THEIR record (not position, department, manager…:
-  //     kon-directory/directory.routes.ts, its personal-fields list, and the trigger
-  //     of migration 0002) and admin manages the rest. An anonymous user gets 401:
-  //     before this they reached neither of the two.
-  //   In all of these, an agent with the scope of the WHOLE kon (`crm:*`,
-  //   `kon:crm:*`) passes the gate of ITS kon: `openedKonByScope`.
-  // Except `/api/crm/public/`: a website's forms and the client portal have no account behind them.
-  // Those operations declare `access: "public"`, run narrow and are rate limited (kon-crm/crm.public.ts).
-  { prefix: "/api/crm", role: "staff", pattern: /^\/api\/crm(?!\/public(\/|$))/ },
-  { prefix: "/api/directory", role: "session" },
-  { prefix: "/api/booking", role: "session" },
-  {
-    prefix: "/api/dms",
-    pattern: /^\/api\/dms\/(versions\/[^/]+\/files|files\/[^/]+\/download)\/?$/,
-  },
+  // ── Kons outside the core ──
+  // Each declares its own rules in its kon.json (`http.gates`); `registerKonGates` appends them here
+  // when the kon is mounted or reserved (lib/kon-http.ts). Until 2026-12-07 the core held them:
+  // blog, games, streamers, esports, cardsim, autobattler, crm, directory, booking and dms. The
+  // reasons are kept with each kon's declaration (the 2026-10-12 audit: any account could rewrite
+  // the blog; the 2026-10-15 security round for the internal kons; the 2026-10-25 decision for
+  // booking and directory).
 ];
 
 /** Those mounted before the global session middleware (see `requireRole`). */
@@ -429,7 +382,7 @@ export function ruleFor(rules: readonly GateRule[], method: string, path: string
       (r) =>
         coversPrefix(r.prefix, clean) &&
         (!r.methods || r.methods.includes(m)) &&
-        (!r.pattern || r.pattern.test(clean))
+        (!r.pattern || r.pattern.test(r.mount ? clean.slice(r.mount.length) || "/" : clean))
     ) ?? null
   );
 }

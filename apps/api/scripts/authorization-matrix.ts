@@ -117,28 +117,26 @@ const check = args.includes("--check");
   console.log(`[matrix] ${ids.size} kons turned on in 'modules'`);
 }
 
-// `--without-patches`: removes from ADMIN_ONLY_ROUTES the prefixes of kons that are only
-// there as a patch and measures ONLY those routes, to see what the kon
-// authorizes by itself (what would be left open if the gate is removed).
-const PATCHED_PREFIXES = [
-  "/api/crm",
-  "/api/conta",
-  "/api/directory",
-  "/api/dms",
-  "/api/agile",
-  "/api/booking",
-  "/api/vlkr",
-  "/api/payments/portal",
-];
+// `--without-patches`: removes the gates the kons declare in their kon.json (`http.gates`,
+// lib/kon-http.ts) and measures ONLY the routes under them, to see what each kon authorizes by
+// itself (what would be left open without its gate). The gates are registered as the kons load,
+// so they are removed after the app is imported. Until 2026-12-07 this was a list of kon prefixes.
 const withoutPatches = args.includes("--without-patches");
+
+const { app } = await import("../src/index");
+const patchedPrefixes: string[] = [];
 if (withoutPatches) {
   const { ADMIN_ONLY_ROUTES } = await import("../src/middleware/auth-guard");
   for (let i = ADMIN_ONLY_ROUTES.length - 1; i >= 0; i--) {
-    if (PATCHED_PREFIXES.includes(ADMIN_ONLY_ROUTES[i]!.prefix)) ADMIN_ONLY_ROUTES.splice(i, 1);
+    const rule = ADMIN_ONLY_ROUTES[i]!;
+    if (!rule.konId) continue;
+    patchedPrefixes.push(rule.prefix);
+    ADMIN_ONLY_ROUTES.splice(i, 1);
   }
+  console.log(
+    `[matrix] without the kons' gates: ${[...new Set(patchedPrefixes)].join(", ") || "none"}`
+  );
 }
-
-const { app } = await import("../src/index");
 const { clearInMemoryReserve } = await import("../src/lib/rate-limiter");
 const { isPgMem } = await import("../src/db");
 const { auth } = await import("../src/lib/auth");
@@ -250,7 +248,7 @@ const routes = routeKeys(
 ).filter(
   (key) =>
     !withoutPatches ||
-    PATCHED_PREFIXES.some((p) => {
+    patchedPrefixes.some((p) => {
       const path = key.split(" ")[1]!;
       return path === p || path.startsWith(`${p}/`);
     })

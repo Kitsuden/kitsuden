@@ -10,6 +10,7 @@ import {
   bodyLimit,
   datasetImportMaxBytes,
   hasOwnLimit,
+  registerOwnLimit,
   MEDIA_UPLOAD_MAX_BYTES,
   routeLimits,
 } from "../../apps/api/src/lib/body-limit";
@@ -31,7 +32,9 @@ describe("bodyLimit", () => {
     ).toBe(200);
   });
 
-  it("the kons' upload prefixes use their own limit", async () => {
+  it("a kon's own-limit prefix (kon.json `http.ownBodyLimit`) uses its own limit", async () => {
+    expect(hasOwnLimit("/api/dms/upload")).toBe(false);
+    registerOwnLimit("/api/dms");
     expect(hasOwnLimit("/api/dms/upload")).toBe(true);
     expect(hasOwnLimit("/api/dmsx")).toBe(false);
     expect(

@@ -28,6 +28,11 @@ import {
   ADMIN_ONLY_ROUTES,
 } from "../../apps/api/src/middleware/auth-guard";
 
+import { registerKonHttpGates } from "./fixtures/kon-http-gates";
+
+// The kons' own gates, from their kon.json (until 2026-12-07 they were in the core's list).
+beforeAll(registerKonHttpGates);
+
 type Role = "admin" | "editor" | "user" | null;
 
 const KONS: [string, string][] = [

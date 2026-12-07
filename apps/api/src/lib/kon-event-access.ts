@@ -16,9 +16,8 @@
  *          (`CORE_EVENT_NAMESPACES`). Another kon's event is delivered only
  *          when the emitting kon allows it: `events.public` (any kon) or
  *          `events.subscribers["<listener id>"]`, declared in `defineKon` or
- *          kon.json. Two built-in lists keep what worked before working:
- *          `DEFAULT_PUBLIC_EVENTS` and `LEGACY_EVENT_GRANTS`. Otherwise the
- *          handler is not called and the refusal is logged once per pair.
+ *          kon.json. Otherwise the handler is not called and the refusal is
+ *          logged once per pair.
  *
  * The check runs at DELIVERY, not only at subscription: the emitting kon may
  * load after the listener, and its declaration is what decides.
@@ -77,32 +76,10 @@ export const KON_EVENT_NAMESPACE_ALIASES: Readonly<Record<string, readonly strin
   "kon-payments": ["payment"],
 };
 
-/** Events any kon may hear, whatever the emitter declares: what is already public. */
-export const DEFAULT_PUBLIC_EVENTS: readonly string[] = [
-  // A published post is public content; kon-newsletter's auto-send listens to it.
-  "blog:post:published",
-];
-
-/**
- * The cross-kon subscriptions the published kons made before emitters could
- * declare who may listen, by listener. Each entry is an event a kon in
- * Kitsuden/kitsuden-kons hears today. New subscriptions go in the emitting
- * kon's `events.public` or `events.subscribers`, not here; an entry can go
- * once the emitter declares it.
- */
-export const LEGACY_EVENT_GRANTS: Readonly<Record<string, readonly string[]>> = {
-  "kon-crm": [
-    "shop:order.paid",
-    "payment:payment.succeeded",
-    "payment:payment.refunded",
-    "newsletter:member.subscribed",
-    "newsletter:address.suppressed",
-    "newsletter:address.unsuppressed",
-  ],
-  "kon-ecommerce": ["payment:payment.succeeded", "payment:payment.refunded", "crm:quote.accepted"],
-  "kon-members": ["payment:subscription.*", "payment:payment.failed", "payment:payment.refunded"],
-  "kon-newsletter": ["crm:address.suppressed", "crm:address.unsuppressed"],
-};
+// Until 2026-12-07 two lists here named published kons: `DEFAULT_PUBLIC_EVENTS`
+// (`blog:post:published`) and `LEGACY_EVENT_GRANTS` (what kon-crm, kon-ecommerce, kon-members and
+// kon-newsletter heard). Their emitters now declare them in kon.json (`events.public`,
+// `events.subscribers`), so the core holds no kon's subscriptions.
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Who owns a namespace, and what its owner shares
@@ -197,8 +174,6 @@ export function mayListenToKonEvent(konId: string, name: unknown): boolean {
   if (konEventNamespaces(konId).includes(namespace)) return true;
   const matches = (list: readonly string[] | undefined) =>
     (list ?? []).some((pattern) => matchesKonEventPattern(pattern, name));
-  if (matches(DEFAULT_PUBLIC_EVENTS)) return true;
-  if (matches(LEGACY_EVENT_GRANTS[konId])) return true;
   const owner = namespaceOwner(namespace);
   const shared = sharedBy(owner);
   if (!shared) return false;

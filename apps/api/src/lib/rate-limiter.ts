@@ -254,15 +254,8 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
     failClosed: true,
   },
 
-  // Members' magic link: anonymous, creates the member row and sends an
-  // email to whatever address is given. Without this, 300/min per IP of emails to
-  // third parties (mailbox bombing and damage to the sending domain's reputation).
-  "/api/members/signin": {
-    limit: 5,
-    window: 3600,
-    message: "Too many sign-in links requested. Try again later.",
-    failClosed: true,
-  },
+  // kon-members' magic link (`/api/members/signin`, 5 per hour, fail-closed) is declared by the kon
+  // (`rateLimits` in its definition); until 2026-12-07 it was here.
 
   // A public route that WRITES (one view per call): a reader does not pass a few per minute, and
   // the general 300/min, meant for reading, would let a loop inflate the counters.
