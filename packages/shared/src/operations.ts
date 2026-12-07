@@ -354,12 +354,14 @@ export interface KonOperation<
    */
   unpaginated?: string;
   /**
-   * The outside service the handler calls before it answers, by a short name: `vlkr`,
-   * `stripe`, `startgg`, `storage`. Only for a call made WHILE answering (a queued job or an
-   * event handler does not count). It adds `KITSUDEN_E_BAD_GATEWAY` (502) to the errors: an
-   * agent learns that a 502 is that service, not Kitsuden, and may retry. Published as
-   * `x-kitsuden-operation.upstream`. Contract fuzzing (`apps/api/scripts/schemathesis.ts`)
-   * leaves these operations out: CI has none of those services, so it would only test the 502.
+   * The outside service the handler calls before it answers, by a short name (`vlkr`, `stripe`,
+   * `discord`), or by its role when the site picks the provider (`payment-provider`). Only a call
+   * made WHILE answering: a queued job, an event handler or work after the response does not count,
+   * and neither do the services the core provides (storage, the LLM, embeddings), which the core
+   * answers for. It adds `KITSUDEN_E_BAD_GATEWAY` (502) to the errors: an agent learns that a 502 is
+   * that service, not Kitsuden, and may retry. Published as `x-kitsuden-operation.upstream`.
+   * Contract fuzzing (`apps/api/scripts/schemathesis.ts`) leaves these operations out: CI has none
+   * of those services, so it would only test the 502.
    */
   upstream?: string;
   /** MCP exposure (yes by default). */
