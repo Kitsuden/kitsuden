@@ -19,7 +19,7 @@
     Minus,
   } from "lucide-svelte";
 
-  import { Button } from "$lib/tallao";
+  import { Button } from "tallao";
 
   interface Props {
     value?: string;

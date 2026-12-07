@@ -10,7 +10,7 @@
     TableRow,
     TableHead,
     TableCell,
-  } from "$lib/tallao";
+  } from "tallao";
   import { t } from "$lib/i18n";
   import { Plus, RefreshCw } from "lucide-svelte";
   import { onMount } from "svelte";

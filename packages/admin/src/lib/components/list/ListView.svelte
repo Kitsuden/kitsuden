@@ -55,8 +55,8 @@
     type DataDensity,
     type DataSort,
     type SavedView,
-  } from "$lib/tallao";
-  import { viewTransition } from "$lib/tallao/motion";
+  } from "tallao";
+  import { viewTransition } from "tallao/motion";
 
   import ImportDialog from "./ImportDialog.svelte";
   import ListCell from "./ListCell.svelte";

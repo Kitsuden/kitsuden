@@ -57,7 +57,7 @@
     KpiCard,
     Skeleton,
     Timeline,
-  } from "$lib/tallao";
+  } from "tallao";
 
   const DAYS = 14;
   const admin = $derived(isAdmin());

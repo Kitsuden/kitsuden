@@ -17,11 +17,11 @@
     SaveBar,
     Select,
     Skeleton,
-  } from "$lib/tallao";
+  } from "tallao";
   import { t } from "$lib/i18n";
   import { UserX } from "lucide-svelte";
   import { onMount } from "svelte";
-  import { toast } from "$lib/tallao";
+  import { toast } from "tallao";
 
   import { isAdmin } from "$lib/auth.svelte";
   import { getAgentSponsor, setAgentSponsor } from "$lib/services/agents";

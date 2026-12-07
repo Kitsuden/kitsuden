@@ -14,7 +14,7 @@
   import ListView from "$lib/components/list/ListView.svelte";
   import { t } from "$lib/i18n";
   import { memorySource, type Row } from "$lib/list/source";
-  import { Button, MenuItem } from "$lib/tallao";
+  import { Button, MenuItem } from "tallao";
 
   import { postRow } from "./posts";
 

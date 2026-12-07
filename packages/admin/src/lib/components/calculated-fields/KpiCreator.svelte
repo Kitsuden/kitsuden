@@ -38,7 +38,7 @@
     Progress,
     Select,
     ToggleGroup,
-  } from "$lib/tallao";
+  } from "tallao";
 
   import FormulaBuilder from "./FormulaBuilder.svelte";
 

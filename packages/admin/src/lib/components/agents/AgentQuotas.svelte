@@ -15,10 +15,10 @@
     Progress,
     SaveBar,
     Skeleton,
-  } from "$lib/tallao";
+  } from "tallao";
   import { t } from "$lib/i18n";
   import { onMount } from "svelte";
-  import { toast } from "$lib/tallao";
+  import { toast } from "tallao";
   import { getAgentQuotas, setAgentQuotas } from "$lib/services/agents";
   import type { AgentQuotas } from "$lib/types/agents";
 

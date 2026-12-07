@@ -1,6 +1,6 @@
 <script lang="ts">
   import Page from "$lib/components/layout/Page.svelte";
-  import { Alert, toast } from "$lib/tallao";
+  import { Alert, toast } from "tallao";
   import { t } from "$lib/i18n";
   import type { DatasetDefinition } from "@kitsuden/shared";
 

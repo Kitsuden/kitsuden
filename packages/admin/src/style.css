@@ -140,7 +140,7 @@
   }
 
   /**
-   * tallao (src/lib/tallao) is themed by `--ta-*` variables. Each one reads the admin's
+   * tallao (the `tallao` npm package) is themed by `--ta-*` variables. Each one reads the admin's
    * `--kitsuden-*` variable, the same mapping as tallao's ThemeScope, so the mocha/latte
    * themes and a grimoire's theme (set as inline variables on <html> by theme.svelte.ts)
    * repaint tallao's components too. tallao's own tokens.css and base.css are not

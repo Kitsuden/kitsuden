@@ -38,7 +38,7 @@
     Tooltip,
     type SidebarGroup,
     type SidebarItem,
-  } from "$lib/tallao";
+  } from "tallao";
 
   import CommandCenter from "./CommandCenter.svelte";
   import NavIcon from "./NavIcon.svelte";

@@ -76,7 +76,7 @@
     Input,
     Dialog,
     Textarea,
-  } from "$lib/tallao";
+  } from "tallao";
   import AutoSaveIndicator from "$lib/components/admin/AutoSaveIndicator.svelte";
   import { autosaveStore } from "$lib/states/autosave.svelte";
   import type { ApiError, BlogCategory } from "$lib/api";

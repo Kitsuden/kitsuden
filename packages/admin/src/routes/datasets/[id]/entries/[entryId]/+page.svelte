@@ -5,7 +5,7 @@
   import { t } from "$lib/i18n";
   import { loadDataset } from "$lib/list/dataset-loader";
   import { datasetSource, type RecordSource } from "$lib/list/source";
-  import { EmptyState, Skeleton } from "$lib/tallao";
+  import { EmptyState, Skeleton } from "tallao";
 
   import { page } from "$app/state";
 

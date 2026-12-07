@@ -51,7 +51,7 @@
     toast,
     type DescriptionItem,
     type TabItem,
-  } from "$lib/tallao";
+  } from "tallao";
 
   import { goto } from "$app/navigation";
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Badge, Button } from "$lib/tallao";
+  import { Badge, Button } from "tallao";
   import { t } from "$lib/i18n";
   import {
     LayoutGrid,
@@ -18,7 +18,7 @@
     AlertTriangle,
     Minus,
   } from "lucide-svelte";
-  import { rise } from "$lib/tallao/motion";
+  import { rise } from "tallao/motion";
 
   import { createBlock, getBlockDef, type PageBlock, type BlockType } from "../../../types/blocks";
 

@@ -52,9 +52,5 @@ packages/sdk/openapi/
 packages/sdk/tests/fixtures/
 packages/sdk-python/tests/fixtures/
 
-# tallao, copied by scripts/sync-tallao.mjs (`pnpm sync:tallao`). Its style is tallao's,
-# and a file nobody edits by hand is regenerated, not reformatted.
-packages/admin/src/lib/tallao/
-
 # Copied verbatim by `kitsuden make kon --standalone` (placeholders like __KON_SLUG__).
 packages/cli/templates/kons-repo/

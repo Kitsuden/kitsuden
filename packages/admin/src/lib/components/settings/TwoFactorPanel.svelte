@@ -22,7 +22,7 @@
     CardTitle,
     Input,
     Label,
-  } from "$lib/tallao";
+  } from "tallao";
 
   import {
     getUser,

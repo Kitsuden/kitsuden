@@ -52,7 +52,7 @@
     Spinner,
     Tabs,
     type TabItem,
-  } from "$lib/tallao";
+  } from "tallao";
 
   import { api } from "$lib/api";
 

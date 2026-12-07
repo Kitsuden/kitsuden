@@ -30,7 +30,7 @@
     Skeleton,
     Switch,
     toast,
-  } from "$lib/tallao";
+  } from "tallao";
 
   interface Props {
     konId: string;

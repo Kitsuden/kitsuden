@@ -63,7 +63,7 @@
     Textarea,
     toast,
     type DescriptionItem,
-  } from "$lib/tallao";
+  } from "tallao";
   import type {
     FieldEvidence,
     Proposal,

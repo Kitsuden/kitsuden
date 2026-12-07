@@ -2,7 +2,7 @@
   import { t } from "$lib/i18n";
   import { Video, Check, ExternalLink } from "lucide-svelte";
 
-  import { Alert, Card, Input, Label, Spinner } from "$lib/tallao";
+  import { Alert, Card, Input, Label, Spinner } from "tallao";
 
   import { api } from "$lib/api";
 

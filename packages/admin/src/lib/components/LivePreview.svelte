@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t, localeFormat } from "$lib/i18n";
-  import { Button } from "$lib/tallao";
+  import { Button } from "tallao";
   import { Monitor, Tablet, Smartphone } from "lucide-svelte";
   import { renderBlocks } from "@kitsuden/shared";
 

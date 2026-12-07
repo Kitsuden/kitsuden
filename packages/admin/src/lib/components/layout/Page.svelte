@@ -17,7 +17,7 @@
 
   import type { Crumb } from "$lib/nav";
   import { pageMeta } from "$lib/page-meta.svelte";
-  import { PageHeader } from "$lib/tallao";
+  import { PageHeader } from "tallao";
 
   import { page } from "$app/state";
 

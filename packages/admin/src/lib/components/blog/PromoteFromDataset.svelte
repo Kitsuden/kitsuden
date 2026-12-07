@@ -14,7 +14,7 @@
   import { onDestroy } from "svelte";
 
   import { api } from "$lib/api";
-  import { Alert, Badge, Button, Dialog, EmptyState, SearchInput, Spinner } from "$lib/tallao";
+  import { Alert, Badge, Button, Dialog, EmptyState, SearchInput, Spinner } from "tallao";
 
   // ─── Types ──────────────────────────────────────────
   interface Dataset {

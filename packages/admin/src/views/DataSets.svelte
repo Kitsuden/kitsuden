@@ -8,7 +8,7 @@
   import { t } from "$lib/i18n";
   import { memorySource, type Row } from "$lib/list/source";
   import { datasetStore } from "$lib/states/datasets.svelte";
-  import { Button, MenuItem } from "$lib/tallao";
+  import { Button, MenuItem } from "tallao";
 
   import { goto } from "$app/navigation";
 

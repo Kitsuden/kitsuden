@@ -8,7 +8,7 @@
 
   import { localeFormat, t } from "$lib/i18n";
   import type { ListField } from "$lib/list/model-filters";
-  import { Badge } from "$lib/tallao";
+  import { Badge } from "tallao";
 
   const {
     field,

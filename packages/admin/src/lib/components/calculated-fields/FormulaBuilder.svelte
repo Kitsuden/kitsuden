@@ -19,7 +19,7 @@
     Check,
   } from "lucide-svelte";
 
-  import { Button, Card, Textarea } from "$lib/tallao";
+  import { Button, Card, Textarea } from "tallao";
 
   import { evaluateFormula } from "./evaluate";
   import { FORMULA_FUNCTIONS, FORMULA_OPERATORS } from "./index";

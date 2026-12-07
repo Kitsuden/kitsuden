@@ -2,7 +2,7 @@
   import Page from "$lib/components/layout/Page.svelte";
   import { page } from "$app/state";
   import { confirmDialog } from "$lib/confirm.svelte";
-  import { toast } from "$lib/tallao";
+  import { toast } from "tallao";
   import { t, localeFormat } from "$lib/i18n";
   import {
     Key,
@@ -61,7 +61,7 @@
     Tabs,
     Textarea,
     type TabItem,
-  } from "$lib/tallao";
+  } from "tallao";
 
   const API_URL = import.meta.env.VITE_API_URL ?? "";
 

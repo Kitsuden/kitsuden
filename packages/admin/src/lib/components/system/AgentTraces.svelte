@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Alert, Button, Card, EmptyState, SearchInput, Spinner } from "$lib/tallao";
+  import { Alert, Button, Card, EmptyState, SearchInput, Spinner } from "tallao";
   import { t, localeFormat } from "$lib/i18n";
   import { Activity, Bot, Clock, Coins } from "lucide-svelte";
   import { onMount } from "svelte";

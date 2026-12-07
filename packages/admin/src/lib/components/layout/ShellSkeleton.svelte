@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { t } from "$lib/i18n";
-  import { Skeleton } from "$lib/tallao";
+  import { Skeleton } from "tallao";
 </script>
 
 <div class="kitsuden-boot" role="status" aria-busy="true" data-testid="shell-skeleton">

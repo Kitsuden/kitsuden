@@ -21,7 +21,7 @@
     TableHeader,
     TableRow,
     toast,
-  } from "$lib/tallao";
+  } from "tallao";
 
   import { listConnections, revokeConnection, type OAuthConnection } from "$lib/services/oauth";
 

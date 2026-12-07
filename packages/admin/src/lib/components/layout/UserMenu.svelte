@@ -8,7 +8,7 @@
   import { signOut, type AuthUser } from "$lib/auth.svelte";
   import { getLocale, setLocale, t } from "$lib/i18n";
   import { LANGUAGES } from "$lib/i18n/locale.svelte";
-  import { Avatar, Button, DropdownMenu, MenuItem, MenuLabel, MenuSeparator } from "$lib/tallao";
+  import { Avatar, Button, DropdownMenu, MenuItem, MenuLabel, MenuSeparator } from "tallao";
   import { currentTheme, setTheme, themes } from "$lib/theme.svelte";
 
   const API_URL = import.meta.env.VITE_API_URL ?? "";

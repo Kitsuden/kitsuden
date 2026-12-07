@@ -5,12 +5,12 @@
   API: /api/v1/agents/:id/versions (apps/api/src/lib/agent-versions.ts).
 -->
 <script lang="ts">
-  import { Button, Skeleton } from "$lib/tallao";
+  import { Button, Skeleton } from "tallao";
   import { t } from "$lib/i18n";
   import { formatDateTime } from "$lib/utils";
   import { History, RotateCcw } from "lucide-svelte";
   import { onMount } from "svelte";
-  import { toast } from "$lib/tallao";
+  import { toast } from "tallao";
 
   import { isAdmin } from "$lib/auth.svelte";
   import {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button } from "$lib/tallao";
+  import { Button } from "tallao";
   import { t } from "$lib/i18n";
   /**
    * BlockPicker.svelte — Grid of available blocks to add

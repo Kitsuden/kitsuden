@@ -103,9 +103,6 @@ function internalLinks(): Link[] {
   ];
 
   for (const file of listFiles(base, ".svelte", ".ts")) {
-    // The vendored kit's header comments carry usage examples (`href: "/users/ana"`):
-    // they are documentation of tallao, not links of the panel.
-    if (file.split(/[\\/]/).join("/").includes("/lib/tallao/")) continue;
     // A test names made-up paths ("/a", "/x") as fixtures.
     if (file.endsWith(".test.ts")) continue;
     const source = readFileSync(file, "utf-8");

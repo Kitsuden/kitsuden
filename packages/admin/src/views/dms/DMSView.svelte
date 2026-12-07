@@ -32,7 +32,7 @@
     Textarea,
     toast,
     type TabItem,
-  } from "$lib/tallao";
+  } from "tallao";
   import ViewPage from "$lib/components/admin/ViewPage.svelte";
   import { t as tr, localeFormat } from "$lib/i18n";
   /**
