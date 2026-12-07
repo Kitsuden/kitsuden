@@ -33,14 +33,14 @@
     "@kitsuden/codegen": "workspace:*",
     "chalk": "^5.3.0",
     "commander": "^12.0.0",
-    "diff": "^5.2.0",
+    "diff": "^9.0.0",
     "drizzle-orm": "^0.45.4",
     "execa": "^10.2.1",
     "fs-extra": "^11.4.1",
     "inquirer": "^9.2.0",
     "node-fetch": "^3.3.2",
-    "ora": "^8.0.0",
-    "postgres": "^4.1.1"
+    "ora": "^10.0.0",
+    "postgres": "^4.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
