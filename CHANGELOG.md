@@ -274,7 +274,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - **The core no longer names the kons of Kitsuden/kitsuden-kons.** Their rules move into each
-  kon, so the kons need their release from the same date, and the core goes first:
+  kon. Until the kons' releases from the same date are the oldest supported, the core keeps a
+  copy of the former rules in `lib/kon-legacy-declarations.ts` and applies one only to a kon that
+  declares nothing of that kind (no `http` in its kon.json, no `events.public` or
+  `events.subscribers`, no limit of its own on kon-members' `/signin`), with a warning. An older
+  kon on this core keeps its gates, body limits, sign-in limit and event grants:
   - the role gates of blog, games, streamers, esports, cardsim, autobattler, crm, directory,
     booking and dms leave `ADMIN_ONLY_ROUTES`. Each kon declares them in `http.gates`, so the
     behaviour is the same. One rule is tighter: the blog's `/source` rule now comes before its
@@ -387,6 +391,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **A kon that is off cannot gate or lift the body limit of a route that is not its own.** The
+  gates and own body-limit paths of a kon reserved for activation without a restart were
+  registered at its candidate mounts before those were checked: a kon.json with
+  `"mount": { "path": "/api" }` and `"http": { "ownBodyLimit": ["/"] }` lifted the body limit of
+  the whole API, and a gate there could close `/api/auth`. `registerKonHttp` now refuses any mount
+  that is not `/api/<segment>…`, and a kon that is off is reserved, gates included, only at mounts
+  that pass that check and that neither the core nor a loaded kon serves
+  (`reservableMountRoutes` in `lib/deferred-kons.ts`).
 - The API documentation viewers (`/api/docs`, `/api/docs/modern`) loaded their code from jsDelivr
   with no pinned version, on pages where people paste tokens. The API now serves pinned copies
   itself, downloaded and verified by `scripts/docs-viewers.mjs` (npm tarball integrity, then SRI per

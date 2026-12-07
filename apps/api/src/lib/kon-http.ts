@@ -39,6 +39,8 @@
 import { ADMIN_ONLY_ROUTES, SCOPE_CONTENT, type GateRule } from "../middleware/auth-guard";
 
 import { registerOwnLimit } from "./body-limit";
+import { konMountPathProblem } from "./installed-kons";
+import { LEGACY_KON_HTTP, warnLegacyKonDeclaration } from "./kon-legacy-declarations";
 
 export interface KonGateDeclaration {
   /** Relative to the kon's mount: `/` is the whole kon, `/source` covers `/source` and below. */
@@ -158,9 +160,22 @@ export function konGateRules(
 /**
  * Applies a kon's `http` section at each of its mounts (current, former, or the candidates of a
  * kon reserved for hot activation). Registering the same kon again replaces its rules. Throws
- * when the declaration does not validate: the caller does not mount the kon.
+ * when the declaration does not validate, or when a mount is not `/api/<segment>…`
+ * (`konMountPathProblem`): `/api` with `ownBodyLimit: ["/"]` would lift the body limit of the
+ * whole API, and a gate there would close the core's routes. The caller does not mount the kon.
+ *
+ * A kon whose kon.json has no `http` gets what the core held for it before kons declared it
+ * (lib/kon-legacy-declarations.ts), so a new core with an old kon does not open its routes.
  */
 export function registerKonHttp(konId: string, mounts: readonly string[], http: unknown): void {
+  for (const mount of mounts) {
+    const mountProblem = konMountPathProblem(konId, mount);
+    if (mountProblem) throw new Error(mountProblem);
+  }
+  if (http === undefined && LEGACY_KON_HTTP[konId]) {
+    warnLegacyKonDeclaration(konId, "http in its kon.json");
+    http = LEGACY_KON_HTTP[konId];
+  }
   const problem = konHttpProblem(konId, http);
   if (problem) throw new Error(problem);
   forgetKonHttp(konId);

@@ -39,6 +39,8 @@ import {
   type KonEventsDeclaration,
 } from "@kitsuden/shared";
 
+import { LEGACY_KON_EVENTS } from "./kon-legacy-declarations";
+
 /**
  * Namespaces the core emits in. Any kon may listen to them; no kon may emit
  * in them unless `KON_EVENT_NAMESPACE_ALIASES` gives it one (`kon-datasets`,
@@ -149,9 +151,15 @@ export function forgetKonEventSharing(konId: string): void {
   sharing.delete(konId);
 }
 
+/**
+ * What `owner` shares. A kon that shares nothing (`events.public` and `events.subscribers` both
+ * absent) gets what the core granted for it before kons declared it
+ * (lib/kon-legacy-declarations.ts), so a new core with an old kon keeps its listeners hearing.
+ */
 function sharedBy(owner: string): Pick<KonEventsDeclaration, "public" | "subscribers"> | undefined {
   // `kon-blog` may also have been loaded as `blog`.
-  return sharing.get(owner) ?? sharing.get(shortId(owner));
+  // No warning here: this also runs for an emitter that is not loaded at all.
+  return sharing.get(owner) ?? sharing.get(shortId(owner)) ?? LEGACY_KON_EVENTS[owner];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
