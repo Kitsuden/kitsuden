@@ -56,6 +56,7 @@ import { withTransactionalRLS } from "../middleware/transactional-rls";
 
 import { inProduction } from "./environment";
 import { withHostContext, envForTheKon } from "./host-context";
+import { konMountPathProblem } from "./installed-kons";
 import { registerKonRouter } from "./kon-routes";
 import { announceKon, bindKonContext } from "./kon-setup";
 import { runAsKon } from "./queue-kon-access";
@@ -317,6 +318,42 @@ async function load(kon: DeferredKon): Promise<Hono | null> {
 }
 
 /**
+ * The candidate mounts of a kon that is off which may be reserved: each one shaped
+ * `/api/<segment>…` (`konMountPathProblem`, the check a kon loaded at startup passes), and none
+ * the core or a loaded kon already serves. The loader registers the kon's gates and own body
+ * limits (lib/kon-http.ts) at exactly these, so a kon that is off cannot gate or lift the limit
+ * of a route that is not its own.
+ */
+export function reservableMountRoutes(
+  app: Hono<Record<string, never>>,
+  konId: string,
+  routes: readonly string[]
+): string[] {
+  // Routes the core already occupies. A kon that is off cannot hijack them: its
+  // wildcard would be registered later and lose anyway, but declaring it explicitly
+  // avoids the scare of seeing `/api/media/*` reserved by a kon.
+  const busy = new Set(
+    (app as unknown as { routes: { path: string }[] }).routes.map((r) => r.path)
+  );
+  return [...new Set(routes)].filter((route) => {
+    // A single-segment mount (`/api`) would swallow half the API.
+    const problem = konMountPathProblem(konId, route);
+    if (problem) {
+      console.warn(`  ⚠️  ${konId}: suspicious mount path (${route}); not reserved.`);
+      return false;
+    }
+    const clean = route.replace(/\/+$/, "");
+    if (busy.has(clean) || busy.has(`${clean}/*`)) {
+      // What the core already serves takes precedence. The wildcard would be registered later and
+      // lose anyway, but staying silent would hide a real collision.
+      console.warn(`  ⚠️  ${konId}: ${route} is already taken; not reserved.`);
+      return false;
+    }
+    return true;
+  });
+}
+
+/**
  * Registers the reserved paths. Called at the end of `loadKons()`, when
  * no request has been served yet.
  */
@@ -328,32 +365,10 @@ export function registerDeferredKons(
   if (sharedContext) context = sharedContext;
   if (kons.length === 0) return;
 
-  // Routes the core already occupies. A kon that is off cannot hijack them: its
-  // wildcard would be registered later and lose anyway, but declaring it explicitly
-  // avoids the scare of seeing `/api/media/*` reserved by a kon.
-  const busy = new Set(
-    (app as unknown as { routes: { path: string }[] }).routes.map((r) => r.path)
-  );
-
   for (const kon of kons) {
     if (deferredItems.has(kon.id)) continue;
 
-    const validRoutes = [...new Set(kon.mountRoutes)].filter((route) => {
-      // A single-segment mount (`/api`) would swallow half the API.
-      const segments = route.split("/").filter(Boolean);
-      if (segments.length < 2 || segments[0] !== "api") {
-        console.warn(`  ⚠️  ${kon.id}: suspicious mount path (${route}); not reserved.`);
-        return false;
-      }
-      if (busy.has(route) || busy.has(`${route}/*`)) {
-        // What the core already serves takes precedence. The wildcard would be registered later and
-        // lose anyway, but staying silent would hide a real collision.
-        console.warn(`  ⚠️  ${kon.id}: ${route} is already taken; not reserved.`);
-        return false;
-      }
-      return true;
-    });
-
+    const validRoutes = reservableMountRoutes(app, kon.id, kon.mountRoutes);
     if (validRoutes.length === 0) continue;
     deferredItems.set(kon.id, kon);
 

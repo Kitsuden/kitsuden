@@ -117,14 +117,11 @@ export const KON_QUEUE_LEGACY_NAMES: Readonly<Record<string, readonly string[]>>
  * the queue with `senders` (or, for a core queue, the core offers an API).
  */
 export const LEGACY_QUEUE_GRANTS: Readonly<Record<string, readonly string[]>> = {
-  // A channel bot's answer, back on the queue koe named in the turn (`replyQueue`).
-  "kon-assistant": ["koe-bot-replies"],
-  // The embedding of each chunk, as defineModel queues it.
+  // The embedding of each chunk, as defineModel queues it, on a core queue: it goes when the core
+  // offers kons an API for it. (kon-koe and kon-assistant were here until 2026-12-07: each opens
+  // its queue to the other with `senders`.)
   "kon-ingest": ["kitsuden-embeddings"],
-  // A channel bot turn for kon-assistant: its queue, and kon-chat's old name for one version.
-  "kon-koe": ["assistant:channel-turns", "chat-channel-turns"],
 };
-
 const VALID_NAME = /^[A-Za-z0-9_.:-]{1,120}$/;
 
 function shortId(konId: string): string {

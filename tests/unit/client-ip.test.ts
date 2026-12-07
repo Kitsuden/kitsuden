@@ -182,9 +182,9 @@ describe("rate-limiter.ts", () => {
 const COLD_IMPORT_TIMEOUT_MS = 90_000;
 
 describe("limits on anonymous routes that send mail", () => {
-  it("the members' magic link has its own limit", { timeout: COLD_IMPORT_TIMEOUT_MS }, async () => {
+  // kon-members' magic link is limited by the kon itself (`rateLimits`, kitsuden-kons).
+  it("sign-in by email has its own limit", { timeout: COLD_IMPORT_TIMEOUT_MS }, async () => {
     const { RATE_LIMIT_CONFIGS } = await import("../../apps/api/src/lib/rate-limiter");
-    expect(RATE_LIMIT_CONFIGS["/api/members/signin"]?.limit).toBeLessThanOrEqual(5);
     expect(RATE_LIMIT_CONFIGS["/api/auth/sign-in/email"]?.limit).toBeLessThanOrEqual(10);
   });
 });

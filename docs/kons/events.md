@@ -152,16 +152,11 @@ subscribes, because the emitting kon may load later or be switched off. A
 refused event is not delivered, and the console says once, for each listener
 and event, which declaration is missing.
 
-Two built-in lists keep what worked before this rule:
-
-- `DEFAULT_PUBLIC_EVENTS`: `blog:post:published`, which is public content.
-- `LEGACY_EVENT_GRANTS`: the cross-kon subscriptions the published kons
-  already made (kon-crm, kon-ecommerce, kon-members, kon-newsletter). An entry
-  goes once its emitter declares it; new subscriptions belong in the emitter's
-  `public` or `subscribers`.
-
-Both lists live in `apps/api/src/lib/kon-event-access.ts`. This is not a
-sandbox: a kon is code in the API process. The rule stops one kon reading or
+The core grants no subscriptions of its own. Until 2026-12-07 two lists in
+`apps/api/src/lib/kon-event-access.ts` kept the published kons working
+(`blog:post:published` for everyone, and what kon-crm, kon-ecommerce,
+kon-members and kon-newsletter heard); their emitters declare those in kon.json
+now. This is not a sandbox: a kon is code in the API process. The rule stops one kon reading or
 forging another's events through the context the core gives it, and makes a
 refusal visible.
 

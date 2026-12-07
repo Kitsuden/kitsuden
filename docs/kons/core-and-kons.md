@@ -71,10 +71,14 @@ repository, generated from its `kon.json`.
   `cardGame`…) are stored JSON and part of the Inti contract, as are
   `GET /api/version` (`product`, `contracts`) and the games editorial routes. They became
   English in 0.9 (see `packages/shared/src/block-keys.ts`).
-- **Host gates by prefix.** `ADMIN_ONLY_ROUTES` in `auth-guard.ts` and the
-  authorization matrix still name some kon prefixes (`/api/crm`, `/api/blog`…).
-  They are inert when the kon is not installed (no route is mounted there), and
-  they keep the same protection when it is.
+- **Host gates by prefix.** Since 2026-12-07 the core names no kon here: each kon
+  declares its gates and own body-limit paths in its kon.json (`http`, see
+  [publishing.md](publishing.md)) and `lib/kon-http.ts` applies them under its mount.
+  `ADMIN_ONLY_ROUTES` in `auth-guard.ts` keeps the core's own routes and those of the
+  kons shipped with it (media, page-builder). The same goes for the request limit of
+  kon-members' sign-in link (its `rateLimits`), the blog's post count (a kon-blog
+  operation) and the cross-kon events and queues (each emitter's `events.subscribers`,
+  each queue owner's `senders`).
 - **Core tests that use a kon as their example** (idempotency with
   `kon-ecommerce`, human approval with `kon-blog`, the Inti contract with
   `kon-games`) are skipped when that kon is not installed, and say so.

@@ -14,8 +14,9 @@
  *     `/api/datasets/import` were simply exempt: folders, config and
  *     `PATCH /api/media/:id` read any size, and the import read everything into
  *     memory (security review 2026-11-03);
- *   · prefixes of installable kons that receive files and apply their own limit
- *     (`PREFIXES_WITH_OWN_LIMIT`).
+ *   · paths of installed kons that receive files and apply their own limit. The kon says so in
+ *     its kon.json (`http.ownBodyLimit`), and `registerOwnLimit` adds them when it is mounted
+ *     (lib/kon-http.ts). Until 2026-12-07 this file named them: academy, dms, koe and vlkr.
  */
 import type { MiddlewareHandler } from "hono";
 import { bodyLimit as honoBodyLimit } from "hono/body-limit";
@@ -53,15 +54,16 @@ export function routeLimits(): RouteLimit[] {
   ];
 }
 
-/** Prefixes of installable kons that receive files and apply their own limit. */
-export const PREFIXES_WITH_OWN_LIMIT = [
-  "/api/academy/media",
-  "/api/dms",
-  // kon-koe: WhatsApp videos (16 MB) and documents (100 MB); `upload-media` sets its own bodyLimit.
-  "/api/koe/media",
-  // kon-vlkr: documents go to vlkr, which applies VLKR_MAX_FILE_MB.
-  "/api/vlkr",
-];
+/**
+ * Prefixes whose kon applies its own limit, from each kon's `http.ownBodyLimit`. A kon can only
+ * name paths under its own mount; the core has none here.
+ */
+export const PREFIXES_WITH_OWN_LIMIT: string[] = [];
+
+/** Adds a kon's prefix (lib/kon-http.ts); idempotent. */
+export function registerOwnLimit(prefix: string): void {
+  if (!PREFIXES_WITH_OWN_LIMIT.includes(prefix)) PREFIXES_WITH_OWN_LIMIT.push(prefix);
+}
 
 export function hasOwnLimit(path: string): boolean {
   return PREFIXES_WITH_OWN_LIMIT.some((p) => path === p || path.startsWith(`${p}/`));

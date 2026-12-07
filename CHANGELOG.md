@@ -9,6 +9,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A kon declares what it asks of the HTTP layer (`http` in kon.json).** `http.gates` are role
+  gates on the kon's own routes (path relative to its mount; `methods`, `pattern`, `role`,
+  `agentScope: "content:edit"`, `withoutKonScope`), and `http.ownBodyLimit` lists the paths where
+  the kon applies its own body limit. `lib/kon-http.ts` validates them and applies them at the
+  kon's mount, its former paths, and the paths reserved for a kon switched on without a restart,
+  before its first request. A declaration that does not validate stops the kon from mounting.
 - **`upstream` on an operation.** A kon says which outside service an operation calls while it
   answers (`upstream: "vlkr"`). It adds `KITSUDEN_E_BAD_GATEWAY` (502) to the operation's errors, is
   published as `x-kitsuden-operation.upstream`, and the contract fuzzer
@@ -271,6 +277,30 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   [benchmarks.md §4](docs/agents/benchmarks.md#4-agent-context-tokens-per-call): the tokens an
   agent reads per call, before and after.
 
+### Changed
+
+- **The core no longer names the kons of Kitsuden/kitsuden-kons.** Their rules move into each
+  kon. Until the kons' releases from the same date are the oldest supported, the core keeps a
+  copy of the former rules in `lib/kon-legacy-declarations.ts` and applies one only to a kon that
+  declares nothing of that kind (no `http` in its kon.json, no `events.public` or
+  `events.subscribers`, no limit of its own on kon-members' `/signin`), with a warning. An older
+  kon on this core keeps its gates, body limits, sign-in limit and event grants:
+  - the role gates of blog, games, streamers, esports, cardsim, autobattler, crm, directory,
+    booking and dms leave `ADMIN_ONLY_ROUTES`. Each kon declares them in `http.gates`, so the
+    behaviour is the same. One rule is tighter: the blog's `/source` rule now comes before its
+    write rule, so `blog:*` no longer opens a write under `/api/blog/source`;
+  - academy, dms, koe and vlkr declare their own body-limit paths in `http.ownBodyLimit`;
+  - the limit on kon-members' sign-in link (5 per hour, fail-closed) is kon-members'
+    `rateLimits`;
+  - `GET /api/blog/posts/count`, which read `blog_posts` from the core, is a kon-blog operation
+    with the same path;
+  - `DEFAULT_PUBLIC_EVENTS` and `LEGACY_EVENT_GRANTS` are gone. The emitters declare
+    `events.public` and `events.subscribers` in their kon.json;
+  - `LEGACY_QUEUE_GRANTS` keeps only kon-ingest's `kitsuden-embeddings`, a core queue. koe and
+    assistant open their queues to each other with `senders`;
+  - `authorization-matrix.ts --without-patches` measures without the gates the kons declare
+    instead of a list of prefixes.
+
 ### Deprecated
 
 - `include_blocks` on `GET /api/page-builder/pages/:id`: use `includeBlocks`. It keeps working until
@@ -367,6 +397,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **A kon that is off cannot gate or lift the body limit of a route that is not its own.** The
+  gates and own body-limit paths of a kon reserved for activation without a restart were
+  registered at its candidate mounts before those were checked: a kon.json with
+  `"mount": { "path": "/api" }` and `"http": { "ownBodyLimit": ["/"] }` lifted the body limit of
+  the whole API, and a gate there could close `/api/auth`. `registerKonHttp` now refuses any mount
+  that is not `/api/<segment>…`, and a kon that is off is reserved, gates included, only at mounts
+  that pass that check and that neither the core nor a loaded kon serves
+  (`reservableMountRoutes` in `lib/deferred-kons.ts`).
 - The API documentation viewers (`/api/docs`, `/api/docs/modern`) loaded their code from jsDelivr
   with no pinned version, on pages where people paste tokens. The API now serves pinned copies
   itself, downloaded and verified by `scripts/docs-viewers.mjs` (npm tarball integrity, then SRI per

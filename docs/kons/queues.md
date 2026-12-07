@@ -89,7 +89,7 @@ is lost work.
 
 ## What the published kons use
 
-The core keeps these working without any change in Kitsuden/kitsuden-kons:
+What they handle, and where they queue jobs that are not theirs:
 
 | Kon             | Handles                                                                                                                                                      | Queues on someone else's                                                            |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
@@ -97,18 +97,17 @@ The core keeps these working without any change in Kitsuden/kitsuden-kons:
 | `kon-assistant` | `assistant:channel-turns` (open to `"*"`), `chat-channel-turns` (kon-chat's legacy name, drained until 3.0), `assistant:resumed`, `assistant:knowledge-move` | `koe-bot-replies`, the `replyQueue` koe names in a turn                             |
 | `kon-ingest`    | `kitsuden-ingest` (legacy, though it looks core)                                                                                                             | `kitsuden-embeddings` (core)                                                        |
 
-The legacy names are in `KON_QUEUE_LEGACY_NAMES`, and the cross-kon and core
-queues in `LEGACY_QUEUE_GRANTS` (`apps/api/src/lib/queue-kon-access.ts`). No
-other published kon uses the queue. Follow-ups for those kons, after which the
-grants can go:
+The legacy names are in `KON_QUEUE_LEGACY_NAMES` (`apps/api/src/lib/queue-kon-access.ts`):
+a name is ownership, so the core keeps that list and no kon can claim one by itself. The
+cross-kon jobs pass because the owner opens its queue: kon-assistant opens
+`assistant:channel-turns` and kon-chat's `chat-channel-turns` with `senders: ["*"]`, and kon-koe
+opens `koe-bot-replies` with `senders: ["kon-assistant", "kon-chat"]`. Until 2026-12-07 the
+core's `LEGACY_QUEUE_GRANTS` also granted those two; it keeps only kon-ingest's, a core queue.
+No other published kon uses the queue. What is left:
 
-- kon-assistant (kon-chat until 2.0.0) opens `assistant:channel-turns` with
-  `senders: ["*"]`; once no kon-koe older than 0.1.1 is left, `chat-channel-turns`
-  goes from `KON_QUEUE_LEGACY_NAMES`. A kon other than koe that wants channel
-  bots must open its reply queue with `senders: ["kon-assistant"]`, because the
-  grant covers only `koe-bot-replies`.
-- kon-koe (0.1.1) opens `koe-bot-replies` with `senders: ["kon-assistant", "kon-chat"]`;
-  the grant can go when every kon-assistant handles the reply through it.
+- once no kon-koe older than 0.1.1 is left, `chat-channel-turns` goes from
+  `KON_QUEUE_LEGACY_NAMES`. A kon other than koe that wants channel bots opens its reply queue
+  with `senders: ["kon-assistant"]`.
 - kon-ingest: queue embeddings through a core API instead of
   `kitsuden-embeddings`, and move to `ingest:documents`. Until then, its jobs
   count as a system queue and are not charged to an agent's budget.

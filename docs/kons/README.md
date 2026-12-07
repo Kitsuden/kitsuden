@@ -266,10 +266,11 @@ also grants the operation, and a deny can remove it.
 agent's daily budget (`budget_units_per_day`). Declare more for expensive
 operations (exports, reindexing, generation).
 
-> The host's prefix gates (`ADMIN_ONLY_ROUTES` in `apps/api`) still apply on top
-> of your permission, over REST and over MCP — but they accept the operation's
-> fine scope: an agent with `kon:blog:create-post` passes the staff gate of
-> `/api/blog` for that operation only.
+> The prefix gates still apply on top of your permission, over REST and over MCP:
+> the core's (`ADMIN_ONLY_ROUTES` in `apps/api`) and the ones your kon declares in
+> its kon.json (`http.gates`, [publishing.md](publishing.md)). They accept the
+> operation's fine scope: an agent with `kon:blog:create-post` passes the staff
+> gate of `/api/blog` for that operation only.
 
 ### Sensitive operations
 

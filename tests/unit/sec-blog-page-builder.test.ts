@@ -20,6 +20,11 @@ import { createTestKonContext } from "../../apps/api/src/lib/test-kon-context";
 import { registerBlocksPolicy } from "../../packages/core/blocks/blocks.policy";
 import { createBlocksRouter } from "../../packages/core/blocks/blocks.routes";
 
+import { registerKonHttpGates } from "./fixtures/kon-http-gates";
+
+// The kons' own gates, from their kon.json (until 2026-12-07 they were in the core's list).
+beforeAll(registerKonHttpGates);
+
 const USERS: Record<string, Record<string, unknown> | null> = {
   anonymous: null,
   user: { id: "u-user", role: "user" },

@@ -8,7 +8,7 @@
  * `/api/runs` had no prefix gate (fresh role, denials).
  */
 import { Hono, type MiddlewareHandler } from "hono";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../apps/api/src/lib/auth", () => ({
   auth: { api: { getSession: vi.fn(async () => null) } },
@@ -23,6 +23,11 @@ import {
   requireScope,
   ruleFor,
 } from "../../apps/api/src/middleware/auth-guard";
+
+import { registerKonHttpGates } from "./fixtures/kon-http-gates";
+
+// The kons' own gates, from their kon.json (until 2026-12-07 they were in the core's list).
+beforeAll(registerKonHttpGates);
 
 registerKonRouter("kon-hardtest", "/api/hardtest", { routes: [] });
 afterAll(() => forgetKonRouters());
