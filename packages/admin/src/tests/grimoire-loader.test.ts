@@ -28,17 +28,31 @@ describe("Grimoire Loader", () => {
   });
 
   describe("Custom View Detection", () => {
-    it("should detect legacy registry entries", () => {
-      expect(hasCustomView("games")).toBe(true);
-      expect(hasCustomView("academy")).toBe(true);
-      expect(hasCustomView("blog")).toBe(true);
+    it("should detect the core's own screens", () => {
+      expect(hasCustomView("datasets")).toBe(true);
+      expect(hasCustomView("media")).toBe(true);
+      expect(hasCustomView("blocks")).toBe(true);
     });
 
-    it("should detect per-view entries only when a viewId is given", () => {
-      // crm is hybrid: no grimoire-level monolith, only per-view components
-      expect(hasCustomView("crm")).toBe(false);
-      expect(hasCustomView("crm", "dashboard")).toBe(true);
-      expect(hasCustomView("crm", "deal-form")).toBe(true);
+    it("should detect per-view entries when a viewId is given", () => {
+      expect(hasCustomView("kon-blocks", "pages")).toBe(true);
+      expect(hasCustomView("unknown-grimoire", "pages")).toBe(false);
+    });
+
+    it("has no screen for a kon outside the core: those ship element views", () => {
+      // Until 2026-12-07 the panel carried these; now each kon ships its own (`type: "element"`).
+      for (const [kon, view] of [
+        ["kon-blog", "posts"],
+        ["kon-games", "collections"],
+        ["kon-dms", "dashboard"],
+        ["kon-newsletter", "dashboard"],
+        ["kon-conta", "journal-form"],
+        ["kon-academy-lms", "dashboard"],
+        ["kon-streamers", undefined],
+        ["kon-crm", "dashboard"],
+      ] as const) {
+        expect(hasCustomView(kon, view), `${kon} ${view ?? ""}`).toBe(false);
+      }
     });
 
     it("should return false for unknown grimoires", () => {
@@ -226,12 +240,9 @@ describe("Grimoire Loader", () => {
   });
 
   describe("Legacy Registry", () => {
-    it("should have games view registered", () => {
-      expect(GRIMOIRE_VIEW_REGISTRY.games).toBeDefined();
-    });
-
-    it("should have games view registered", () => {
-      expect(GRIMOIRE_VIEW_REGISTRY.games).toBeDefined();
+    it("should have the core's views registered", () => {
+      expect(GRIMOIRE_VIEW_REGISTRY.datasets).toBeDefined();
+      expect(GRIMOIRE_VIEW_REGISTRY["kon-blocks-pages"]).toBeDefined();
     });
   });
 });

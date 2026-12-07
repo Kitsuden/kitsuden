@@ -785,7 +785,7 @@ async function buildCoreModuleAdminConfig(
 /**
  * Detect if kon has custom Svelte view by convention.
  * Uses getViewPath() which already handles all special mappings.
- * Avoids false positives from shared view files (e.g., PostsView.svelte
+ * Avoids false positives from shared view files (one view file
  * being incorrectly detected for every kon).
  */
 async function detectCustomView(konId: string): Promise<boolean> {
@@ -965,31 +965,12 @@ function getViewPath(konId: string): string {
   const shortId = konId.replace(/^kon-/, "");
   const pascal = pascalCase(shortId);
 
-  // Special cases for kon IDs that map to different view paths
-
-  // blog: stored in content/ folder with PostsView name
-  if (konId === "kon-blog") {
-    return "content/PostsView.svelte";
-  }
+  // Special cases for the core's own screens. A kon outside the core ships its panel as an
+  // element view in its kon.json; the core keeps no view, and no special case, for it.
 
   // Page Builder (Blocks): maps to blocks/ folder
   if (konId === "kon-blocks") {
     return "blocks/BlocksView.svelte";
-  }
-
-  // Academy LMS: maps to academy/ folder
-  if (konId === "kon-academy-lms") {
-    return "academy/AcademyView.svelte";
-  }
-
-  // Games (esports grimoire): maps to games/ folder
-  if (konId === "kon-games") {
-    return "games/GamesView.svelte";
-  }
-
-  // Streamers: maps to users/ folder
-  if (konId === "kon-streamers") {
-    return "users/StreamersView.svelte";
   }
 
   // Webhooks: maps to webhooks/ folder
@@ -1015,11 +996,6 @@ function getViewPath(konId: string): string {
   // Page Builder (Blocks): maps to blocks/BlocksView.svelte
   if (konId === "kon-blocks" || konId === "blocks") {
     return "blocks/BlocksView.svelte";
-  }
-
-  // Blog: maps to content/PostsView.svelte
-  if (konId === "kon-blog" || konId === "blog") {
-    return "content/PostsView.svelte";
   }
 
   // Default: use short ID without kon- prefix

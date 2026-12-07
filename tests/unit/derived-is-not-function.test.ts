@@ -26,7 +26,8 @@
  *     $derived(() => …)      stores THE FUNCTION   → it IS called
  *     $derived.by(() => …)   stores THE RESULT     → it is NOT called
  *
- * `GamesView` uses the first with `sortedGames()` and is correct. That is why
+ * The games screen (now kon-games' own element view) used the first with
+ * `sortedGames()` and was correct. That is why
  * this test only looks at `.by`: flagging the other one too would be shouting at
  * code that works, and a guardian that shouts at what is correct ends up ignored.
  *
