@@ -210,11 +210,11 @@ importers:
         specifier: 0.45.4
         version: 0.45.4(@electric-sql/pglite@0.6.1)(@types/pg@8.23.1)(bun-types@1.4.5)(kysely@0.28.20)(mysql2@3.24.6(@types/node@22.20.5))(pg@8.23.1)(postgres@3.4.9)
       graphql:
-        specifier: ^16.9.0
-        version: 16.13.0
+        specifier: ^17.1.0
+        version: 17.1.0
       graphql-type-json:
         specifier: ^0.3.2
-        version: 0.3.2(graphql@16.13.0)
+        version: 0.3.2(graphql@17.1.0)
       hono:
         specifier: 4.13.23
         version: 4.13.23
@@ -3939,9 +3939,9 @@ packages:
     peerDependencies:
       graphql: '>=0.8.0'
 
-  graphql@16.13.0:
-    resolution: {integrity: sha512-uSisMYERbaB9bkA9M4/4dnqyktaEkf1kMHNKq/7DHyxVeWqHQ2mBmVqm5u6/FVHwF3iCNalKcg82Zfl+tffWoA==}
-    engines: {node: ^12.22.0 || ^14.16.0 || ^16.0.0 || >=17.0.0}
+  graphql@17.1.0:
+    resolution: {integrity: sha512-JKCOa7rSQNrket/JFhuua86hljUO+IIpyUHfKxlKD6FEfbrLX8jc1FDrA0KPKI+s8OspBCF/5npYccAICHXPpQ==}
+    engines: {node: ^22.0.0 || ^24.0.0 || >=26.0.0}
 
   h3@1.15.11:
     resolution: {integrity: sha512-L3THSe2MPeBwgIZVSH5zLdBBU90TOxarvhK9d04IDY2AmVS8j2Jz2LIWtwsGOU3lu2I5jCN7FNvVfY2+XyF+mg==}
@@ -9197,11 +9197,11 @@ snapshots:
 
   graceful-fs@4.2.11: {}
 
-  graphql-type-json@0.3.2(graphql@16.13.0):
+  graphql-type-json@0.3.2(graphql@17.1.0):
     dependencies:
-      graphql: 16.13.0
+      graphql: 17.1.0
 
-  graphql@16.13.0: {}
+  graphql@17.1.0: {}
 
   h3@1.15.11:
     dependencies:
