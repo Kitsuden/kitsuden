@@ -1,0 +1,61 @@
+# Reruns the macOS job of a CI run when GitHub never gave it a runner
+# ============================================================================
+#
+# GitHub's macOS arm64 runners are short. When none is free for about 15 minutes, GitHub
+# cancels the job before any step runs ("The job was not acquired by Runner of type hosted
+# even after multiple attempts") and the run shows red although nothing was tested. On
+# 2026-12-07 this happened to three of six macOS jobs.
+#
+# This reruns that job only, and only when:
+#   - it was cancelled with no runner assigned, and
+#   - its annotation says GitHub could not acquire a runner (not a cancel by hand),
+#   - and the run has had fewer than 3 attempts.
+# A test that fails, or a job someone cancelled, is never retried.
+#
+# It checks out no code and reads only GitHub's own job data, so a fork's pull request
+# cannot inject anything; a rerun keeps the original run's permissions.
+# workflow_run workflows run from the default branch: this takes effect once on main.
+
+name: Retry macOS jobs left without a runner
+
+on:
+  workflow_run:
+    workflows: ["CI - Quality Checks"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    name: Rerun a macOS job no runner picked up
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      - name: Rerun the macOS job if GitHub never acquired a runner for it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          job=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '
+            .jobs[]
+            | select(.name | startswith("macOS"))
+            | select(.conclusion == "cancelled" and ((.runner_name // "") == ""))
+            | .id' | head -n 1)
+          if [ -z "$job" ]; then
+            echo "No macOS job of run $RUN_ID was left without a runner."
+            exit 0
+          fi
+          if ! gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message' \
+              | grep -q "was not acquired by Runner"; then
+            echo "macOS job $job was cancelled, but not for lack of a runner: not retried."
+            exit 0
+          fi
+          echo "macOS job $job never got a runner: rerunning it."
+          gh run rerun "$RUN_ID" --job "$job" --repo "$REPO"

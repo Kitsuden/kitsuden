@@ -15,6 +15,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the kon applies its own body limit. `lib/kon-http.ts` validates them and applies them at the
   kon's mount, its former paths, and the paths reserved for a kon switched on without a restart,
   before its first request. A declaration that does not validate stops the kon from mounting.
+- **`upstream` on an operation.** A kon says which outside service an operation calls while it
+  answers (`upstream: "vlkr"`). It adds `KITSUDEN_E_BAD_GATEWAY` (502) to the operation's errors, is
+  published as `x-kitsuden-operation.upstream`, and the contract fuzzer
+  (`apps/api/scripts/schemathesis.ts`) leaves the operation out. That fuzzer no longer keeps a
+  hand-written list of kon routes: a kons repository whose operations call outside services
+  declares `upstream` on them.
 
 - **Knowledge in the core (`ctx.knowledge`, migration 0099).** A kon indexes its own texts and searches
   them by meaning and by words in the text's language, merged (reciprocal rank fusion) and reranked when
