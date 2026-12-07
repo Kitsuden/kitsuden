@@ -54,8 +54,9 @@ Left out on purpose:
 - what touches the disk, the repository or the process (the
   `DO_NOT_RUN_WITH_PERMISSION` list of the authorization matrix) and multipart
   uploads;
-- operations that only work by calling an outside service
-  (the external-service list in the script), which is cut off here.
+- operations that call an outside service while answering, which is cut off here.
+  The kon says so on the operation, `upstream: "vlkr"`; the script keeps no list
+  of kon routes.
 
 One thing is changed in the spec Schemathesis reads (never in the published
 OpenAPI): every `pattern` that ends in `$` ends in `$(?!\n)` instead. Both mean
