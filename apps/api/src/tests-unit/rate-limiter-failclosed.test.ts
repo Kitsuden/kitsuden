@@ -75,16 +75,25 @@ describe("rate limits declared by kons", () => {
     expect(applyAt).toBeLessThan(routeAt);
   });
 
+  // applyKonRateLimits adds the legacy limits and hands every rule to applyRateLimitRules,
+  // which mounts them: read the whole of that function, not a window of the caller.
+  const RULES = LOADER.match(/export function applyRateLimitRules[\s\S]*?\n\}/)?.[0] ?? "";
+
+  test("the kon's limits go through applyRateLimitRules", () => {
+    const fn = LOADER.match(/export function applyKonRateLimits[\s\S]*?\n\}/)?.[0] ?? "";
+    expect(fn).toContain("applyRateLimitRules(");
+    expect(RULES).toContain("app.use(");
+  });
+
   test("the kon's routes are resolved against its mountPath", () => {
     // A kon declares relative routes: if the loader used them as is, the
     // limit would hang at the root and protect nothing.
-    const fn = LOADER.match(/export function applyKonRateLimits[\s\S]{0,900}/)?.[0] ?? "";
+    const fn = RULES;
     expect(fn).toContain("mountPath.replace");
     expect(fn).toContain("`${base}");
   });
 
   test("propagates the kon's failClosed to the middleware", () => {
-    const fn = LOADER.match(/export function applyKonRateLimits[\s\S]{0,900}/)?.[0] ?? "";
-    expect(fn).toContain("failClosed: rule.failClosed");
+    expect(RULES).toContain("failClosed: rule.failClosed");
   });
 });
