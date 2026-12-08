@@ -91,15 +91,13 @@
    * Does the URL id correspond to a KON?
    *
    * Not everything under `/g/` is one. `grimoire-loader.ts` registers
-   * system views by key —`system-tools-editor`, `system-tools-builder`— and the
-   * content editor lives at `/g/system-tools/editor`.
+   * system views by key —`system-tools-builder`, `system-tools-agents`—, served
+   * at `/g/system-tools/<view>`.
    *
    * The first version of the check below did not distinguish this, so
-   * `system-tools` did not appear among the active kons and the editor started
-   * answering «This kon is not enabled». That broke a working screen
-   * while trying to fix another — and two rounds earlier a note had been left in
-   * `routes/content/edit/+page.ts` that `system-tools` is NOT a kon, precisely
-   * to avoid this mistake.
+   * `system-tools` did not appear among the active kons and a system screen (then
+   * the blog editor, which kon-blog now ships itself) answered «This kon is not
+   * enabled». That broke a working screen while trying to fix another.
    */
   const isKon = $derived(
     moduleStore.modules.some(

@@ -4,8 +4,9 @@
  *
  * ── THE FAILURE ────────────────────────────────────────────────────────────
  *
- * `GamesView.svelte` is registered for TWO views of the kon —«All Games» and
- * «Collections»— and has its own tabs inside. `GrimoirePage` mounted it
+ * `GamesView.svelte` was registered for TWO views of the kon —«All Games» and
+ * «Collections»— and had its own tabs inside (it is now kon-games' own element
+ * view). `GrimoirePage` mounted it
  * like this:
  *
  *     <CustomComponent />
@@ -127,22 +128,5 @@ describe("custom views", () => {
     }
 
     expect(problems, problems.join("\n\n")).toEqual([]);
-  });
-
-  it("GamesView maps the view to its internal tab", () => {
-    const games = readFileSync(join(ADMIN, "views", "games", "GamesView.svelte"), "utf-8");
-
-    expect(games).toContain("function tabOf");
-
-    /**
-     * And it reacts to changes, not just to mounting: the panel's router
-     * REUSES the component when navigating between views of the same kon. A value
-     * computed once is stuck with the first one — the same failure that left the
-     * data explorer tabs without reloading.
-     */
-    expect(
-      games.includes("lastAppliedView"),
-      "the view change has to be reflected even if the component is not" + "mounted again."
-    ).toBe(true);
   });
 });

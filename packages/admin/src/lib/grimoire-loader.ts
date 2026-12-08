@@ -41,68 +41,15 @@ export const GRIMOIRE_VIEW_REGISTRY: Record<string, () => Promise<{ default: Com
   "kon-blocks": () => import("$views/blocks/BlocksView.svelte"),
   "grimoire-blocks": () => import("$views/blocks/BlocksView.svelte"),
 
-  // Blog - Content publishing (Core Grimoire)
-  blog: () => import("$views/content/PostsView.svelte"),
-  "kon-blog": () => import("$views/content/PostsView.svelte"),
-  "grimoire-blog": () => import("$views/content/PostsView.svelte"),
+  // The panels of the kons outside the core (blog, games, dms, newsletter, conta…) are no longer
+  // here: each kon ships them as an element view (`type: "element"` in its kon.json), which the
+  // panel loads at runtime. Only the core's own screens are listed in this registry.
 
-  // ═══ FEATURE GRIMOIRES ═══
-
-  games: () => import("$views/games/GamesView.svelte"),
-  "kon-games": () => import("$views/games/GamesView.svelte"),
-
-  // Grimoires with non-standard view paths
-  academy: () => import("$views/academy/AcademyView.svelte"),
-  "grimoire-academy-lms": () => import("$views/academy/AcademyView.svelte"),
-  "kon-academy-lms": () => import("$views/academy/AcademyView.svelte"),
-  streamers: () => import("$views/users/StreamersView.svelte"),
-  "grimoire-streamers": () => import("$views/users/StreamersView.svelte"),
-  "kon-streamers": () => import("$views/users/StreamersView.svelte"),
   connectors: () => import("$views/admin/connectors/ConnectorsView.svelte"),
 
-  // ═══ DOCUMENT MANAGEMENT ═══
-  dms: () => import("$views/dms/DMSView.svelte"),
-  "grimoire-dms": () => import("$views/dms/DMSView.svelte"),
-  "kon-dms": () => import("$views/dms/DMSView.svelte"),
-
-  // ═══ CRM CUSTOM VIEWS (Hybrid Rendering) ═══
-  "grimoire-crm-dashboard": () => import("$views/crm/CrmDashboard.svelte"),
-  "grimoire-crm-deal-form": () => import("$views/crm/DealForm.svelte"),
-  "crm-dashboard": () => import("$views/crm/CrmDashboard.svelte"),
-  "crm-deal-form": () => import("$views/crm/DealForm.svelte"),
-  "kon-crm-dashboard": () => import("$views/crm/CrmDashboard.svelte"),
-  "kon-crm-deal-form": () => import("$views/crm/DealForm.svelte"),
-
-  // ═══ CONTA CUSTOM VIEWS (Hybrid Rendering) ═══
-  "grimoire-conta-journal-form": () => import("$views/conta/JournalForm.svelte"),
-  "grimoire-conta-reports": () => import("$views/conta/ReportsView.svelte"),
-  "grimoire-conta-disbursement-form": () => import("$views/conta/DisbursementForm.svelte"),
-  "grimoire-conta-template-form": () => import("$views/conta/TemplateForm.svelte"),
-  "conta-journal-form": () => import("$views/conta/JournalForm.svelte"),
-  "conta-reports": () => import("$views/conta/ReportsView.svelte"),
-  "conta-disbursement-form": () => import("$views/conta/DisbursementForm.svelte"),
-  "conta-template-form": () => import("$views/conta/TemplateForm.svelte"),
-  "kon-conta-journal-form": () => import("$views/conta/JournalForm.svelte"),
-  "kon-conta-reports": () => import("$views/conta/ReportsView.svelte"),
-  "kon-conta-disbursement-form": () => import("$views/conta/DisbursementForm.svelte"),
-  "kon-conta-template-form": () => import("$views/conta/TemplateForm.svelte"),
-
-  // ═══ NEWSLETTER — the kon's full panel ═══
-  "grimoire-newsletter-dashboard": () => import("$views/newsletter/NewsletterView.svelte"),
-  "kon-newsletter-dashboard": () => import("$views/newsletter/NewsletterView.svelte"),
-  "newsletter-dashboard": () => import("$views/newsletter/NewsletterView.svelte"),
-
-  // ═══ BLOG / BLOCKS / DMS / ACADEMY / GAMES — Per-view custom registration ═══
-  "grimoire-blog-posts": () => import("$views/content/PostsView.svelte"),
+  // Per-view keys of the core kons: {kon}-{view}
   "grimoire-blocks-pages": () => import("$views/blocks/BlocksView.svelte"),
-  "grimoire-dms-dashboard": () => import("$views/dms/DMSView.svelte"),
-  "grimoire-academy-lms-dashboard": () => import("$views/academy/AcademyView.svelte"),
-  "grimoire-games-collections": () => import("$views/games/GamesView.svelte"),
-  "kon-blog-posts": () => import("$views/content/PostsView.svelte"),
   "kon-blocks-pages": () => import("$views/blocks/BlocksView.svelte"),
-  "kon-dms-dashboard": () => import("$views/dms/DMSView.svelte"),
-  "kon-academy-lms-dashboard": () => import("$views/academy/AcademyView.svelte"),
-  "kon-games-collections": () => import("$views/games/GamesView.svelte"),
 
   // ═══ SYSTEM TOOLS (formerly hardcoded admin routes) ═══
   // Per-view keys use {grimoireId}-{viewId} format for hybrid rendering lookup
@@ -111,17 +58,6 @@ export const GRIMOIRE_VIEW_REGISTRY: Record<string, () => Promise<{ default: Com
   agents: () => import("$views/system-tools/AgentsView.svelte"),
   "system-tools-builder": () => import("$views/system-tools/BuilderView.svelte"),
   builder: () => import("$views/system-tools/BuilderView.svelte"),
-  /**
-   * The content editor is no longer a system view: it is THE editor.
-   *
-   * They pointed to `EditorView`, a screen that ignored `?collection` and `?id` and
-   * whose save button had no `onclick`. Now both keys lead to the real
-   * editor, which loads the post and saves it. `EditorView` was retired:
-   * its two capabilities —markdown with preview and blocks— live inside
-   * `BlogPostEditor`, as a writing mode and as a tab.
-   */
-  "system-tools-editor": () => import("$lib/components/blog/BlogPostEditor.svelte"),
-  editor: () => import("$lib/components/blog/BlogPostEditor.svelte"),
 };
 
 /** There is a session and it is not admin (an editor): the /api/admin/registry routes give it 403. */
@@ -308,8 +244,6 @@ function autoDetectView(grimoireId: string): boolean {
     `/src/views/${grimoireId}/${pascalFull}View.svelte`,
     `/src/views/${grimoireId}/index.svelte`,
     `/src/views/${pascalFull}View.svelte`,
-    `/src/views/content/${pascal}View.svelte`,
-    `/src/views/users/${pascal}View.svelte`,
   ];
 
   return possiblePaths.some((path) => path in viewModules);
@@ -401,8 +335,6 @@ export async function loadCustomView(
     `/src/views/${grimoireId}/index.svelte`,
     `/src/views/${pascalFull}View.svelte`,
     // Special folder mappings (common conventions)
-    `/src/views/content/${pascal}View.svelte`, // blog → content/PostsView.svelte
-    `/src/views/users/${pascal}View.svelte`, // streamers → users/StreamersView.svelte
   ];
 
   for (const path of possiblePaths) {

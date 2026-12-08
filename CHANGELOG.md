@@ -430,6 +430,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **The panel no longer carries the screens of kons outside the core.** kon-blog (the posts list and
+  the post editor with its writing modes, SEO and social previews), kon-games (collections),
+  kon-conta (journal, disbursement and template forms, reports), kon-dms (documents), kon-newsletter
+  and kon-directory (org chart) now ship their own element views (`type: "element"` in their
+  `kon.json`), from Kitsuden/kitsuden-kons. Gone from `packages/admin`: those views, the blog editor
+  components (`components/blog`, `components/editor`), the `/content/edit` and `/directory/org-chart`
+  routes, their `grimoire-loader.ts` keys and `api.ts` methods (about 160) and their strings, plus
+  screens no kon reached any more (academy, streamers, the CRM dashboard and deal form, the agile and
+  CRM service clients). The registry's `getViewPath` keeps only the core's own screens. Update those
+  kons before this core, or their tabs come up empty.
+
 - **kon-vekstudio and kon-ocr-training give way to kon-vlkr.** Documents and OCR go through one kon,
   `kon-vlkr` (mounted at `/api/vlkr`), the bridge to vlkr, the CPU-first Rust reader, and to VLKR
   Studio, its review and training frontend. `kitsuden.config.ts`, `grimoire-documents` (it now

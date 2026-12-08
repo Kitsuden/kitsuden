@@ -122,17 +122,17 @@ describe("ApiClient", () => {
   });
 
   describe("convenience methods", () => {
-    it("should get games with params", async () => {
+    it("should get datasets with params", async () => {
       const mockResponse = { docs: [], totalDocs: 0 };
       global.fetch = vi.fn().mockResolvedValueOnce({
         ok: true,
         json: async () => mockResponse,
       } as Response);
 
-      await api.getGames({ limit: 10, page: 2, search: "test" });
+      await api.getDatasets({ limit: 10, page: 2, search: "test" });
 
       expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining("/games?limit=10&page=2&search=test"),
+        expect.stringContaining("/data-sets?limit=10&page=2&search=test"),
         expect.any(Object)
       );
     });

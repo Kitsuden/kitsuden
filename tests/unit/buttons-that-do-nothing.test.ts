@@ -46,8 +46,6 @@ const LIST_VIEW = join(
   "list",
   "ListView.svelte"
 );
-const GAMES_VIEW = join(ROOT, "packages", "admin", "src", "views", "games", "GamesView.svelte");
-const GAMES_SCHEMA = join(ROOT, "packages", "kons", "kon-games", "games.schema.ts");
 
 describe("the add button's label", () => {
   const konPage = readFileSync(KON_PAGE, "utf-8");
@@ -105,21 +103,11 @@ describe("«Export» says something", () => {
   });
 });
 
-describe("«New Game» opens the form", () => {
-  const games = readFileSync(GAMES_VIEW, "utf-8");
+// «New Game» lives in kon-games' own element view since 2026-12-07 (its link to
+// `/g/kon-games?create=1` is pinned in kitsuden-kons). What stays here is the panel's half:
+// the kon page opens the create form from that parameter.
+describe("«?create=1» opens the form", () => {
   const konPage = readFileSync(KON_PAGE, "utf-8");
-
-  it("the link explicitly asks for the creation form", () => {
-    /**
-     * It led to a bare `/g/kon-games`: you navigated to the kon's screen and that
-     * was it. No form, no notice. Then it led to `?crear=1`, which nothing read.
-     */
-    expect(
-      games.includes("/g/kon-games?create=1"),
-      "«New Game» has to open the creation form, not leave the user on a list " +
-        "hoping they guess the next click."
-    ).toBe(true);
-  });
 
   it("the kon's page handles that parameter and does not repeat it", () => {
     expect(konPage).toContain('searchParams.get("create")');
@@ -133,58 +121,5 @@ describe("«New Game» opens the form", () => {
       /goto\(`\$\{viewBase\}\/new`, \{ replace: true \}\)/.test(handler.slice(0, 200)),
       "the parameter has to go to the create form replacing the URL."
     ).toBe(true);
-  });
-});
-
-describe("collections use the field that exists", () => {
-  const games = readFileSync(GAMES_VIEW, "utf-8");
-  const schema = readFileSync(GAMES_SCHEMA, "utf-8");
-
-  it("the table declares `title`, not `name`", () => {
-    const table = schema.slice(
-      schema.indexOf("export const gameCollections = pgTable("),
-      schema.indexOf("export const gameCollectionEntries")
-    );
-
-    expect(table.length, "the `game_collections` table was not found").toBeGreaterThan(0);
-    expect(table).toContain('title: varchar("title"');
-    expect(
-      /\bname: varchar\("name"/.test(table),
-      "if the column were renamed `name`, this test has to be revisited " +
-        "along with the panel: they are the two halves of the same contract."
-    ).toBe(false);
-  });
-
-  it("the panel sends and reads `title`", () => {
-    /**
-     * It sent `name`, so on create `title: undefined` arrived against a
-     * `NOT NULL` column and the request blew up with "Create failed". And on
-     * reading the opposite happened: the API returns `title` and the panel painted
-     * `c.name`, so collections came out nameless.
-     *
-     * It is the same failure as `tags` versus `tagIds` in the blog: the field's
-     * name IS the contract, and getting it wrong gives no type error.
-     */
-    const collections = games.slice(
-      games.indexOf("async function createCollection"),
-      games.indexOf("async function deleteCollection") > 0
-        ? games.indexOf("async function deleteCollection")
-        : games.length
-    );
-
-    expect(collections.length, "`createCollection` was not found").toBeGreaterThan(0);
-    expect(collections).toContain("title:");
-
-    expect(
-      /^\s*name: (new|edit)CollectionName/m.test(games),
-      "the field that is sent has to be `title`: it is what the column is called " +
-        "and what the endpoint reads."
-    ).toBe(false);
-
-    expect(
-      /\{c\.name\}/.test(games),
-      "when painting the collection, `c.title` has to be read: `c.name` does not exist in the " +
-        "response and comes out blank."
-    ).toBe(false);
   });
 });

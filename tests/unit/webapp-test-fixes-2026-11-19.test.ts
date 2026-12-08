@@ -163,19 +163,9 @@ describe("Media › Settings storage fields", () => {
   });
 });
 
-describe("Accounting › Reimbursable expenses", () => {
-  it("lists projects at /conta/projects, not the removed /conta/matters", () => {
-    const api = source("packages/admin/src/lib/api.ts");
-    expect(api).not.toContain("/conta/matters");
-    expect(api).toContain('"/conta/projects"');
-  });
-
-  it("the form sends projectId, which the disbursement API takes", () => {
-    const form = source("packages/admin/src/views/conta/DisbursementForm.svelte");
-    expect(form).toContain("getContaProjects()");
-    expect(form).not.toMatch(/\bmatterId\b/);
-  });
-});
+// "Accounting › Reimbursable expenses" (projects at /conta/projects, `projectId` in the
+// disbursement form) left with the form on 2026-12-07: kon-conta ships its own views now, and
+// kitsuden-kons' tests/unit/kon-conta-admin-view.test.ts pins it.
 
 describe("Kon views on a separate API origin (pnpm dev)", () => {
   it("with the API's origin, the bundle URL points at the API", () => {

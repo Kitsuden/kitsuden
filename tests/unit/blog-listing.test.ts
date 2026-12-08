@@ -54,7 +54,6 @@ const KON_PAGE = join(
   "GrimoirePage.svelte"
 );
 const LIST_SOURCE = join(ROOT, "packages", "admin", "src", "lib", "list", "source.ts");
-const POSTS_VIEW = join(ROOT, "packages", "admin", "src", "views", "content", "PostsView.svelte");
 
 describe("who can see unpublished posts", () => {
   const routes = withoutComments(readFileSync(ROUTES, "utf-8"));
@@ -233,17 +232,5 @@ describe("the tab names say what they show", () => {
           " but its name promises all the posts."
       ).toBe(false);
     }
-  });
-});
-
-describe('"All Posts" shows all the posts', () => {
-  const view = readFileSync(POSTS_VIEW, "utf-8");
-
-  it("explicitly asks for all statuses", () => {
-    expect(
-      /getPosts\(\{[^}]*status: "all"/.test(view),
-      "`/api/blog` returns only what is published by default. A screen that " +
-        'is called "All Posts" has to ask for the rest, or it lies in the title.'
-    ).toBe(true);
   });
 });

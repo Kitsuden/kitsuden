@@ -138,7 +138,7 @@ function internalLinks(): Link[] {
  *
  * An id is valid if it is a kon on disk (`packages/kons/<id>`) or a custom view
  * registered in `grimoire-loader.ts` — that is where the system tools live,
- * like `system-tools-editor`, which are not kons and are legitimate destinations.
+ * like `system-tools-builder`, which are not kons and are legitimate destinations.
  */
 function validKonIds(): Set<string> {
   const valid = new Set<string>();
@@ -152,7 +152,7 @@ function validKonIds(): Set<string> {
     }
   }
 
-  // Keys of the custom views registry: `"system-tools-editor": () => …`
+  // Keys of the custom views registry: `"system-tools-builder": () => …`
   const loader = readFileSync(
     join(ROOT, "packages", "admin", "src", "lib", "grimoire-loader.ts"),
     "utf-8"
@@ -160,7 +160,7 @@ function validKonIds(): Set<string> {
   for (const m of loader.matchAll(/^\s*"?([a-z0-9-]+)"?:\s*\(\)\s*=>/gim)) {
     const key = m[1]!;
     valid.add(key);
-    // `system-tools-editor` covers the URL `/g/system-tools/editor`.
+    // `system-tools-builder` covers the URL `/g/system-tools/builder`.
     const script = key.lastIndexOf("-");
     if (script > 0) valid.add(key.slice(0, script));
   }
