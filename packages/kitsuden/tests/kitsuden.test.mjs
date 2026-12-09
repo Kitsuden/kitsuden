@@ -31,7 +31,11 @@ test("bin runs the CLI with its arguments", () => {
   assert.equal(r.stdout.trim(), cli.version);
 });
 
-test("no runtime of its own: only the SDK and the CLI", () => {
+test("no runtime of its own: the SDK, the CLI and the server packages", () => {
   const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
-  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ["@kitsuden/cli", "@kitsuden/sdk"]);
+  assert.deepEqual(Object.keys(pkg.dependencies).sort(), [
+    "@kitsuden/cli",
+    "@kitsuden/sdk",
+    "@kitsuden/server",
+  ]);
 });

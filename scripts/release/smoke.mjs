@@ -14,11 +14,15 @@
  * Checks: every entry point imports (ESM) and requires (CJS); the types resolve
  * under `moduleResolution: nodenext`; `kitsuden --version` and `create-kitsuden
  * --help` run; `create-kitsuden` scaffolds a docker project that points at the
- * images of this version; the MCP server loads under Bun.
+ * images of this version; the MCP server loads under Bun; `@kitsuden/kon-sdk` refuses
+ * to load without a host; `kitsuden-server --lite` serves /llms.txt and /api/health
+ * from node_modules.
  */
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,6 +41,54 @@ function check(name, ok, detail = "") {
 }
 function run(cmd, args, cwd, opts = {}) {
   return spawnSync(cmd, args, { cwd, encoding: "utf8", shell, timeout: 300_000, ...opts });
+}
+
+/**
+ * Starts `kitsuden-server --lite` from the project's node_modules on a free port and
+ * waits for /llms.txt (200) and /api/health (the database check ok). The lite database
+ * has no migrations (PGlite lacks pgvector), so health is degraded: only the database
+ * check is asked for. Its own env: no DATABASE_URL of this shell can reach it.
+ */
+let bootLog = "";
+async function bootLite() {
+  const port = await new Promise((done) => {
+    const s = createServer().listen(0, "127.0.0.1", () => {
+      const { port: p } = s.address();
+      s.close(() => done(p));
+    });
+  });
+  const env = { ...process.env, PORT: String(port), HOST: "127.0.0.1", NODE_ENV: "development" };
+  for (const k of Object.keys(env))
+    if (/^(DATABASE_URL|POSTGRES_|PG[A-Z]+$|APP_DB_)/.test(k)) delete env[k];
+  env.BETTER_AUTH_SECRET = randomBytes(36).toString("base64");
+  env.KITSUDEN_LITE_DIR = join(dir, ".kitsuden", "data");
+  const child = spawn(
+    "bun",
+    [join(dir, "node_modules", "@kitsuden", "server", "bin", "kitsuden-server.mjs"), "--lite"],
+    { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"] }
+  );
+  child.stdout.on("data", (b) => (bootLog = (bootLog + b).slice(-4000)));
+  child.stderr.on("data", (b) => (bootLog = (bootLog + b).slice(-4000)));
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    for (let i = 0; i < 90 && child.exitCode === null; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      try {
+        const llms = await fetch(`${base}/llms.txt`);
+        if (llms.status !== 200) continue;
+        const health = await (await fetch(`${base}/api/health`)).json();
+        return health?.checks?.database?.status === "ok";
+      } catch {
+        // not listening yet
+      }
+    }
+    return false;
+  } finally {
+    // Wait for it to go: PGlite holds its files open and the folder is removed next.
+    const gone = new Promise((r) => (child.exitCode !== null ? r() : child.once("exit", r)));
+    child.kill();
+    await gone;
+  }
 }
 
 const dir = mkdtempSync(join(tmpdir(), "kitsuden-smoke-"));
@@ -105,10 +157,16 @@ writeFileSync(
 import * as sdk from "@kitsuden/sdk";
 import { generateReact, type CollectionInfo } from "@kitsuden/codegen";
 import * as shared from "@kitsuden/shared";
+import { AppError, defineOperation, type AuthzUser } from "@kitsuden/kon-sdk";
+import { z } from "@kitsuden/kon-sdk/zod";
+const op = defineOperation;
+const user: AuthzUser | null = null;
+const schema = z.object({ id: z.string() });
+const err: AppError = AppError.notFound("x");
 const a: typeof sdk.createKitsuden = createKitsuden;
 const col: CollectionInfo = { slug: "p", name: "P", kind: "dataset", primaryKey: "id", columns: [] };
 const files: { filename: string }[] = generateReact({ collection: col, framework: "react", type: "types" });
-export { a, files, shared };
+export { a, files, shared, op, user, schema, err };
 `
 );
 writeFileSync(
@@ -131,7 +189,7 @@ const tsc = run("node", [join(ROOT, "node_modules", "typescript", "bin", "tsc"),
   shell: false,
 });
 check(
-  "types resolve (nodenext): kitsuden, @kitsuden/sdk, codegen, shared",
+  "types resolve (nodenext): kitsuden, @kitsuden/sdk, codegen, shared, kon-sdk",
   tsc.status === 0,
   tsc.stdout + tsc.stderr
 );
@@ -198,6 +256,37 @@ check(
   "kitsuden-mcp bin is installed",
   existsSync(join(dir, "node_modules", "@kitsuden", "mcp-server", "dist", "standalone.js"))
 );
+
+// ── @kitsuden/kon-sdk: values come from the host, so without one it must say so ──
+const konSdk = run(
+  "node",
+  [
+    "--input-type=module",
+    "-e",
+    `const { z } = await import("@kitsuden/kon-sdk/zod");
+if (typeof z.object !== "function") process.exit(2);
+try { await import("@kitsuden/kon-sdk"); process.exit(3); }
+catch (err) { if (!/no Kitsuden host is registered/.test(String(err?.message))) { console.error(err); process.exit(4); } }
+console.log("ok");`,
+  ],
+  dir,
+  { shell: false }
+);
+check(
+  "@kitsuden/kon-sdk: /zod loads alone, the main entry asks for a host",
+  konSdk.status === 0 && konSdk.stdout.includes("ok"),
+  konSdk.stderr + konSdk.stdout
+);
+
+// ── @kitsuden/server: the API from node_modules, on Bun, in lite mode ───────
+const serverBin = join(dir, "node_modules", "@kitsuden", "server", "bin", "kitsuden-server.mjs");
+const sv = run("bun", [serverBin, "--version"], dir, { shell: false });
+check(
+  `kitsuden-server --version prints ${version("@kitsuden/server")}`,
+  sv.status === 0 && sv.stdout.trim() === version("@kitsuden/server"),
+  sv.stderr + sv.stdout
+);
+check("the server answers /llms.txt and /api/health in lite mode", await bootLite(), bootLog);
 
 if (!keep) rmSync(dir, { recursive: true, force: true });
 console.log(

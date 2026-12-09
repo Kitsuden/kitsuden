@@ -18,6 +18,7 @@ import { db } from "../db";
 import { siteSettings, modules } from "../db/schema";
 import { adminMfaMode } from "../lib/admin-mfa";
 import { fileBody, file } from "../lib/file";
+import { grimoiresDir as grimoiresRoot } from "../lib/installed-kons";
 import { logger } from "../lib/logger";
 import { protectRoute } from "../middleware/auth-guard";
 import { CORE_MODULES, CORE_MODULE_KEYS } from "../services/module-registry";
@@ -775,12 +776,7 @@ export async function getActiveThemeConfigHandler(c: any) {
     };
 
     // Parse variables.css to extract color definitions
-    const cssPath = join(
-      process.cwd(),
-      "../../packages/grimoires",
-      activeId,
-      theme.css_entry || "variables.css"
-    );
+    const cssPath = join(grimoiresRoot(), activeId, theme.css_entry || "variables.css");
     try {
       const cssFile = file(cssPath);
       if (await cssFile.exists()) {
@@ -823,7 +819,7 @@ export async function getActiveThemeConfigHandler(c: any) {
     }
 
     // Also try to read a dedicated theme.json if it exists
-    const themeJsonPath = join(process.cwd(), "../../packages/grimoires", activeId, "theme.json");
+    const themeJsonPath = join(grimoiresRoot(), activeId, "theme.json");
     try {
       const jsonFile = file(themeJsonPath);
       if (await jsonFile.exists()) {
@@ -865,7 +861,7 @@ export async function getThemeCssHandler(c: any) {
   if (!theme) return c.text("/* Theme not found */", 404);
 
   const cssFile = theme.css_entry || "variables.css";
-  const cssPath = join(process.cwd(), "../../packages/grimoires", themeId, cssFile);
+  const cssPath = join(grimoiresRoot(), themeId, cssFile);
 
   try {
     const themeCss = file(cssPath);
