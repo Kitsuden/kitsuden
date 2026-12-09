@@ -1,6 +1,7 @@
 /**
  * The command: `npm create kitsuden [folder] [-- options]`.
  */
+import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 
@@ -11,9 +12,11 @@ const HELP = `create-kitsuden ${VERSION}: a new Kitsuden project
   npm create kitsuden@latest [folder] -- [options]
 
 Options:
-  --mode <docker|local>  docker (default): docker-compose.yml + .env for the published
-                         images; nothing is downloaded to scaffold.
-                         local: a checkout of the source, to run with Bun and pnpm.
+  --mode <app|docker|local>
+                         app (default): a project that depends on @kitsuden/server; Bun runs
+                         it with an embedded PostgreSQL. Like django-admin startproject.
+                         docker: docker-compose.yml + .env for the published images.
+                         local: a checkout of the source, to work on Kitsuden itself.
   --instance <name>      prefix of containers and volumes (docker; default: from the folder)
   --registry <prefix>    image registry (default ${DEFAULT_REGISTRY})
   --image-tag <tag>      image tag (default ${VERSION})
@@ -41,6 +44,21 @@ const OPTIONS = {
   yes: { type: "boolean", short: "y" },
   help: { type: "boolean", short: "h" },
 };
+
+/** Kitsuden runs on Bun: say so before the first `bun install` fails. */
+export const BUN_MISSING = `
+! Bun is not installed, and Kitsuden runs on it (https://bun.sh). Install it first:
+    macOS / Linux:  curl -fsSL https://bun.sh/install | bash
+    Windows:        powershell -c "irm bun.sh/install.ps1 | iex"
+  then open a new terminal and follow the steps above.
+`;
+
+/** Is `bun` on the PATH? KITSUDEN_ASSUME_NO_BUN=1 pretends it is not (tests). */
+export function hasBun(env = process.env) {
+  if (env.KITSUDEN_ASSUME_NO_BUN === "1") return false;
+  const r = spawnSync("bun", ["--version"], { stdio: "ignore", shell: false, env });
+  return r.status === 0;
+}
 
 function port(value, name) {
   if (value === undefined) return undefined;
@@ -77,17 +95,18 @@ export async function main(
       if (!mode) {
         const a = (
           await rl.question(
-            "How will it run?\n  1) Docker, with the published images (recommended)\n  2) Local development from the source (Bun + pnpm)\nChoose 1 or 2 (1): "
+            "How will it run?\n  1) An app on Bun: the server from npm, an embedded database (recommended to start)\n  2) Docker, with the published images (a server)\n  3) A checkout of the source, to work on Kitsuden itself\nChoose 1, 2 or 3 (1): "
           )
         ).trim();
-        mode = a === "2" || a === "local" ? "local" : "docker";
+        mode =
+          a === "3" || a === "local" ? "local" : a === "2" || a === "docker" ? "docker" : "app";
       }
     } finally {
       rl.close();
     }
   }
   dir ??= "kitsuden-app";
-  mode ??= "docker";
+  mode ??= "app";
 
   try {
     const ports = {};
@@ -120,6 +139,7 @@ export async function main(
         "\nIf `docker pull` says the image does not exist, that version is not published yet:\n" +
           "build the images from a checkout of the repository with ./install.sh instead.\n"
       );
+    if (r.mode !== "docker" && !hasBun()) io.stdout.write(BUN_MISSING);
     return 0;
   } catch (e) {
     io.stderr.write(`create-kitsuden: ${e instanceof Error ? e.message : e}\n`);
