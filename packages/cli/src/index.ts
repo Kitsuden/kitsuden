@@ -97,11 +97,14 @@ program
 
 program
   .command("dev")
-  .description("Start development server with hot-reload")
-  .option("-p, --port <port>", "API port", "3000")
-  .option("-h, --host <host>", "Host to bind to", "localhost")
-  .option("--api-only", "Start only the API server")
-  .option("--admin-only", "Start only the Admin UI")
+  .description(
+    "The development server: migrates, then serves; lite (embedded PostgreSQL) when no DATABASE_URL is set"
+  )
+  .option("-p, --port <port>", "API port (default: PORT, else 3000)")
+  .option("-h, --host <host>", "Host to bind to (default: HOST, else localhost)")
+  .option("--no-watch", "Do not restart on file changes (a project with @kitsuden/server)")
+  .option("--api-only", "Checkout: start only the API server")
+  .option("--admin-only", "Checkout: start only the Admin UI")
   .action(devCommand);
 
 program
@@ -240,9 +243,13 @@ program
 
 program
   .command("install")
-  .description("Install a kon from npm")
-  .argument("<kon>", "npm package name")
-  .option("-D, --dev", "Install as dev dependency")
+  .description(
+    "Install a kon from npm: the package, its kon dependencies, kitsuden.kons.json and its migrations"
+  )
+  .argument("<kon>", "wiki, wiki@1.4.0, or a package name (@acme/kon-shop)")
+  .option("--enable", "Switch it on at the next start (a database that does not know it yet)")
+  .option("--no-migrate", "Declare it without applying its migrations")
+  .option("-D, --dev", "Install as a dev dependency")
   .action(installCommand);
 
 program
@@ -308,10 +315,12 @@ program
 
 program
   .command("migrate")
-  .description("Apply pending migrations")
-  .option("--rollback", "Rollback last migration")
-  .option("--status", "Show migration status")
-  .option("--fake", "Mark as applied without running")
+  .description("Apply pending migrations with the server's runner (the core, then the active kons)")
+  .option("--status", "Applied and pending, touching nothing")
+  .option("--dry-run", "What would run")
+  .option("--kon <id...>", "Also an installed kon that is not active yet")
+  .option("--all-kons", "Every installed kon, active or not")
+  .option("--baseline", "An existing database: record the migrations without running them")
   .action(migrateCommand);
 
 program

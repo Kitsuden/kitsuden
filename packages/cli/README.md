@@ -5,9 +5,11 @@ Command-line tools for [Kitsuden](https://github.com/Kitsuden/kitsuden).
 This README documents the commands that are tested (`packages/cli/tests`):
 
 - `kitsuden new` creates a **frontend website** that reads from a Kitsuden API.
+- `kitsuden install`, `migrate`, `dev` and `createadmin` run a Kitsuden project: one made with
+  `npm create kitsuden` (the server from npm) or a checkout.
 - `kitsuden make` generates code **inside the Kitsuden monorepo**: a kon, a policy, a request, a job or a test.
 
-`kitsuden --help` also lists other commands (`init`, `dev`, `deploy` (Railway only), `migrate`, `gen types` and more). They are experimental, they are not covered by these tests, and this README does not document them.
+`kitsuden --help` also lists other commands (`init`, `deploy` (Railway only), `gen types` and more). They are experimental, they are not covered by these tests, and this README does not document them.
 
 ## Requirements
 
@@ -139,6 +141,52 @@ kitsuden kon remove blog                      # tables and data stay
 `pnpm install` and `apps/api/scripts/migrate.ts --kon <kon-id>`. It refuses to
 overwrite a copy with local changes unless `--force`. Details:
 [docs/kons/installing.md](../../docs/kons/installing.md).
+
+## `kitsuden install <kon...>`
+
+Installs kons from npm, like `pip install` plus `INSTALLED_APPS`: each kon is its own package,
+`@kitsuden/kon-<id>`, published as TypeScript source.
+
+```bash
+kitsuden install wiki                    # @kitsuden/kon-wiki, latest
+kitsuden install wiki@1.4.0 blog --enable
+kitsuden install @acme/kon-shop          # another publisher's kon
+kitsuden install ./kon-shop              # a folder, or a tarball from `npm pack`
+```
+
+For each kon it runs the project's package manager (bun, pnpm, yarn or npm, by lockfile), reads
+the installed `kon.json`, refuses one whose `sdk` this server does not support, installs the
+kons it depends on, and declares it in `kitsuden.kons.json` (`"source": "npm:@kitsuden/kon-wiki"`).
+Then it applies the kons' migrations with the server's runner (`migrate --kon <id>`), unless
+`--no-migrate`. `--enable` switches the kon on the first time the server sees it; after that, the
+panel decides. A kon already installed as a copy (`kitsuden kon add`) is refused: remove it first.
+
+## `kitsuden migrate`
+
+Runs the server's migration runner (`apps/api/scripts/migrate.ts`, or `kitsuden-server migrate`
+from `@kitsuden/server`): the core chain, then the kons.
+
+```bash
+kitsuden migrate                 # apply what is pending
+kitsuden migrate --status        # what is applied and what is pending
+kitsuden migrate --dry-run
+kitsuden migrate --kon kon-wiki  # one kon's migrations
+kitsuden migrate --all-kons
+kitsuden migrate --baseline      # mark everything applied (a database made before the runner)
+```
+
+## `kitsuden dev`
+
+Starts the API for development. With no `DATABASE_URL` (in the environment or `.env`) it runs in
+**lite mode**: an embedded PostgreSQL (PGlite) in `.kitsuden/data`, no Docker. In a project with
+`@kitsuden/server` it migrates and then serves, restarting when your own files change
+(`--no-watch` to turn that off); in a checkout it runs `pnpm dev` (`--api-only` or `--admin-only` for one
+of them). `--port` and `--host` override `PORT` and `HOST`.
+
+Lite mode is one process at a time: while `kitsuden dev` holds `.kitsuden/data`, `migrate`,
+`createadmin` and `install` stop with a message instead of writing changes the running server
+would not see. It also has a single superuser, so the RLS policies are not enforced: for your
+machine, not for real users.
 
 ## `kitsuden createadmin`
 

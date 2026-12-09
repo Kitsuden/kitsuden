@@ -1,334 +1,262 @@
-import fs from "fs/promises";
-import path from "path";
+/**
+ * `kitsuden install <kon>`: a kon from npm, like `pip install` + `INSTALLED_APPS` + `migrate`.
+ *
+ *   kitsuden install wiki                    @kitsuden/kon-wiki, the latest
+ *   kitsuden install wiki@1.4.0              a version or range
+ *   kitsuden install @acme/kon-shop          a kon published by someone else
+ *   kitsuden install ./kon-shop-1.0.0.tgz    a tarball from `npm pack`, or a folder: before publishing
+ *   kitsuden install wiki --enable           on from the next start (a new database row)
+ *   kitsuden install wiki --no-migrate       declare it; migrate later
+ *
+ * Steps:
+ *   1. the project's package manager installs the package (bun, pnpm, yarn or npm, from its
+ *      lockfile), without a shell;
+ *   2. its `kon.json` is read and its kon SDK checked against this Kitsuden, as the API's loader
+ *      does;
+ *   3. the kons it needs (`dependencies.kons`, `@kitsuden/kon-*` dependencies; not optional peers)
+ *      are installed the same way first;
+ *   4. it is declared in `kitsuden.kons.json`, which is what the API reads
+ *      (`apps/api/src/lib/installed-kons.ts`): no copy, the server loads it from node_modules;
+ *   5. the normal migration runner applies its migrations (`migrate --kon <id>`), tracked and with
+ *      the same role as every other migration: in a checkout `apps/api/scripts/migrate.ts`, in a
+ *      project with `@kitsuden/server`, `kitsuden-server migrate`.
+ *
+ * `--enable` writes `enabled: true`: the API seeds the kon's row switched on at its next start. A
+ * database that already has the kon keeps what it says (the panel rules), as with `kon add`.
+ */
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
 
 import chalk from "chalk";
-import { execa } from "execa";
-import ora from "ora";
-import postgres from "postgres";
 
-import { findProjectRoot } from "../utils/project.js";
+import {
+  KonError,
+  codeSdk,
+  dependenciesOf,
+  incompatibleSdkReason,
+  konIdOf,
+  readKonsFile,
+  readManifest,
+  writeKonsFile,
+  type KonManifestFile,
+} from "../kons/installation.js";
+import { readPackage } from "../registry/tar.js";
+import { runCommandSync, UnsafeArgumentError } from "../utils/run-command.js";
+import { locateServer, NO_SERVER, serverInvocation } from "../utils/server.js";
 
-interface InstallOptions {
+export interface InstallOptions {
   dev?: boolean;
-  /** Internal: prevents loops in circular dependencies */
-  _installChain?: Set<string>;
+  enable?: boolean;
+  /** commander's `--no-migrate`: false when it is given. */
+  migrate?: boolean;
+  /** Internal: what is already being installed (cycles in kon dependencies). */
+  _chain?: Set<string>;
 }
 
-type PackageManager = "pnpm" | "npm" | "yarn" | "bun";
+type PackageManager = "bun" | "pnpm" | "yarn" | "npm";
+
+/** npm's rules for a package name; a range of version characters with no shell meaning. */
+const PACKAGE = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
+const RANGE = /^[0-9A-Za-z.*x~^<>=| -]+$/;
 
 /**
- * Detect package manager used in the project.
- * Priority: bun.lockb > pnpm-lock.yaml > yarn.lock > npm
+ * `wiki`, `kon-wiki`, `wiki@1.4.0` → `@kitsuden/kon-wiki` (+ range); a scoped name stays itself.
+ * Anything that is not a package name is refused here, before it reaches a process.
  */
-async function detectPackageManager(projectRoot: string): Promise<PackageManager> {
-  const checks: Array<{ file: string; pm: PackageManager }> = [
-    { file: "bun.lockb", pm: "bun" },
-    { file: "bun.lock", pm: "bun" },
-    { file: "pnpm-lock.yaml", pm: "pnpm" },
-    { file: "yarn.lock", pm: "yarn" },
-  ];
-
-  for (const { file, pm } of checks) {
-    try {
-      await fs.access(path.join(projectRoot, file));
-      return pm;
-    } catch {
-      // Continue
-    }
+export function packageSpecOf(arg: string): { name: string; range?: string } {
+  const trimmed = arg.trim();
+  const at = trimmed.lastIndexOf("@");
+  const [bare, range] =
+    at > 0 ? [trimmed.slice(0, at), trimmed.slice(at + 1)] : [trimmed, undefined];
+  if (range !== undefined && (!range || !RANGE.test(range))) {
+    throw new KonError(`Invalid version range ${JSON.stringify(range)} in ${JSON.stringify(arg)}.`);
   }
+  const name = bare.startsWith("@") ? bare : `@kitsuden/${konIdOf(bare)}`;
+  if (!PACKAGE.test(name)) throw new KonError(`Invalid package name ${JSON.stringify(bare)}.`);
+  return range ? { name, range } : { name };
+}
+
+/** A path, not a package name: `./x`, `../x`, `/x`, `C:\x`, or a `.tgz`. */
+const LOCAL = /^(?:\.{1,2}[\\/]|[\\/]|[A-Za-z]:[\\/])|\.tgz$/i;
+
+/**
+ * A kon on disk: a tarball from `npm pack` or a folder with a package.json. Its name comes from
+ * that package.json; the package manager installs it from `file:`.
+ */
+export function localPackageOf(arg: string): { name: string; spec: string } | null {
+  if (!LOCAL.test(arg.trim())) return null;
+  const given = resolve(arg.trim());
+  if (!existsSync(given)) throw new KonError(`${arg}: no such file or folder.`);
+  // The real, long path: Windows' 8.3 names (`VANTIN~1`) carry a `~` that cmd.exe shims refuse.
+  const path = realpathSync.native(given);
+  let manifest: { name?: unknown };
+  if (statSync(path).isDirectory()) {
+    const file = join(path, "package.json");
+    if (!existsSync(file)) throw new KonError(`${arg}: the folder has no package.json.`);
+    manifest = JSON.parse(readFileSync(file, "utf8"));
+  } else {
+    const entry = readPackage(readFileSync(path)).find(
+      (f) => f.path === "package/package.json" || f.path === "package.json"
+    );
+    if (!entry) throw new KonError(`${arg}: the tarball has no package.json.`);
+    manifest = JSON.parse(entry.data.toString("utf8"));
+  }
+  const name = typeof manifest.name === "string" ? manifest.name : "";
+  if (!PACKAGE.test(name))
+    throw new KonError(`${arg}: invalid package name ${JSON.stringify(name)}.`);
+  return { name, spec: `file:${path.replaceAll("\\", "/")}` };
+}
+
+/** The project's package manager, by its lockfile (npm when there is none). */
+export function detectPackageManager(root: string): PackageManager {
+  const locks: [string, PackageManager][] = [
+    ["bun.lock", "bun"],
+    ["bun.lockb", "bun"],
+    ["pnpm-lock.yaml", "pnpm"],
+    ["yarn.lock", "yarn"],
+  ];
+  for (const [file, pm] of locks) if (existsSync(join(root, file))) return pm;
   return "npm";
 }
 
-/**
- * Resolve the physical path inside node_modules for a package name.
- * Handles scoped packages: @scope/name → node_modules/@scope/name
- */
-function resolvePackagePath(projectRoot: string, pkgName: string): string {
-  return path.join(projectRoot, "node_modules", pkgName);
-}
-
-/**
- * Read DATABASE_URL from .env file
- */
-async function getDatabaseUrl(projectRoot: string): Promise<string | null> {
-  const envPaths = [path.join(projectRoot, "apps", "api", ".env"), path.join(projectRoot, ".env")];
-
-  for (const envPath of envPaths) {
-    try {
-      const content = await fs.readFile(envPath, "utf-8");
-      const match = content.match(/DATABASE_URL=(.+)/);
-      if (match) return match[1].trim();
-    } catch {
-      // Continue to next path
-    }
-  }
-
-  return process.env.DATABASE_URL || null;
-}
-
-/**
- * Read kon.json from installed package
- */
-async function readKonManifest(pkgPath: string): Promise<any | null> {
+/** The installed package's folder, as Node resolves it from the project (hoisting included). */
+function packageDir(root: string, name: string): string {
   try {
-    const konJsonPath = path.join(pkgPath, "kon.json");
-    const content = await fs.readFile(konJsonPath, "utf-8");
-    return JSON.parse(content);
+    return dirname(createRequire(join(root, "package.json")).resolve(`${name}/package.json`));
   } catch {
-    // Fallback: package.json with kitsuden field
-    try {
-      const pkgJsonPath = path.join(pkgPath, "package.json");
-      const content = await fs.readFile(pkgJsonPath, "utf-8");
-      const pkg = JSON.parse(content);
-      if (pkg.kitsuden?.type === "kon") {
-        return {
-          id: pkg.kitsuden.id || pkg.name,
-          name: pkg.kitsuden.name || pkg.name,
-          version: pkg.version,
-          description: pkg.description,
-          dependencies: pkg.kitsuden.dependencies || { kons: [], core: [] },
-          ...pkg.kitsuden,
-        };
-      }
-    } catch {
-      // Ignore
+    return join(root, "node_modules", ...name.split("/"));
+  }
+}
+
+/** The root to install in: a checkout's root, else the nearest folder with a package.json. */
+export function projectRootOf(from: string): string {
+  let dir = resolve(from);
+  let nearest: string | null = null;
+  for (;;) {
+    if (existsSync(join(dir, "pnpm-workspace.yaml")) && existsSync(join(dir, "apps", "api"))) {
+      return dir;
     }
-  }
-  return null;
-}
-
-/**
- * Run SQL migrations from a directory
- */
-async function runMigrations(migrationsDir: string, dbUrl: string): Promise<number> {
-  let client: postgres.Sql | null = null;
-  try {
-    client = postgres(dbUrl, { max: 1 });
-    const files = await fs.readdir(migrationsDir);
-    const sqlFiles = files.filter((f) => f.endsWith(".sql")).sort();
-
-    for (const file of sqlFiles) {
-      const sql = await fs.readFile(path.join(migrationsDir, file), "utf-8");
-      await client.unsafe(sql);
-    }
-
-    await client.end();
-    return sqlFiles.length;
-  } catch (err) {
-    if (client) await client.end();
-    throw err;
+    if (!nearest && existsSync(join(dir, "package.json"))) nearest = dir;
+    const parent = dirname(dir);
+    if (parent === dir) return nearest ?? resolve(from);
+    dir = parent;
   }
 }
 
-/**
- * Register kon in installed_kons table
- */
-async function registerKonInDb(
-  dbUrl: string,
-  konId: string,
-  name: string,
-  version: string,
-  source: string,
-  manifest: any
-): Promise<void> {
-  const client = postgres(dbUrl, { max: 1 });
-  try {
-    await client`
-      INSERT INTO installed_kons (
-        kon_id, name, version, source, source_url, path, manifest, enabled
-      ) VALUES (
-        ${konId},
-        ${name},
-        ${version},
-        'npm',
-        ${source},
-        ${`node_modules/${source}`},
-        ${JSON.stringify(manifest)},
-        true
-      )
-      ON CONFLICT (kon_id) DO UPDATE SET
-        version = EXCLUDED.version,
-        source_url = EXCLUDED.source_url,
-        manifest = EXCLUDED.manifest,
-        enabled = true,
-        updated_at = NOW()
-    `;
-  } finally {
-    await client.end();
-  }
+function fail(message: string, code = 1): never {
+  console.error(chalk.red(`✗ ${message}`));
+  process.exit(code);
 }
 
-/**
- * Update kitsuden.config.ts to enable the newly installed kon.
- * Adds an entry to BASE_FEATURE_KONS if not already present.
- */
-async function updateKitsudenConfig(
-  projectRoot: string,
-  konId: string,
-  _konName: string
-): Promise<boolean> {
-  const configPath = path.join(projectRoot, "apps", "api", "kitsuden.config.ts");
-  try {
-    // A missing config file makes readFile throw, and that skips the update.
-    let content = await fs.readFile(configPath, "utf-8");
+/** Installs one kon and the kons it needs; returns the ids it declared. */
+function installOne(
+  root: string,
+  arg: string,
+  options: InstallOptions,
+  chain: Set<string>
+): string[] {
+  const local = localPackageOf(arg);
+  const { name, range }: { name: string; range?: string } = local ?? packageSpecOf(arg);
+  if (chain.has(name)) return [];
+  chain.add(name);
 
-    // Check if already present
-    if (content.includes(`"${konId}"`) || content.includes(`'${konId}'`)) {
-      return false; // Already referenced
-    }
+  const pm = detectPackageManager(root);
+  const spec = local?.spec ?? (range ? `${name}@${range}` : name);
+  const args = [pm === "npm" ? "install" : "add", spec];
+  if (options.dev) args.push(pm === "bun" ? "--dev" : "--save-dev");
+  // pnpm in a Kitsuden checkout: the kon goes to the root package, next to the API's workspace.
+  if (pm === "pnpm" && existsSync(join(root, "pnpm-workspace.yaml"))) args.push("-w");
+  console.log(chalk.cyan(`→ ${pm} ${args.join(" ")}`));
+  if (runCommandSync(pm, args, { cwd: root }) !== 0) fail(`${pm} could not install ${spec}.`);
 
-    // Find the BASE_FEATURE_KONS array and append before the closing ]
-    const arrayRegex = /(const BASE_FEATURE_KONS = \[)([\s\S]*?)(\];)/;
-    const match = content.match(arrayRegex);
-    if (!match) return false;
-
-    const indent = "  ";
-    const newEntry = `{ id: "${konId}", enabled: true },`;
-
-    // Insert before the closing ]
-    const beforeClose = match[2];
-    const updatedArray = `${match[1]}${beforeClose}${indent}${newEntry}\n${match[3]}`;
-    content = content.replace(arrayRegex, updatedArray);
-
-    await fs.writeFile(configPath, content, "utf-8");
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Install a kon from npm and register it.
- *
- * Flow:
- *   1. Detect project root & package manager
- *   2. npm install <konName>
- *   3. Read kon.json / package.json#kitsuden
- *   4. Recursively install kon dependencies (with cycle detection)
- *   5. Run SQL migrations
- *   6. Register in installed_kons table
- *   7. Update kitsuden.config.ts to enable it
- */
-export async function installCommand(konName: string, options: InstallOptions = {}): Promise<void> {
-  const installChain = options._installChain || new Set<string>();
-
-  // Prevent circular dependencies
-  if (installChain.has(konName)) {
-    console.log(chalk.gray(`  ⏩ ${konName} already in install chain, skipping`));
-    return;
-  }
-  installChain.add(konName);
-
-  console.log(chalk.blue(`🔮 Installing kon: ${konName}`));
-
-  // 1. Validate project
-  const spinner = ora("Detecting project...").start();
-  const projectRoot = await findProjectRoot();
-  spinner.succeed(`Project root: ${projectRoot}`);
-
-  // 2. Detect package manager
-  const pm = await detectPackageManager(projectRoot);
-  console.log(chalk.gray(`  📦 Package manager: ${pm}`));
-
-  // 3. Install package
-  const installSpinner = ora(`Installing ${konName} via ${pm}...`).start();
-  try {
-    const installArgs =
-      pm === "pnpm"
-        ? ["add", konName]
-        : pm === "yarn"
-          ? ["add", konName]
-          : pm === "bun"
-            ? ["add", konName]
-            : ["install", konName];
-
-    if (options.dev) installArgs.push("--save-dev");
-
-    await execa(pm, installArgs, { cwd: projectRoot, stdio: "pipe" });
-    installSpinner.succeed(`${konName} installed`);
-  } catch (err: any) {
-    installSpinner.fail(`Failed to install ${konName}: ${err.message}`);
-    process.exit(1);
-  }
-
-  // 4. Read manifest
-  const pkgPath = resolvePackagePath(projectRoot, konName);
-  const manifest = await readKonManifest(pkgPath);
-
+  const dir = packageDir(root, name);
+  const manifest: KonManifestFile | null = readManifest(dir);
   if (!manifest) {
-    console.log(chalk.yellow(`⚠️  No kon.json found in ${konName}`));
-    console.log(chalk.gray("   The package was installed but may not be a valid kon."));
-    return;
+    fail(
+      `${name} has no kon.json: it is not a kon. It stays installed; remove it with \`${pm} remove ${name}\`.`
+    );
+  }
+  const id = konIdOf(manifest.id);
+  const sdk = codeSdk(root);
+  const refusal = sdk === null ? null : incompatibleSdkReason(id, manifest.sdk, sdk);
+  if (refusal) fail(`${refusal}\n  ${name} stays installed but is not declared.`);
+
+  const file = readKonsFile(root);
+  const before = file.kons[id];
+  if (before && (before.mode === "copy" || before.mode === "link" || before.path)) {
+    fail(
+      `${id} is already installed from ${before.source ?? before.path ?? "a source folder"} ` +
+        `(${before.mode ?? "path"}). Remove it first: kitsuden kon remove ${id}`
+    );
   }
 
-  console.log(chalk.green(`  ✅ Manifest: ${manifest.id} (${manifest.name})`));
-
-  // 5. Install kon dependencies recursively
-  const deps: string[] = manifest.dependencies?.kons || [];
-  if (deps.length > 0) {
-    console.log(chalk.blue(`  📎 Kon dependencies: ${deps.join(", ")}`));
-    for (const dep of deps) {
-      await installCommand(dep, { ...options, _installChain: installChain });
-    }
+  const declared: string[] = [];
+  for (const dep of dependenciesOf(dir, manifest)) {
+    if (readKonsFile(root).kons[dep]) continue;
+    console.log(chalk.gray(`  ${id} needs ${dep}`));
+    declared.push(...installOne(root, dep, options, chain));
   }
 
-  // 6. Run migrations
-  const migrationsDir = path.join(pkgPath, "migrations");
+  const version = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).version as string;
+  const current = readKonsFile(root);
+  current.kons[id] = {
+    source: local ? local.spec : `npm:${name}`,
+    version,
+    ...(typeof manifest.sdk === "number" ? { sdk: manifest.sdk } : {}),
+    ...(name !== `@kitsuden/${id}` ? { package: name } : {}),
+    ...(options.enable
+      ? { enabled: true }
+      : before?.enabled !== undefined
+        ? { enabled: before.enabled }
+        : {}),
+    installedAt: new Date().toISOString(),
+  };
+  writeKonsFile(root, current);
+  console.log(chalk.green(`✔ ${id}@${version}`) + chalk.gray(` → kitsuden.kons.json (${name})`));
+  return [...declared, id];
+}
+
+export async function installCommand(kon: string, options: InstallOptions = {}): Promise<void> {
+  const root = projectRootOf(process.cwd());
+  let ids: string[];
   try {
-    await fs.access(migrationsDir);
-    const dbUrl = await getDatabaseUrl(projectRoot);
-    if (!dbUrl) {
-      console.log(chalk.yellow("  ⚠️  DATABASE_URL not found. Skipping migrations."));
+    ids = installOne(root, kon, options, options._chain ?? new Set());
+  } catch (e) {
+    if (e instanceof KonError || e instanceof UnsafeArgumentError) fail(e.message);
+    throw e;
+  }
+  if (!ids.length) return;
+
+  if (options.migrate !== false) {
+    const where = locateServer(root, root);
+    if (!where) {
+      console.warn(
+        chalk.yellow(`! ${NO_SERVER} The kon is declared; its migrations are not applied.`)
+      );
     } else {
-      const migrationSpinner = ora("Running migrations...").start();
-      try {
-        const count = await runMigrations(migrationsDir, dbUrl);
-        migrationSpinner.succeed(`${count} migration(s) applied`);
-      } catch (err: any) {
-        migrationSpinner.fail(`Migration failed: ${err.message}`);
-        process.exit(1);
+      const run = serverInvocation(
+        where,
+        "migrate",
+        ids.flatMap((id) => ["--kon", id])
+      );
+      console.log(chalk.cyan(`\n→ bun ${run.args.join(" ")}`));
+      if (runCommandSync("bun", run.args, { cwd: run.cwd, env: process.env }) !== 0) {
+        fail(
+          `The migrations failed. The kon is installed and declared; run them again with:\n` +
+            `    kitsuden migrate ${ids.map((id) => `--kon ${id}`).join(" ")}`,
+          2
+        );
       }
     }
-  } catch {
-    // No migrations directory
-    console.log(chalk.gray("  ⏩ No migrations to run"));
   }
 
-  // 7. Register in database
-  const dbUrl = await getDatabaseUrl(projectRoot);
-  if (dbUrl) {
-    const regSpinner = ora("Registering kon...").start();
-    try {
-      await registerKonInDb(
-        dbUrl,
-        manifest.id || konName,
-        manifest.name || konName,
-        manifest.version || "0.0.0",
-        konName,
-        manifest
-      );
-      regSpinner.succeed("Registered in installed_kons");
-    } catch (err: any) {
-      regSpinner.fail(`Registration failed: ${err.message}`);
-    }
-  } else {
-    console.log(chalk.yellow("  ⚠️  DATABASE_URL not found. Skipping DB registration."));
-  }
-
-  // 8. Update kitsuden.config.ts
-  const configSpinner = ora("Updating kitsuden.config.ts...").start();
-  const configUpdated = await updateKitsudenConfig(
-    projectRoot,
-    manifest.id || konName,
-    manifest.name || konName
-  );
-  if (configUpdated) {
-    configSpinner.succeed("Added to kitsuden.config.ts (enabled)");
-  } else {
-    configSpinner.info("Skipped config update (already present or not found)");
-  }
-
-  // 9. Done
-  console.log(chalk.green(`\n🎉 Kon ${manifest.name || konName} installed successfully!`));
-  console.log(chalk.gray(`   Restart your Kitsuden API to activate: kitsuden start`));
+  console.log(`
+${chalk.bold("Next")}
+  · Restart the API: it loads ${ids.join(", ")} from node_modules.
+  · ${
+    options.enable
+      ? "--enable: a database that does not know the kon yet switches it on at that start; one that already has it keeps what it says (turn it on in the panel, Kons)."
+      : "Turn it on in the admin panel (Kons), or install with --enable."
+  }`);
 }
