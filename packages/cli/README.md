@@ -140,6 +140,24 @@ kitsuden kon remove blog                      # tables and data stay
 overwrite a copy with local changes unless `--force`. Details:
 [docs/kons/installing.md](../../docs/kons/installing.md).
 
+## `kitsuden createadmin`
+
+Creates an administrator from the shell, like Django's `createsuperuser`: it asks for the name,
+email and password (typed twice, hidden). No setup token: whoever runs it already holds the
+database. It runs the server's own script with Bun, in a checkout (`apps/api/scripts/create-admin.ts`)
+or in a project that installed `@kitsuden/server`.
+
+```bash
+kitsuden createadmin
+kitsuden createadmin --name "Ada" --email ada@example.com
+KITSUDEN_ADMIN_PASSWORD=… kitsuden createadmin --no-input --name "Ada" --email ada@example.com
+```
+
+The password never comes from the command line (it would stay in the shell's history). An email
+that already has an account is refused, not promoted: with open sign-up anyone can register an
+address first. In the Docker stack, run the script inside the API container with the admin
+connection: `docker compose exec kitsuden_api sh /app/docker/as-admin.sh bun run scripts/create-admin.ts`.
+
 ## `kitsuden doctor`
 
 Checks what this machine and this checkout still need, one line each: Node, git,

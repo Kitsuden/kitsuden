@@ -7,6 +7,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`kitsuden createadmin`**, like Django's `createsuperuser`: an administrator from the shell, with
+  the name, email and password asked for (the password hidden, twice) or given as `--name`,
+  `--email` and `KITSUDEN_ADMIN_PASSWORD` with `--no-input`. It runs the API's new
+  `scripts/create-admin.ts` with Bun, in a checkout or in a project with `@kitsuden/server`. The
+  password is never taken from the command line, and an email that already has an account is
+  refused rather than promoted (as `db/seed-user.ts` does).
+
 ### Fixed
 
 - **Lite mode migrates the whole chain.** The embedded Postgres (PGlite) lacked `vector` and
