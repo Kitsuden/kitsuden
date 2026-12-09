@@ -27,7 +27,7 @@ import { eq } from "drizzle-orm";
 
 import { db } from "../src/db";
 import { authUsers } from "../src/db/schema";
-import { auth } from "../src/lib/auth";
+import { SIGN_IN_LENGTH } from "../src/lib/auth";
 import { insertCredentialUser } from "../src/lib/first-run";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -76,8 +76,9 @@ async function main() {
   let email = flag("email") ?? process.env.KITSUDEN_ADMIN_EMAIL?.trim() ?? "";
   let password = process.env.KITSUDEN_ADMIN_PASSWORD ?? "";
 
-  const context = await auth.$context;
-  const { minPasswordLength, maxPasswordLength } = context.password.config;
+  // The limits from a constant, not from `context.password.config`: printed from there, CodeQL
+  // takes the numbers for the password (src/lib/auth.ts).
+  const { shortest, longest } = SIGN_IN_LENGTH;
 
   if (!interactive && (!name || !email || !password)) {
     fail(
@@ -108,19 +109,17 @@ async function main() {
 
   if (interactive && !password) {
     for (;;) {
-      password = await ask(`Password (${minPasswordLength}+ characters): `, true);
-      if (password.length < minPasswordLength || password.length > maxPasswordLength) {
-        console.error(
-          `  It needs between ${minPasswordLength} and ${maxPasswordLength} characters.`
-        );
+      password = await ask(`Password (${shortest}+ characters): `, true);
+      if (password.length < shortest || password.length > longest) {
+        console.error(`  It needs between ${shortest} and ${longest} characters.`);
         continue;
       }
       if ((await ask("Password again: ", true)) === password) break;
       console.error("  The two do not match.");
     }
   }
-  if (password.length < minPasswordLength || password.length > maxPasswordLength) {
-    fail(`The password needs between ${minPasswordLength} and ${maxPasswordLength} characters.`);
+  if (password.length < shortest || password.length > longest) {
+    fail(`The password needs between ${shortest} and ${longest} characters.`);
   }
 
   await db.transaction(async (tx) => {

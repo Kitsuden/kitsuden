@@ -9,7 +9,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, describe, it } from "node:test";
@@ -52,7 +52,8 @@ describe("locateCreateAdmin", () => {
     const found = locateCreateAdmin(root);
     assert.equal(found.cwd, root);
     assert.deepEqual(found.args.slice(1), ["createadmin"]);
-    assert.equal(found.args[0], join(server, "bin", "kitsuden-server.mjs"));
+    // Node resolves the package to its real path: on macOS the temp folder is /var -> /private/var.
+    assert.equal(found.args[0], join(realpathSync(server), "bin", "kitsuden-server.mjs"));
   });
 
   it("finds nothing in a folder that is neither", () => {

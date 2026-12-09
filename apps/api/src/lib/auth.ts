@@ -79,6 +79,14 @@ const USERNAME_POLICY = usernamePolicy();
 /** Minutes a magic link stays valid. Single use either way. */
 export const MAGIC_LINK_MINUTES = 10;
 
+/**
+ * The shortest and longest password accepted (better-auth's `emailAndPassword` limits; 128 is
+ * its default maximum). One constant so `scripts/create-admin.ts` can tell the user the limits:
+ * printed from the auth config's `minPasswordLength` field, CodeQL's clear-text-logging check
+ * takes the number for the password itself.
+ */
+export const SIGN_IN_LENGTH = { shortest: 8, longest: 128 } as const;
+
 /** The destinations a magic link may carry besides `callbackURL` (see link-target.ts). */
 const MAGIC_LINK_TARGETS = ["newUserCallbackURL", "errorCallbackURL"] as const;
 
@@ -205,7 +213,8 @@ export const auth = betterAuth({
   // Auth providers
   emailAndPassword: {
     enabled: true,
-    minPasswordLength: 8,
+    minPasswordLength: SIGN_IN_LENGTH.shortest,
+    maxPasswordLength: SIGN_IN_LENGTH.longest,
     disableSignUp: SIGN_UP_CLOSED,
 
     /**
