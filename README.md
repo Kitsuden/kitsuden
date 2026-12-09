@@ -39,6 +39,21 @@ approval for anything risky.
 
 ## Quickstart
 
+**On your machine, in a minute, without Docker** (needs [Bun](https://bun.sh)):
+
+```bash
+npm create kitsuden@latest my-app
+cd my-app && bun install
+bun run migrate          # the tables, in an embedded PostgreSQL
+bun run createadmin      # your first administrator
+bunx kitsuden install wiki --enable   # a kon from npm (optional)
+bun run dev              # serves http://localhost:3000
+```
+
+Step by step, and what each file is: [the first five minutes](docs/first-five-minutes.md).
+
+**A server, with the panel, backups and TLS** (Docker):
+
 You only need Docker Engine 24+ with `docker compose` v2 (`install.sh` also uses `curl`,
 which macOS, Git Bash and most Linux systems already have).
 

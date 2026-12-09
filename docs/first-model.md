@@ -4,9 +4,9 @@ From nothing to a model with REST, OpenAPI, MCP tools, an admin view and a
 typed SDK method. Each step says what you get.
 
 > This runs from a clone of the repository (`pnpm install`, Postgres up, and
-> the CLI built once: `pnpm --filter @kitsuden/cli build`). Nothing is published
-> to npm or a container registry yet, so there is no one-command project outside
-> a clone. See [Getting started](README.md#1-start).
+> the CLI built once: `pnpm --filter @kitsuden/cli build`). For a project without a
+> clone (the server from npm, lite mode), start with
+> [the first five minutes](first-five-minutes.md).
 
 ## 1. A kon to hold it (30 s)
 
