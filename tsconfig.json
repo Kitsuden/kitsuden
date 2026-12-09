@@ -61,6 +61,8 @@
       // built to `dist`: they load from source.
       "@kitsuden/engine": ["./packages/engine/index.ts"],
       "@kitsuden/engine/zod": ["./packages/engine/zod.ts"],
+      "@kitsuden/kon-sdk": ["./packages/kon-sdk/src/index.ts"],
+      "@kitsuden/kon-sdk/zod": ["./packages/kon-sdk/src/zod.ts"],
       "@kitsuden/kon-cardsim": ["./packages/kons/kon-cardsim/index.ts"],
       "@kitsuden/kon-esports": ["./packages/kons/kon-esports/index.ts"]
     }

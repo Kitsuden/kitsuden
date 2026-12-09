@@ -1,0 +1,89 @@
+{
+  "name": "@kitsuden/kon-sdk",
+  "version": "0.9.5-beta",
+  "description": "The stable surface a Kitsuden kon builds on: errors, policies, operations, RLS transactions, the queue, mail. The values come from the Kitsuden server that loads the kon.",
+  "license": "MIT",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kitsuden/kitsuden.git",
+    "directory": "packages/kon-sdk"
+  },
+  "homepage": "https://github.com/Kitsuden/kitsuden/tree/main/packages/kon-sdk#readme",
+  "bugs": {
+    "url": "https://github.com/Kitsuden/kitsuden/issues"
+  },
+  "keywords": [
+    "kitsuden",
+    "kon",
+    "plugin",
+    "sdk",
+    "bun",
+    "hono",
+    "drizzle"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./index.js"
+    },
+    "./zod": {
+      "types": "./src/zod.ts",
+      "default": "./zod.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "zod.js",
+    "dist/index.d.ts",
+    "dist/zod.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build-types.mjs",
+    "check:types": "node scripts/build-types.mjs --check-only",
+    "prepack": "node ../../scripts/release/prepack.mjs",
+    "prepublishOnly": "node scripts/build-types.mjs --check-only && node ../../scripts/release/dist-check.mjs --no-import"
+  },
+  "peerDependencies": {
+    "drizzle-orm": ">=0.45.0",
+    "hono": "^4.13.0",
+    "zod": "^4.6.0"
+  },
+  "peerDependenciesMeta": {
+    "drizzle-orm": {
+      "optional": true
+    },
+    "hono": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "dts-bundle-generator": "^9.5.1",
+    "typescript": "^5.9.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./index.js"
+      },
+      "./zod": {
+        "types": "./dist/zod.d.ts",
+        "default": "./zod.js"
+      },
+      "./package.json": "./package.json"
+    }
+  }
+}

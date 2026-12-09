@@ -1347,8 +1347,10 @@ await announceSetupTokenAtBoot();
 
 // ── The configuration seeds the database, and from then on the database rules ──
 //
-// The kons import `@kitsuden/engine`: in the bundle that must be THIS engine, not a
-// second copy from sources (see lib/kon-engine-alias.ts). Before any kon is imported.
+// The kons import `@kitsuden/kon-sdk` (or, before it, `@kitsuden/engine`): either way
+// they must get THIS engine, not a second copy from sources. This registers the engine
+// as the kon SDK's host and, under Bun, aliases `@kitsuden/engine` (see
+// lib/kon-engine-alias.ts). Before any kon is imported: tests/unit/kon-sdk-host.test.ts.
 {
   const { shareEngineWithKons } = await import("./lib/kon-engine-alias");
   shareEngineWithKons();
