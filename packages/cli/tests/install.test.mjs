@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, describe, it } from "node:test";
@@ -138,8 +138,9 @@ describe("the server's runner", () => {
     writeFileSync(join(server, "package.json"), JSON.stringify({ name: "@kitsuden/server" }));
     const run = serverInvocation(locateServer(project), "migrate", ["--kon", "kon-wiki"]);
     assert.equal(run.cwd, project);
+    // Node resolves the package to its real path (macOS: /var -> /private/var).
     assert.deepEqual(run.args, [
-      join(server, "bin", "kitsuden-server.mjs"),
+      join(realpathSync(server), "bin", "kitsuden-server.mjs"),
       "migrate",
       "--kon",
       "kon-wiki",
