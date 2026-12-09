@@ -1,6 +1,6 @@
 {
   "name": "kitsuden",
-  "version": "0.9.0-beta",
+  "version": "0.9.5-beta",
   "description": "Kitsuden in one install: the typed SDK (@kitsuden/sdk) and the `kitsuden` command (@kitsuden/cli). The server runs from the Docker images or the repository.",
   "license": "MIT",
   "author": "Victor Antinori Broce (https://github.com/vigogami)",

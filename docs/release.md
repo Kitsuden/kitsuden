@@ -51,13 +51,13 @@ root, one command per package, in this order. Each one opens the browser for the
 security key:
 
 ```bat
-npm publish release\kitsuden-shared-0.9.0-beta.tgz --tag beta --access public
-npm publish release\kitsuden-codegen-0.9.0-beta.tgz --tag beta --access public
-npm publish release\kitsuden-sdk-0.9.0-beta.tgz --tag beta --access public
-npm publish release\kitsuden-cli-0.9.0-beta.tgz --tag beta --access public
-npm publish release\kitsuden-mcp-server-0.9.0-beta.tgz --tag beta --access public
-npm publish release\create-kitsuden-0.9.0-beta.tgz --tag beta --access public
-npm publish release\kitsuden-0.9.0-beta.tgz --tag beta --access public
+npm publish release\kitsuden-shared-0.9.5-beta.tgz --tag beta --access public
+npm publish release\kitsuden-codegen-0.9.5-beta.tgz --tag beta --access public
+npm publish release\kitsuden-sdk-0.9.5-beta.tgz --tag beta --access public
+npm publish release\kitsuden-cli-0.9.5-beta.tgz --tag beta --access public
+npm publish release\kitsuden-mcp-server-0.9.5-beta.tgz --tag beta --access public
+npm publish release\create-kitsuden-0.9.5-beta.tgz --tag beta --access public
+npm publish release\kitsuden-0.9.5-beta.tgz --tag beta --access public
 ```
 
 A prerelease (`x.y.z-beta`) always goes with `--tag beta`: without it npm 10 makes it
@@ -69,8 +69,8 @@ Build one at a time, and look at the free space first: the builds run in the sam
 Docker Desktop as anything else on the machine.
 
 ```bat
-docker build -f docker/Dockerfile.prod --target api -t ghcr.io/kitsuden/kitsuden/api:0.9.0-beta .
-docker build -f docker/Dockerfile.prod --target admin -t ghcr.io/kitsuden/kitsuden/admin:0.9.0-beta .
+docker build -f docker/Dockerfile.prod --target api -t ghcr.io/kitsuden/kitsuden/api:0.9.5-beta .
+docker build -f docker/Dockerfile.prod --target admin -t ghcr.io/kitsuden/kitsuden/admin:0.9.5-beta .
 ```
 
 Push with a GitHub personal access token (classic) with `write:packages`, from an
@@ -78,8 +78,8 @@ account that can write to the `Kitsuden` organization's packages:
 
 ```bat
 docker login ghcr.io -u <github-user>
-docker push ghcr.io/kitsuden/kitsuden/api:0.9.0-beta
-docker push ghcr.io/kitsuden/kitsuden/admin:0.9.0-beta
+docker push ghcr.io/kitsuden/kitsuden/api:0.9.5-beta
+docker push ghcr.io/kitsuden/kitsuden/admin:0.9.5-beta
 ```
 
 `docker login` asks for the password: paste the token there, never on the command line.
@@ -104,9 +104,9 @@ cannot pull.
 On the merged commit of `main` that was packed:
 
 ```bat
-git tag -a v0.9.0-beta -m "Kitsuden 0.9.0-beta"
-git push origin v0.9.0-beta
-gh release create v0.9.0-beta --prerelease --title "Kitsuden 0.9.0-beta" --generate-notes
+git tag -a v0.9.5-beta -m "Kitsuden 0.9.5-beta"
+git push origin v0.9.5-beta
+gh release create v0.9.5-beta --prerelease --title "Kitsuden 0.9.5-beta" --generate-notes
 ```
 
 Pushing a `v*` tag also starts `publish.yml` and `docker-publish.yml`. After a manual
@@ -129,12 +129,12 @@ npm view create-kitsuden dist-tags
 npm view kitsuden dist-tags
 ```
 
-Each must show `beta: '0.9.0-beta'`. The registry also points `latest` at the first
+Each must show `beta: '0.9.5-beta'`. The registry also points `latest` at the first
 version published; if a package shows no `latest`, add it:
-`npm dist-tag add <name>@0.9.0-beta latest`.
+`npm dist-tag add <name>@0.9.5-beta latest`.
 
 ```bat
-npm view @kitsuden/sdk@0.9.0-beta dist.integrity
+npm view @kitsuden/sdk@0.9.5-beta dist.integrity
 ```
 
 must match the `integrity` of that package in `release\manifest.json`. Then, in an
@@ -147,7 +147,7 @@ npm create kitsuden@beta demo -- --yes
 cd demo && docker compose pull
 ```
 
-`docker compose pull` must download `api` and `admin` at `0.9.0-beta` without
+`docker compose pull` must download `api` and `admin` at `0.9.5-beta` without
 logging in: that is the proof the images are public.
 
 Team access to the `kitsuden` npm org (who else can publish) is set on

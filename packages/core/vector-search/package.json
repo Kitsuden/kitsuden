@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/vector-search",
-  "version": "0.9.0-beta",
+  "version": "0.9.5-beta",
   "description": "Vector search extension for Kitsuden datasets — semantic search with embeddings",
   "license": "MIT",
   "repository": {

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.5-beta] - 2026-12-09
+
 ### Added
 
 - `new <name>`: creates a frontend website from `kitsuden-starter-basic`. It copies the starter without build output or `.env` files, renames the package and writes `.env`. `--install` and `--quickstart` run `pnpm install`. `--api` explains how to install the API; there are no published API images.

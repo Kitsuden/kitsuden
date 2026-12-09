@@ -52,7 +52,8 @@ tests and how to talk to a Kitsuden API. Claude Code does not read `AGENTS.md` i
 
 ## Without the CLI on the PATH
 
-The CLI is not published yet. Build it once (`pnpm --filter @kitsuden/cli build`) and use
-`node <repo>/packages/cli/dist/index.js mcp --stdio` wherever the examples say
-`kitsuden mcp --stdio`, with an absolute path. `KITSUDEN_MCP_ENTRY` overrides where the CLI
+The CLI is on npm as `@kitsuden/cli` (beta): `npx @kitsuden/cli@beta mcp --stdio` works
+wherever the examples say `kitsuden mcp --stdio`. To run the code of your own checkout instead,
+build it once (`pnpm --filter @kitsuden/cli build`) and use
+`node <repo>/packages/cli/dist/index.js mcp --stdio`, with an absolute path. `KITSUDEN_MCP_ENTRY` overrides where the CLI
 looks for the server.

@@ -1,5 +1,5 @@
 /**
- * Kitsuden - Hono API Server v0.9.0-beta (Actions Unification)
+ * Kitsuden - Hono API Server v0.9.5-beta (Actions Unification)
  *
  * Runtime: Bun + Hono
  * Auth: Better-Auth (cookie sessions)
@@ -1004,7 +1004,7 @@ app.get("/api/health", async (c) => {
   return c.json({
     status: overallStatus,
     service: "kitsuden-api",
-    version: "0.9.0-beta",
+    version: "0.9.5-beta",
     timestamp: new Date().toISOString(),
     ...(withDetail
       ? {
@@ -1706,7 +1706,7 @@ startKonWorkers();
 
 console.log(`
 ╔══════════════════════════════════════════════════╗
-║   ⚡ Kitsuden API v0.9.0-beta (Actions)       ║
+║   ⚡ Kitsuden API v0.9.5-beta (Actions)       ║
 ║   Runtime: Bun + Hono                          ║
 ║   Auth: Better-Auth 🔐                         ║
 ║   Queue: Postgres (outbox) 🐘                  ║

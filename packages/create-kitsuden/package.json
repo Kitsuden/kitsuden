@@ -1,6 +1,6 @@
 {
   "name": "create-kitsuden",
-  "version": "0.9.0-beta",
+  "version": "0.9.5-beta",
   "description": "npm create kitsuden: a new Kitsuden project (Docker with prebuilt images, or local development) with its secrets generated.",
   "license": "MIT",
   "repository": {

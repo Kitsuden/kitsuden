@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/sdk-react",
-  "version": "0.9.0-beta",
+  "version": "0.9.5-beta",
   "description": "React bindings for Kitsuden. React is a peerDependency: the core SDK stays framework-agnostic.",
   "license": "MIT",
   "repository": {

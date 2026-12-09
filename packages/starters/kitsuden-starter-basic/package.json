@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/starter-basic",
-  "version": "0.9.0-beta",
+  "version": "0.9.5-beta",
   "description": "Neutral example frontend for Kitsuden: Astro site that renders page-builder pages, the blog and the media library, with optional Inti visual editing",
   "private": true,
   "type": "module",

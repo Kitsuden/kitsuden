@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/Kitsuden/kitsuden/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Kitsuden/kitsuden/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white"></a>
-  <img alt="Version 0.9.0-beta" src="https://img.shields.io/badge/version-0.9.0--beta-orange">
+  <img alt="Version 0.9.5-beta" src="https://img.shields.io/badge/version-0.9.5--beta-orange">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <a href="https://github.com/Kitsuden/kitsuden/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/Kitsuden/kitsuden?style=flat&logo=github"></a>
   <br>
@@ -34,7 +34,7 @@ approval for anything risky.
 </p>
 
 > [!WARNING]
-> **Beta (`0.9.0-beta`).** The public repository is new: expect rough edges, and read
+> **Beta (`0.9.5-beta`).** The public repository is new: expect rough edges, and read
 > [docs/install/](docs/install/README.md) before deploying.
 
 ## Quickstart

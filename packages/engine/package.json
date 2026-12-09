@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/engine",
-  "version": "0.9.0-beta",
+  "version": "0.9.5-beta",
   "description": "Kitsuden Engine — The Unstoppable Motor (Nivel 1). Auth, DB, Workers, RLS, Cache, Storage, TOON.",
   "license": "MIT",
   "repository": {

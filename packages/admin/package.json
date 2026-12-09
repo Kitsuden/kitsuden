@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/admin",
-  "version": "0.9.0-beta",
+  "version": "0.9.5-beta",
   "description": "The Kitsuden admin panel (private: built into the admin image).",
   "license": "MIT",
   "repository": {
