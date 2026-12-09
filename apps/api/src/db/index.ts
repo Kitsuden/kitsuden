@@ -168,8 +168,11 @@ async function initDb(): Promise<NodePgDatabase<any>> {
 
     // PGlite does not create intermediate directories: if `.kitsuden/data` does not exist with
     // all its parents, it fails with ENOENT in a freshly created project.
-    const { mkdirSync } = await import("node:fs");
-    mkdirSync(dataDir, { recursive: true });
+    // Private to its owner: the folder holds sessions, password hashes and sealed secrets, and on a
+    // shared machine the default 0755 would let every local user read them.
+    const { chmodSync, mkdirSync } = await import("node:fs");
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    chmodSync(dataDir, 0o700);
     // One process at a time: a second PGlite on the same folder neither sees the first one's
     // writes nor keeps from overwriting them (lite-lock.ts).
     const { lockLiteDatabase } = await import("./lite-lock");
