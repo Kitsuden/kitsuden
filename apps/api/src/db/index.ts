@@ -170,6 +170,10 @@ async function initDb(): Promise<NodePgDatabase<any>> {
     // all its parents, it fails with ENOENT in a freshly created project.
     const { mkdirSync } = await import("node:fs");
     mkdirSync(dataDir, { recursive: true });
+    // One process at a time: a second PGlite on the same folder neither sees the first one's
+    // writes nor keeps from overwriting them (lite-lock.ts).
+    const { lockLiteDatabase } = await import("./lite-lock");
+    lockLiteDatabase(dataDir);
 
     const { PGlite } = await import("@electric-sql/pglite");
     const { drizzle: drizzlePglite } = await import("drizzle-orm/pglite");

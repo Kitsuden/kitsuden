@@ -11,7 +11,7 @@ import { existsSync } from "node:fs";
 
 import { sql } from "drizzle-orm";
 
-import { db } from "../../src/db";
+import { db, isLiteMode } from "../../src/db";
 import { readSqlFile } from "../../src/lib/sql-file";
 
 import { detailError } from "./db-error";
@@ -126,7 +126,15 @@ export function reportRls(r: RlsResult, superusuario: string | null): void {
      */
     const hasApplicationRole = Boolean(process.env.DATABASE_ADMIN_URL);
 
-    if (hasApplicationRole) {
+    if (isLiteMode) {
+      // PGlite has one account, a superuser, and nothing else to connect with: the advice
+      // below cannot be followed there. Say what lite mode is for instead.
+      console.warn(
+        `\n  !  Lite mode: the embedded database has a single superuser account, so the RLS\n` +
+          `     policies are not enforced. Fine for development on your machine; for anything\n` +
+          `     with real users, run on PostgreSQL (DATABASE_URL) with an application role.`
+      );
+    } else if (hasApplicationRole) {
       console.log(
         `  - Migrated as '${superusuario}' (superuser), which is correct:\n` +
           `    creating extensions and roles requires it. The API will serve with the\n` +
