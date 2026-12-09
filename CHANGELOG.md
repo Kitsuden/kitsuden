@@ -7,6 +7,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Lite mode migrates the whole chain.** The embedded Postgres (PGlite) lacked `vector` and
+  `unaccent`, so `scripts/migrate.ts` stopped at the extension check and a lite API started with
+  no tables (the queue, secrets and setup all failed). The API now loads `pg_trgm` and `unaccent`
+  from PGlite's contrib and `vector` from `@electric-sql/pglite-pgvector`, pinned with
+  `@electric-sql/pglite` 0.6.3, released together.
+
 ## [0.9.5-beta] - 2026-12-09
 
 ### Added
