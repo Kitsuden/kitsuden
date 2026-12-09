@@ -7,7 +7,6 @@
  * - Tracks seed execution to prevent duplicates (runOnce default)
  */
 
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { messageOf } from "@kitsuden/engine";
@@ -17,6 +16,7 @@ import { db } from "../db";
 
 import { file } from "./file";
 import { readGrimoireManifest } from "./grimoire-manifest";
+import { grimoiresDir as grimoiresRoot } from "./installed-kons";
 
 // Strict validation of grimoireId: prevents SQL injection and path traversal.
 // The IDs come from admin routes, but defense in depth is not optional.
@@ -92,15 +92,10 @@ async function markGrimoireSeeded(grimoireId: string): Promise<void> {
 // GRIMOIRE MANIFEST LOADER
 // ═══════════════════════════════════════════════════════════════════════════
 
-function getPackagesRoot(): string {
-  const cwdCheck = join(process.cwd(), "packages", "kons", "package.json");
-  const root = existsSync(cwdCheck) ? process.cwd() : join(process.cwd(), "../../");
-  return join(root, "packages");
-}
-
 async function loadGrimoireManifest(grimoireId: string): Promise<GrimoireManifest | null> {
   assertGrimoireId(grimoireId); // prevents path traversal (../../)
-  const grimoiresDir = join(getPackagesRoot(), "grimoires");
+  // The project's packages/grimoires, or the ones that ship with the server.
+  const grimoiresDir = grimoiresRoot();
 
   // The fallback to kitsuden.json lives in readGrimoireManifest, which also
   // checks that what was read is a grimoire and not the THEME in the same directory.
@@ -171,7 +166,7 @@ export async function activateGrimoire(grimoireId: string): Promise<void> {
     }
   }
 
-  const grimoiresDir = join(getPackagesRoot(), "grimoires", grimoireId);
+  const grimoiresDir = join(grimoiresRoot(), grimoireId);
 
   // Execute SQL seed if configured
   const sqlFile = seedConfig.sql || "seed.sql";

@@ -28,7 +28,12 @@ import { db } from "../db";
 import { modules, siteSettings } from "../db/schema";
 import { file } from "../lib/file";
 import { readGrimoireManifest } from "../lib/grimoire-manifest";
-import { konRoute } from "../lib/installed-kons";
+import {
+  grimoiresDir as grimoiresRoot,
+  konRoute,
+  projectRoot,
+  serverRoot,
+} from "../lib/installed-kons";
 import { invalidateKonActivation } from "../lib/kon-activation";
 import { searchByKonKey, canonicalKey, mergeByKon } from "../lib/kon-key";
 import { getLoadReport } from "../lib/module-loader";
@@ -319,17 +324,12 @@ async function getUninstalledKonsWithData(): Promise<
 }
 
 /**
- * Resolve workspace root (same logic as module-loader / schema-merger).
- * - Dev: process.cwd() = apps/api/ → ../../ = monorepo root
- * - Docker: process.cwd() = /app/apps/api/ → packages/ at /app/packages/
+ * The project root (same as module-loader / schema-merger): the repository, the
+ * Docker image's /app, or the user's folder when the server runs from npm.
+ * Grimoires and core modules ship with the server: `grimoiresRoot()`, `serverRoot()`.
  */
 function getWorkspaceRoot(): string {
-  const cwdCheck = join(process.cwd(), "packages", "kons", "package.json");
-  return existsSync(cwdCheck) ? process.cwd() : join(process.cwd(), "../../");
-}
-
-function getPackagesRoot(): string {
-  return join(getWorkspaceRoot(), "packages");
+  return projectRoot();
 }
 
 /**
@@ -348,7 +348,7 @@ interface DynamicGrimoire {
  * This reads grimoire.json from packages/grimoires/
  */
 async function scanGrimoiresDynamic(): Promise<DynamicGrimoire[]> {
-  const grimoiresDir = join(getPackagesRoot(), "grimoires");
+  const grimoiresDir = grimoiresRoot();
   const grimoires: DynamicGrimoire[] = [];
 
   try {
@@ -491,7 +491,7 @@ async function readKonMaturity(): Promise<Map<string, string>> {
     const value = (m as unknown as { maturity?: string }).maturity;
     if (m.id && value) map.set(canonicalKey(m.id), value);
   }
-  const dirCore = join(getPackagesRoot(), "core");
+  const dirCore = join(serverRoot(), "packages", "core");
   try {
     for (const e of await readdir(dirCore, { withFileTypes: true })) {
       if (!e.isDirectory()) continue;

@@ -165,6 +165,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",
     "@kitsuden/engine": "workspace:*",
+    "@kitsuden/kon-sdk": "workspace:*",
     "@kitsuden/shared": "workspace:*",
     "@playwright/test": "^1.65.2",
     "@seriousme/openapi-schema-validator": "2.12.0",

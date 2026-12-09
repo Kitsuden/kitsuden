@@ -1,0 +1,85 @@
+{
+  "name": "@kitsuden/server",
+  "version": "0.9.5-beta",
+  "description": "The Kitsuden API server, ready to run from node_modules on Bun: `bunx kitsuden-server --lite`. Ships the server as TypeScript sources (Bun runs them as is) with its migrations and core modules.",
+  "license": "MIT",
+  "author": "Victor Antinori Broce (https://github.com/vigogami)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kitsuden/kitsuden.git",
+    "directory": "packages/server"
+  },
+  "homepage": "https://github.com/Kitsuden/kitsuden/tree/main/packages/server#readme",
+  "bugs": {
+    "url": "https://github.com/Kitsuden/kitsuden/issues"
+  },
+  "keywords": [
+    "kitsuden",
+    "backend",
+    "server",
+    "bun",
+    "hono",
+    "drizzle",
+    "postgres",
+    "rls",
+    "mcp",
+    "ai-agents"
+  ],
+  "type": "module",
+  "bin": {
+    "kitsuden-server": "bin/kitsuden-server.mjs"
+  },
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/stage.mjs",
+    "prepack": "node ../../scripts/release/prepack.mjs",
+    "prepublishOnly": "node ../../scripts/release/dist-check.mjs --no-import"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.111.0",
+    "@aws-sdk/client-s3": "^3.1184.0",
+    "@aws-sdk/s3-request-presigner": "^3.1184.0",
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-pgvector": "0.1.3",
+    "@hono/node-server": "^2.1.11",
+    "@hono/zod-validator": "^0.9.1",
+    "@jitl/quickjs-singlefile-mjs-release-sync": "0.32.0",
+    "@kitsuden/kon-sdk": "workspace:^",
+    "@kitsuden/shared": "workspace:^",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@node-rs/argon2": "^2.2.2",
+    "@tron-format/tron": "0.1.3",
+    "better-auth": "~1.7.29",
+    "croner": "^11.0.1",
+    "drizzle-orm": "^0.45.4",
+    "graphql": "^16.9.0",
+    "graphql-type-json": "^0.3.2",
+    "hono": "4.13.23",
+    "hono-rate-limiter": "^0.5.4",
+    "nodemailer": "^10.6.3",
+    "ollama": "^0.6.4",
+    "openai": "^6.46.0",
+    "openapi3-ts": "^4.6.2",
+    "pdf-lib": "^1.17.1",
+    "pg": "^8.23.1",
+    "pino": "^9.0.0",
+    "quickjs-emscripten-core": "0.32.0",
+    "redis": "^5.11.0",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "bun": ">=1.3.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -156,6 +156,52 @@ export function projectRoot(): string {
   return cacheRoot;
 }
 
+let cacheServerRoot: string | null = null;
+
+/**
+ * The SERVER root: the folder with `apps/api` and `packages/core` this code runs from.
+ *
+ * In the repository (and the Docker image) it is the same folder as `projectRoot()`.
+ * Run from the npm package (`@kitsuden/server`), they differ: the server is
+ * `node_modules/@kitsuden/server/dist`, the project is the user's folder
+ * (`KITSUDEN_ROOT`, set by `kitsuden-server` to its working directory). What ships
+ * with the server —the core modules, the grimoires— is looked for here; what the
+ * user installs —`kitsuden.kons.json`, `packages/kons`, `kons/`, `node_modules`— in
+ * the project.
+ */
+export function serverRoot(): string {
+  if (cacheServerRoot) return cacheServerRoot;
+  const isServer = (dir: string) =>
+    existsSync(join(dir, "packages", "core")) && existsSync(join(dir, "apps", "api"));
+  try {
+    let dir = dirname(fileURLToPath(import.meta.url));
+    for (let i = 0; i < 30; i++) {
+      if (isServer(dir)) return (cacheServerRoot = dir);
+      const parent = dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  } catch {
+    // without import.meta.url (some bundling): the project is the best guess
+  }
+  return (cacheServerRoot = projectRoot());
+}
+
+/**
+ * Folder of a grimoire: the project's own `packages/grimoires/<id>` if it has one,
+ * otherwise the one that ships with the server.
+ */
+export function grimoireDir(grimoireId: string): string {
+  const own = join(projectRoot(), "packages", "grimoires", grimoireId);
+  return existsSync(own) ? own : join(serverRoot(), "packages", "grimoires", grimoireId);
+}
+
+/** The folder of grimoires: the project's `packages/grimoires` if it has one, else the server's. */
+export function grimoiresDir(): string {
+  const own = join(projectRoot(), "packages", "grimoires");
+  return existsSync(own) ? own : join(serverRoot(), "packages", "grimoires");
+}
+
 /**
  * Reads `KITSUDEN_KONS`: `blog, wiki=../path, shop=@acme/kon-shop`.
  * An empty or absent value declares nothing.
@@ -270,6 +316,11 @@ export function resolveKonRoute(
   const copy = join(root, "packages", "kons", id);
   if (isDir(copy)) return copy;
 
+  // A project that runs the server from npm (`@kitsuden/server`) is not a monorepo:
+  // its own kons sit in `kons/<id>`.
+  const own = join(root, "kons", id);
+  if (isDir(own)) return own;
+
   const names = [input.package, `@kitsuden/${id}`, id].filter(Boolean) as string[];
   for (const nm of nodeModulesDirs(root)) {
     for (const name of names) {
@@ -280,8 +331,8 @@ export function resolveKonRoute(
   return null;
 }
 
-/** The core modules (`packages/core/*` with kon.json): always installed. */
-export function coreKons(root: string = projectRoot()): InstalledKon[] {
+/** The core modules (`packages/core/*` with kon.json): always installed, they ship with the server. */
+export function coreKons(root: string = serverRoot()): InstalledKon[] {
   const dir = join(root, "packages", "core");
   if (!existsSync(dir)) return [];
   const output: InstalledKon[] = [];
@@ -357,7 +408,8 @@ export function listInstalledKons(
   const key = `${root}\u0000${environment}`;
   if (!options.refresh && cache?.key === key) return cache.kons;
 
-  const core = coreKons(root);
+  // An explicit root (tests, scripts) is both; otherwise the core comes with the server.
+  const core = coreKons(options.root ?? serverRoot());
   const ofTheCore = new Set(core.map((k) => k.id));
 
   const declaredAll = new Map<string, { input: KonInput; source: "config" | "env" }>();
