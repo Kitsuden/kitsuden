@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"],
+    // The same aliases as packages/engine/tsconfig.json: `src/index.ts` re-exports
+    // engine sources, and those import `@kitsuden/shared` and the API's `@/` alias.
+    // scripts/build-types.mjs bundles all of it into one `dist/index.d.ts` that
+    // names none of these paths.
+    "paths": {
+      "@kitsuden/shared": ["../shared/src/index.ts"],
+      "@kitsuden/shared/*": ["../shared/src/*"],
+      "@/*": ["../../apps/api/src/*"]
+    }
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}
