@@ -6,14 +6,11 @@
  * (`kitsuden-server createadmin`). The name and email can come as options; the password is typed,
  * hidden, or comes from KITSUDEN_ADMIN_PASSWORD, never from the command line.
  */
-import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-
 import chalk from "chalk";
 
 import { findProjectRoot } from "../utils/project.js";
 import { runCommandSync } from "../utils/run-command.js";
+import { locateServer, NO_SERVER, serverInvocation } from "../utils/server.js";
 
 export interface CreateAdminOptions {
   name?: string;
@@ -27,32 +24,15 @@ export function locateCreateAdmin(
   root: string,
   resolveFrom: string = root
 ): { cwd: string; args: string[] } | null {
-  const apiDir = join(root, "apps", "api");
-  if (existsSync(join(apiDir, "scripts", "create-admin.ts"))) {
-    return { cwd: apiDir, args: ["run", "scripts/create-admin.ts"] };
-  }
-  try {
-    const pkg = createRequire(join(resolveFrom, "package.json")).resolve(
-      "@kitsuden/server/package.json"
-    );
-    return {
-      cwd: resolveFrom,
-      args: [join(dirname(pkg), "bin", "kitsuden-server.mjs"), "createadmin"],
-    };
-  } catch {
-    return null;
-  }
+  const where = locateServer(root, resolveFrom);
+  return where ? serverInvocation(where, "createadmin") : null;
 }
 
 export async function createAdminCommand(options: CreateAdminOptions): Promise<void> {
   const root = await findProjectRoot();
   const target = locateCreateAdmin(root, process.cwd());
   if (!target) {
-    console.error(
-      chalk.red(
-        "✗ No Kitsuden server here: run it in a Kitsuden checkout or in a project with @kitsuden/server installed."
-      )
-    );
+    console.error(chalk.red(`✗ ${NO_SERVER}`));
     process.exit(1);
   }
   if (runCommandSync("bun", ["--version"], { stdio: "ignore" }) !== 0) {

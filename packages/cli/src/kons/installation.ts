@@ -119,7 +119,7 @@ export function findRoot(from: string): string | null {
 // ── kitsuden.kons.json ──────────────────────────────────────────────────────
 
 const COMMENT =
-  "Kons installed in this Kitsuden project. Written by `kitsuden kon add|remove`; " +
+  "Kons installed in this Kitsuden project. Written by `kitsuden install` and `kitsuden kon add|remove`; " +
   "read by the API (apps/api/src/lib/installed-kons.ts). KITSUDEN_KONS in the " +
   "environment adds more. Which installed kons are ACTIVE is decided in the admin panel.";
 
@@ -168,6 +168,9 @@ function packageVersion(dir: string): string | undefined {
   }
 }
 
+/** Packages named `@kitsuden/kon-*` that are not kons. */
+const NOT_KONS = new Set(["@kitsuden/kon-sdk"]);
+
 /**
  * Kons that one depends on: `dependencies.kons` / `dependencies.required` of the
  * manifest and the `@kitsuden/kon-*` of its package.json. Excluding the core ones.
@@ -185,9 +188,14 @@ export function dependenciesOf(dir: string, manifest: KonManifestFile): string[]
   const packagePath = join(dir, "package.json");
   if (existsSync(packagePath)) {
     const pkg = JSON.parse(readFileSync(packagePath, "utf8"));
+    const optional = pkg.peerDependenciesMeta ?? {};
     for (const field of ["dependencies", "peerDependencies"]) {
       for (const name of Object.keys(pkg[field] ?? {})) {
-        if (name.startsWith("@kitsuden/kon-")) deps.add(konIdOf(name));
+        // @kitsuden/kon-sdk is the server's surface, not a kon. An optional peer is a kon this
+        // one works better with (kon-broadcast → kon-esports), not one it needs.
+        if (!name.startsWith("@kitsuden/kon-") || NOT_KONS.has(name)) continue;
+        if (field === "peerDependencies" && optional[name]?.optional) continue;
+        deps.add(konIdOf(name));
       }
     }
   }
