@@ -57,19 +57,27 @@ const SKIP = [
   /^apps\/api\/scripts\/isolated-test\.mjs$/,
 ];
 
-function tracked(path) {
-  // Tracked files plus new ones not ignored: a release is packed from a commit, but
-  // a working tree with a new source file must not ship without it.
-  const out = execFileSync(
-    "git",
-    ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", path],
-    {
-      cwd: ROOT,
-      encoding: "utf8",
-      maxBuffer: 256 * 1024 * 1024,
-    }
-  );
+function lsFiles(path, ...which) {
+  const out = execFileSync("git", ["ls-files", "-z", ...which, "--", path], {
+    cwd: ROOT,
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+  });
   return out.split("\0").filter(Boolean);
+}
+
+// Only what git tracks (committed or `git add`ed) goes into the package, which is public on
+// npm: an untracked file that .gitignore misses (a credentials file, a dump) must never ship.
+// Untracked files are listed instead, so a new source file is not left out silently.
+const tracked = (path) => lsFiles(path, "--cached");
+const untracked = [...TREES, ...FILES].flatMap((tree) =>
+  lsFiles(tree, "--others", "--exclude-standard")
+);
+if (untracked.length) {
+  console.warn(
+    `[stage] left out ${untracked.length} untracked file(s); \`git add\` the ones the package needs:\n` +
+      untracked.map((f) => `  ${f}`).join("\n")
+  );
 }
 
 rmSync(OUT, { recursive: true, force: true });
