@@ -4,7 +4,7 @@ Kitsuden is an open-source backend for apps that AI agents use. You declare a mo
 REST API, the MCP tools and the admin panel. Agents get their own keys with narrow scopes, every write is
 audited, and anything risky waits for a person to approve it.
 
-**Status: beta (`0.9.0-beta`).** It runs real sites every day, but the public repository is new. Expect
+**Status: beta (`0.9.5-beta`).** It runs real sites every day, but the public repository is new. Expect
 rough edges, and read [docs/install/](docs/install/README.md) before deploying.
 
 ## Who it is for

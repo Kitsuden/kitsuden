@@ -35,5 +35,5 @@
 <rect x="838" y="474" width="135" height="46" rx="23" fill="#0f1520" stroke="#2a3446" stroke-width="2"/>
 <text class="s" x="858" y="504" font-size="20" fill="#f1f5f9">audit log</text>
 <text class="s" x="56" y="562" font-size="20" fill="#a8b3c4">Bun · Hono · Drizzle · PostgreSQL 16 · SvelteKit</text>
-<text class="m" x="1144" y="562" font-size="20" fill="#a8b3c4" text-anchor="end">MIT · v0.9.0-beta</text>
+<text class="m" x="1144" y="562" font-size="20" fill="#a8b3c4" text-anchor="end">MIT · v0.9.5-beta</text>
 </svg>

@@ -68,7 +68,7 @@ const ALLOWED_HOSTS = new Set(
     .filter(Boolean)
 );
 const SERVER_NAME = "kitsuden-mcp-server";
-const SERVER_VERSION = "0.9.0-beta";
+const SERVER_VERSION = "0.9.5-beta";
 
 // ═══════════════════════════════════════════════════════════════
 // API Client Helper

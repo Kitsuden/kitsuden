@@ -12,7 +12,7 @@ docker compose up -d
 Two modes:
 
 - **docker** (default): a `docker-compose.yml` and a `.env` for the published
-  images (`ghcr.io/kitsuden/kitsuden/api` and `admin`, tag `0.9.0-beta` unless you
+  images (`ghcr.io/kitsuden/kitsuden/api` and `admin`, tag `0.9.5-beta` unless you
   pass `--image-tag`). Nothing is downloaded to scaffold: the templates travel
   inside this package.
 - **local**: a checkout of the source, to run with Bun and pnpm

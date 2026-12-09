@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/codegen",
-  "version": "0.9.0-beta",
+  "version": "0.9.5-beta",
   "description": "Frontend code generation for Kitsuden collections",
   "license": "MIT",
   "repository": {

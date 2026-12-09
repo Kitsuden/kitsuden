@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.5-beta] - 2026-12-09
+
 ### Added
 
 - **A kon declares what it asks of the HTTP layer (`http` in kon.json).** `http.gates` are role
@@ -307,6 +309,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   2027-05-18 (`x-sunset`). In Python, `get_page(include_blocks=…)` already sends the new name.
 
 ### Fixed
+
+- Docs: `docs/agents/coding-agents.md` and `docs/kons/installing.md` still said `@kitsuden/cli` was
+  not on npm and told readers not to run `npx @kitsuden/cli`. It is published (`@beta`).
 
 - **`api-contract/lint.mjs` on Windows reported `Problem` as an unused component.** Given a spec
   under an 8.3 short path (a temp folder such as `C:/Users/LONGNA~1/…`), Spectral could not match
@@ -883,8 +888,6 @@ readers still accept a 0.8 key when the English one is absent; writes accept Eng
 - The app role is created before migrating. It used to be created after, so migrations 0056 and
   0057 skipped their grants and background jobs never ran.
 
-<!-- Tag pending. When v0.9.0-beta exists, these become
-     .../compare/v0.9.0-beta...HEAD and .../releases/tag/v0.9.0-beta. -->
-
-[Unreleased]: https://github.com/Kitsuden/kitsuden/commits/main
-[0.9.0-beta]: https://github.com/Kitsuden/kitsuden/tree/main
+[Unreleased]: https://github.com/Kitsuden/kitsuden/compare/v0.9.5-beta...HEAD
+[0.9.5-beta]: https://github.com/Kitsuden/kitsuden/compare/v0.9.0-beta...v0.9.5-beta
+[0.9.0-beta]: https://github.com/Kitsuden/kitsuden/releases/tag/v0.9.0-beta

@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/api",
-  "version": "0.9.0-beta",
+  "version": "0.9.5-beta",
   "description": "The Kitsuden API server (private: run it from this repository).",
   "license": "MIT",
   "repository": {

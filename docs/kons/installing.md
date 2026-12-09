@@ -33,8 +33,7 @@ pnpm kitsuden kon remove blog           # its tables and data stay
 ```
 
 `pnpm kitsuden` is `node packages/cli/dist/index.js`; wherever these docs write `kitsuden`,
-that is the command. Once `@kitsuden/cli` is published on npm, the same commands will also run
-as `npx @kitsuden/cli …`; until then that name does not exist on npm, so do not run it.
+that is the command. Outside a clone the same commands run as `npx @kitsuden/cli@beta …`.
 Kitsuden's API runs on Bun: install Bun (https://bun.sh) before starting the API.
 
 **When you need more than that.** For signed, versioned installs with a permission prompt and a

@@ -13,7 +13,7 @@ Public, no session, no deployment details:
 ```json
 {
   "product": "kitsuden",
-  "version": "0.9.0-beta",
+  "version": "0.9.5-beta",
   "contracts": {
     "page-builder": 1,
     "page-builder-publish": 1,

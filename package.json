@@ -1,6 +1,6 @@
 {
   "name": "kitsuden-cms",
-  "version": "0.9.0-beta",
+  "version": "0.9.5-beta",
   "private": true,
   "type": "module",
   "description": "Kitsuden: a self-hosted backend for AI agents, on Postgres with row-level security and human approval.",

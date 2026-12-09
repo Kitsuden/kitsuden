@@ -46,7 +46,7 @@ const EXTERNAL = [
  * Before, this script wrote them itself, along with a translation of
  * `workspace:*` to semver — but it wrote over the SOURCE package.json, so
  * building left the tree in a state that `pnpm install` could no longer
- * resolve (`@kitsuden/shared` is not published, and the semver range sent it to the
+ * resolve (`@kitsuden/shared` was not published then, and the semver range sent it to the
  * registry). Now the manifest is static and the `workspace:` protocol is
  * translated by `pnpm publish` when packing, which is its job.
  */

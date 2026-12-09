@@ -8,7 +8,7 @@
  * No deployment details (commit, environment, host): only product, semver
  * version and the MAJOR version of each public contract.
  *
- *   { "product": "kitsuden", "version": "0.9.0-beta",
+ *   { "product": "kitsuden", "version": "0.9.5-beta",
  *     "contracts": { "page-builder": 1, "games": 2, "games-editorial": 2, ... }, "sdk": { ... } }
  *
  * Up to 0.8 the first and third keys were `producto` and `contratos`; readers (the CLI, the Inti

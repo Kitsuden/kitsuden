@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/sdk",
-  "version": "0.9.0-beta",
+  "version": "0.9.5-beta",
   "description": "Kitsuden SDK: typed client generated from the API's OpenAPI 3.1 (every kon operation), plus CRUD helpers. Zero runtime dependencies. Node, Bun, Deno and browsers.",
   "license": "MIT",
   "repository": {

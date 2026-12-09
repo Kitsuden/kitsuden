@@ -30,7 +30,7 @@ export const logger = pino({
   base: {
     service_name: "kitsuden-api",
     service: "kitsuden-api", // compat with previous logs
-    version: "0.9.0-beta",
+    version: "0.9.5-beta",
     env: NODE_ENV,
   },
   // ISO 8601 with zone (UTC) in both dev and prod for querying/aggregation.

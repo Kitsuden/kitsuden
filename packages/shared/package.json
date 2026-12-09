@@ -1,6 +1,6 @@
 {
   "name": "@kitsuden/shared",
-  "version": "0.9.0-beta",
+  "version": "0.9.5-beta",
   "description": "Shared types, schemas, and utilities for Kitsuden",
   "license": "MIT",
   "repository": {
