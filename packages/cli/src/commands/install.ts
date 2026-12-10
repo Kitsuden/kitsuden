@@ -24,7 +24,7 @@
  * `--enable` writes `enabled: true`: the API seeds the kon's row switched on at its next start. A
  * database that already has the kon keeps what it says (the panel rules), as with `kon add`.
  */
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 
@@ -87,16 +87,37 @@ const LOCAL = /^(?:\.{1,2}[\\/]|[\\/]|[A-Za-z]:[\\/])|\.tgz$/i;
 export function localPackageOf(arg: string): { name: string; spec: string } | null {
   if (!LOCAL.test(arg.trim())) return null;
   const given = resolve(arg.trim());
-  if (!existsSync(given)) throw new KonError(`${arg}: no such file or folder.`);
   // The real, long path: Windows' 8.3 names (`VANTIN~1`) carry a `~` that cmd.exe shims refuse.
-  const path = realpathSync.native(given);
+  // Each step reads and handles the error, rather than checking the path first and reading it
+  // after (the path could change in between).
+  let path: string;
+  try {
+    path = realpathSync.native(given);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT")
+      throw new KonError(`${arg}: no such file or folder.`);
+    throw e;
+  }
   let manifest: { name?: unknown };
-  if (statSync(path).isDirectory()) {
-    const file = join(path, "package.json");
-    if (!existsSync(file)) throw new KonError(`${arg}: the folder has no package.json.`);
-    manifest = JSON.parse(readFileSync(file, "utf8"));
+  let folderManifest: string | undefined;
+  try {
+    folderManifest = readFileSync(join(path, "package.json"), "utf8"); // a folder
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code !== "ENOENT" && code !== "ENOTDIR") throw e;
+  }
+  if (folderManifest !== undefined) {
+    manifest = JSON.parse(folderManifest);
   } else {
-    const entry = readPackage(readFileSync(path)).find(
+    let tarball: Buffer;
+    try {
+      tarball = readFileSync(path); // a tarball
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "EISDIR")
+        throw new KonError(`${arg}: the folder has no package.json.`);
+      throw e;
+    }
+    const entry = readPackage(tarball).find(
       (f) => f.path === "package/package.json" || f.path === "package.json"
     );
     if (!entry) throw new KonError(`${arg}: the tarball has no package.json.`);
