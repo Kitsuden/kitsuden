@@ -2,7 +2,7 @@
  * Lite mode lets one process at a time open a data folder (apps/api/src/db/lite-lock.ts): a second
  * PGlite on the same files neither sees the first one's writes nor keeps from overwriting them.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -12,6 +12,9 @@ import { LiteDatabaseInUse, lockLiteDatabase } from "../../apps/api/src/db/lite-
 
 const tmp = mkdtempSync(join(tmpdir(), "lite-lock-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+
+/** What the lock leaves next to the data folder besides the lock itself: nothing. */
+const leftovers = () => readdirSync(tmp).filter((f) => /\.lock\./.test(f));
 
 describe("lockLiteDatabase", () => {
   it("takes the folder, refuses a second live process, and frees it", () => {
@@ -26,6 +29,7 @@ describe("lockLiteDatabase", () => {
     release();
     expect(existsSync(`${data}.lock`)).toBe(false);
     lockLiteDatabase(data, process.ppid)();
+    expect(leftovers()).toEqual([]);
   });
 
   it("takes over a lock whose process is gone, or its own", () => {
@@ -36,6 +40,7 @@ describe("lockLiteDatabase", () => {
     // `bun --watch` restarts in the same process: the same pid takes it again.
     lockLiteDatabase(data)();
     release();
+    expect(leftovers()).toEqual([]);
   });
 
   it("does not remove a lock another process took after it", () => {
@@ -44,5 +49,14 @@ describe("lockLiteDatabase", () => {
     writeFileSync(`${data}.lock`, String(process.ppid));
     release();
     expect(readFileSync(`${data}.lock`, "utf8")).toBe(String(process.ppid));
+    expect(leftovers()).toEqual([]);
+  });
+
+  it("takes over an empty or garbled lock (a crash while writing)", () => {
+    const data = join(tmp, "d");
+    writeFileSync(`${data}.lock`, "");
+    lockLiteDatabase(data)();
+    expect(existsSync(`${data}.lock`)).toBe(false);
+    expect(leftovers()).toEqual([]);
   });
 });
