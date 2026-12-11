@@ -55,8 +55,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **`GET /api/version` said 0.9.0-beta in 0.9.5-beta.** `KITSUDEN_VERSION` in `@kitsuden/shared`
-  was not bumped with the packages, so Inti and kon `sdk` checks saw the wrong core. A release test
-  now compares it with the root and API `package.json`.
+  was not bumped with the packages (nor the Inti reference responses), so Inti and kon `sdk`
+  checks saw the wrong core. A release test now compares it with the root and API `package.json`.
 - **Lite mode says that RLS is off.** Its embedded database has one superuser account, which
   bypasses row-level security; the migration runner now says so instead of reporting the policies
   as active.
@@ -65,6 +65,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   no tables (the queue, secrets and setup all failed). The API now loads `pg_trgm` and `unaccent`
   from PGlite's contrib and `vector` from `@electric-sql/pglite-pgvector`, pinned with
   `@electric-sql/pglite` 0.6.3, released together.
+- Inputs Schemathesis found: a dataset search `status` with control characters answered 500 with
+  the SQL text (now a slug, and the catch answers 4xx for data Postgres refuses); a long memory
+  search `q` or OAuth callback value outgrew the HTTP server header limit (431). `q` is 500
+  characters at most; the OAuth values are printable ASCII, `code` 3,000 at most.
 
 ## [0.9.5-beta] - 2026-12-09
 
