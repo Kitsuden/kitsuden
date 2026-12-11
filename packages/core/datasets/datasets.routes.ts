@@ -1708,7 +1708,8 @@ export function datasetOperations(ctx: KonContext): AnyOperation[] {
               : null,
           });
         } catch (error) {
-          return c.json({ error: messageOf(error) }, 500);
+          // Data Postgres refuses is the caller's (4xx); only a real failure is 500, never with the query.
+          return failureResponse(c, error, (m, d) => ctx.logger.error(m, d), "Search failed:");
         }
       },
     })

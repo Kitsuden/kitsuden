@@ -7,6 +7,23 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `DELETE /api/admin/accounts/:id?confirm=<id>`: an administrator deletes a person's account.
+  Humans only; not one's own account, not the last administrator. It revokes the agent keys the
+  person minted and deletes through better-auth.
+- `auth:user.deleted` with `{ userId }`, emitted once an account is deleted, so kons erase what
+  they keep about the person (docs/kons/events.md).
+
+### Fixed
+
+- `GET /api/version`, the OpenAPI document and the SDKs said `0.9.0-beta` on 0.9.5-beta:
+  `KITSUDEN_VERSION` was not bumped with the packages, nor the Inti reference responses.
+- Inputs Schemathesis found: a dataset search `status` with control characters answered 500 with
+  the SQL text (now a slug, and the catch answers 4xx for data Postgres refuses); a long memory
+  search `q` or OAuth callback value outgrew the HTTP server header limit (431). `q` is 500
+  characters at most; the OAuth values are printable ASCII, `code` 3,000 at most.
+
 ## [0.9.5-beta] - 2026-12-09
 
 ### Added

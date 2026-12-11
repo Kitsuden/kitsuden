@@ -25,6 +25,9 @@ import { magicLinkRefusal } from "./magic-link-policy";
 import { signUpClosed } from "./signup-mode";
 import { usernamePolicy, usernameRefusal } from "./username-policy";
 
+/** Emitted once an account is deleted, with `{ userId }` (docs/kons/events.md). */
+export const USER_DELETED_EVENT = "auth:user.deleted";
+
 // Build trusted origins dynamically from environment
 function buildTrustedOrigins(): string[] {
   const origins = new Set<string>();
@@ -168,6 +171,23 @@ export const auth = betterAuth({
       create: {
         before: async () => {
           if (await firstRunRefuses()) return false;
+        },
+      },
+      /**
+       * `auth:user.deleted` — an account is gone. Kons listen to it to erase what they keep
+       * about that person (kon-academy-lms, kon-badges): the core cannot know their tables.
+       * better-auth runs it after the deletion's transaction committed, so it never announces
+       * a deletion that was rolled back. Only the id: the address and the name are gone with
+       * the account, and an event is not where they should travel.
+       */
+      delete: {
+        after: async (user) => {
+          try {
+            const { hooks } = await import("./events");
+            hooks.emit(USER_DELETED_EVENT, { userId: user.id });
+          } catch {
+            // Auxiliary: the account is already deleted.
+          }
         },
       },
     },

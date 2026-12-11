@@ -200,7 +200,9 @@ export const memoryOperations: AnyOperation[] = [
       "Notes nearest to `q` among those you can see (yours, your agents' if you sign for them, and shared ones). The default embeddings are LEXICAL (a term-frequency hash: shared words, not meaning) and `embedding.mode` says so; only notes embedded with the same provider are compared.",
     input: {
       query: z.object({
-        q: z.string().min(1).max(2000),
+        // 500 characters: a search, not a document. Longer, the URL outgrows the HTTP server's
+        // header limit and it answers 431 before the API runs (Schemathesis).
+        q: z.string().min(1).max(500),
         limit: z.coerce.number().int().min(1).max(50).optional(),
         threshold: z.coerce.number().min(0).max(1).optional(),
         visibility: Visibility.optional(),

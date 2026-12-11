@@ -2,6 +2,7 @@
 
 import type { OperationInfo } from "../api/types";
 
+import { operations as accountsOps, type AccountsApi } from "./kons/accounts";
 import { operations as agentNotificationsOps, type AgentNotificationsApi } from "./kons/agent-notifications";
 import { operations as agentScoresOps, type AgentScoresApi } from "./kons/agent-scores";
 import { operations as agentTokenOps, type AgentTokenApi } from "./kons/agent-token";
@@ -30,6 +31,7 @@ import { operations as reportsOps, type ReportsApi } from "./kons/reports";
 import { operations as secretAccessOps, type SecretAccessApi } from "./kons/secret-access";
 import { operations as tracesOps, type TracesApi } from "./kons/traces";
 
+export * as Accounts from "./kons/accounts";
 export * as AgentNotifications from "./kons/agent-notifications";
 export * as AgentScores from "./kons/agent-scores";
 export * as AgentToken from "./kons/agent-token";
@@ -59,7 +61,7 @@ export * as SecretAccess from "./kons/secret-access";
 export * as Traces from "./kons/traces";
 
 /** Version of the Kitsuden API this client was generated from. */
-export const API_VERSION = "0.9.0-beta";
+export const API_VERSION = "0.9.5-beta";
 
 /** Every `KITSUDEN_E_*` code the API can send (problem+json `code`). Branch on it. */
 export const ERROR_CODES = ["KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_VALIDATION","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_LEGACY_KEY_RETIRED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_METHOD_NOT_ALLOWED","KITSUDEN_E_CONFLICT","KITSUDEN_E_PAYLOAD_TOO_LARGE","KITSUDEN_E_UNSUPPORTED_MEDIA_TYPE","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_QUOTA_EXCEEDED","KITSUDEN_E_APPROVAL_REQUIRED","KITSUDEN_E_APPROVAL_UNSUPPORTED","KITSUDEN_E_APPROVAL_STALE","KITSUDEN_E_DENIED_UNATTENDED","KITSUDEN_E_AGENT_SPONSOR_INVALID","KITSUDEN_E_IDEMPOTENCY_KEY_INVALID","KITSUDEN_E_IDEMPOTENCY_KEY_REUSED","KITSUDEN_E_IDEMPOTENCY_IN_PROGRESS","KITSUDEN_E_IDEMPOTENCY_NOT_REPLAYABLE","KITSUDEN_E_IDEMPOTENCY_UNAVAILABLE","KITSUDEN_E_INTERNAL","KITSUDEN_E_BAD_GATEWAY","KITSUDEN_E_UNAVAILABLE","KITSUDEN_E_DB_POOL_EXHAUSTED","KITSUDEN_E_TIMEOUT"] as const;
@@ -68,6 +70,8 @@ export type KitsudenErrorCode = (typeof ERROR_CODES)[number];
 
 /** The kons this client knows, each with its typed operations. */
 export interface KitsudenKons {
+  /** kon-accounts: Deleting a person's account (administrators only); kons hear auth:user.deleted. */
+  readonly accounts: AccountsApi;
   /** kon-agent-notifications: Where an agent is told that its proposals were resolved (administrators only). */
   readonly agentNotifications: AgentNotificationsApi;
   /** kon-agent-scores: How each agent does in its real runs, by deterministic check (administrators only). */
@@ -126,6 +130,7 @@ export interface KitsudenKons {
 
 /** Runtime description of every operation, by kon (camelCase) and operation (camelCase). */
 export const KONS = {
+  accounts: accountsOps,
   agentNotifications: agentNotificationsOps,
   agentScores: agentScoresOps,
   agentToken: agentTokenOps,

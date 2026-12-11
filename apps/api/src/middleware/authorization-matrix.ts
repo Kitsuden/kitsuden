@@ -75,6 +75,8 @@ export const HUMANS_ONLY = [
   "/api/admin/mcp-servers",
   // The agent audit chain: an agent does not check the log that records it
   "/api/admin/audit",
+  // Deleting a person's account is a human administrator's decision
+  "/api/admin/accounts",
 ];
 
 /**
@@ -766,6 +768,7 @@ const CORE_MATRIX: Record<string, Level> = {
   // (requireAdminRole + humansOnly; adminAgent out by HUMANS_ONLY).
   "GET /api/admin/audit/verify": "admin",
   "GET /api/admin/audit/head": "admin",
+  "DELETE /api/admin/accounts/:id": "admin",
   "GET /api/admin/registry": "admin",
   "GET /api/admin/registry/:konId": "admin",
   "GET /api/admin/registry/:konId/schema/:table": "admin",
