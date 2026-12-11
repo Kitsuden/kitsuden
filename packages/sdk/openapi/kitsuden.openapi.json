@@ -15345,7 +15345,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 2000
+              "maxLength": 500
             }
           },
           {
@@ -16593,7 +16593,8 @@
             "required": false,
             "schema": {
               "type": "string",
-              "maxLength": 200
+              "maxLength": 200,
+              "pattern": "^[\\x20-\\x7E]*$"
             }
           },
           {
@@ -16602,7 +16603,8 @@
             "required": false,
             "schema": {
               "type": "string",
-              "maxLength": 4000
+              "maxLength": 3000,
+              "pattern": "^[\\x20-\\x7E]*$"
             }
           },
           {
@@ -16611,7 +16613,8 @@
             "required": false,
             "schema": {
               "type": "string",
-              "maxLength": 200
+              "maxLength": 200,
+              "pattern": "^[\\x20-\\x7E]*$"
             }
           }
         ],
@@ -24462,7 +24465,8 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,49}$"
             }
           },
           {

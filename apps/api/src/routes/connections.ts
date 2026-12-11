@@ -173,10 +173,16 @@ const ApiKey = z
     accountId: z.string().max(200).optional(),
   })
   .strict();
+/**
+ * RFC 6749 §4.1.2: `code`, `state` and `error` are printable ASCII. Bounding them also keeps the
+ * whole callback URL inside the HTTP server's header limit: past it the server answers 431 before
+ * the API runs (Schemathesis).
+ */
+const PRINTABLE = /^[\x20-\x7E]*$/;
 const Callback = z.object({
-  state: z.string().max(200).optional(),
-  code: z.string().max(4000).optional(),
-  error: z.string().max(200).optional(),
+  state: z.string().max(200).regex(PRINTABLE).optional(),
+  code: z.string().max(3000).regex(PRINTABLE).optional(),
+  error: z.string().max(200).regex(PRINTABLE).optional(),
 });
 const ParamId = z.object({ id: z.string().uuid().describe("The connection") });
 

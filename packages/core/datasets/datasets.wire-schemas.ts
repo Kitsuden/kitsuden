@@ -78,7 +78,12 @@ export const SearchQuery = z
       .describe(
         "hybrid: also entries whose text answers q by meaning, merged with the word matches (needs semanticSearch on the dataset and an embeddings provider; otherwise words). Ranks the best 200 matches"
       ),
-    status: z.string().optional(),
+    // A status is a slug (`published`, `draft`, `archived`): anything else never matches, and
+    // control characters reached Postgres as a 500 (Schemathesis).
+    status: z
+      .string()
+      .regex(/^[a-z][a-z0-9_-]{0,49}$/, "status: a slug such as published, draft or archived")
+      .optional(),
     limit: z.string().optional(),
     offset: z.string().optional(),
   })
