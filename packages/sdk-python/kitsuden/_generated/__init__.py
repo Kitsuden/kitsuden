@@ -35,7 +35,7 @@ if TYPE_CHECKING:  # the kon modules are imported lazily, on first use of the at
     from .kons.secret_access import AsyncSecretAccessApi, SecretAccessApi
     from .kons.traces import AsyncTracesApi, TracesApi
 
-API_VERSION = "0.9.0-beta"
+API_VERSION = "0.9.5-beta"
 
 KitsudenErrorCode = Literal[
     "KITSUDEN_E_BAD_REQUEST",

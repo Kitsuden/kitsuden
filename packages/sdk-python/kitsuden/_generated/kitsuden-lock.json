@@ -6,8 +6,8 @@
     "sha256": "910fc11794b11fd3a48a1df65d6541d33a4d2fb90ff4ef6024d33af9952d1adc"
   },
   "contract": {
-    "apiVersion": "0.9.0-beta",
-    "sha256": "16af4b8ca4ac98c161e57aa33f59df018e69e1ea3b1a81d3f5c5a6aee15e1622"
+    "apiVersion": "0.9.5-beta",
+    "sha256": "653775c06bc50657bd0cb0ea290a6797df2e1eb5f9f07b2ec36ada9aa3482256"
   },
   "filters": {
     "includeKons": [],
