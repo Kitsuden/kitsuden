@@ -39,6 +39,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   whose process is gone is taken over.
 - **[The first five minutes](docs/first-five-minutes.md)**: from `npm create kitsuden` to an
   administrator, a kon from npm and an agent, with the Django equivalent of each step.
+- `DELETE /api/admin/accounts/:id?confirm=<id>`: an administrator deletes a person's account.
+  Humans only; not one's own account, not the last administrator. It revokes the agent keys the
+  person minted and deletes through better-auth.
+- `auth:user.deleted` with `{ userId }`, emitted once an account is deleted, so kons erase what
+  they keep about the person (docs/kons/events.md).
 
 ### Changed
 
