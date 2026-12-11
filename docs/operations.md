@@ -61,7 +61,7 @@ to force it, and should only be used when you know exactly why.
 
 ### "Postgres extensions the chain needs are missing"
 
-The chain needs `vector` (pgvector) and `pg_trgm`. The runner checks this
+The chain needs `vector` (pgvector), `pg_trgm` and `unaccent`. The runner checks this
 **before** applying anything, because `CREATE EXTENSION IF NOT EXISTS` does not
 protect you: it only stays quiet when the extension is already created, not when
 it is unavailable.
@@ -72,10 +72,11 @@ In Docker, use an image that ships them:
 image: pgvector/pgvector:pg16
 ```
 
-**In lite mode (PGlite) `vector` is not available.** That is a ceiling of lite
-mode, not a configuration error: brain and semantic search cannot be migrated
-there. Downgrading PGlite to 0.3.x, where it does exist, was tried and produces
-about 100 type errors in the query layer, so it was dropped.
+**In lite mode (PGlite)** the API loads all three itself (`src/db/index.ts`): `pg_trgm` and
+`unaccent` from PGlite's contrib, `vector` from `@electric-sql/pglite-pgvector`. The whole chain
+applies there. If this error shows up in lite mode, `@electric-sql/pglite` and
+`@electric-sql/pglite-pgvector` are out of step: pin both to versions released together (the
+second's `peerDependencies` names the first).
 
 ### "The connection uses X, which is a SUPERUSER"
 

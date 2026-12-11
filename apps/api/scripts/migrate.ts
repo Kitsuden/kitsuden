@@ -377,8 +377,9 @@ async function checkExtensions(files: SqlFile[]): Promise<void> {
       `Postgres extensions the chain needs are missing: ${areMissing.join(", ")}\n\n` +
         `    In Docker, use an image that includes them — for pgvector:\n` +
         `      image: pgvector/pgvector:pg16\n\n` +
-        `    In lite mode (PGlite) 'vector' is NOT available: the functions of\n` +
-        `    brain and semantic search cannot be migrated there.`
+        `    In lite mode (PGlite) the API loads vector, pg_trgm and unaccent itself:\n` +
+        `    if one is missing there, @electric-sql/pglite and @electric-sql/pglite-pgvector\n` +
+        `    are out of step (pin both to versions released together).`
     );
   }
 }

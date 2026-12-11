@@ -174,28 +174,22 @@ async function initDb(): Promise<NodePgDatabase<any>> {
     const { PGlite } = await import("@electric-sql/pglite");
     const { drizzle: drizzlePglite } = await import("drizzle-orm/pglite");
 
-    // PGlite ships no extensions by default: the module has to be loaded
-    // at construction. Without this, the migration chain's `CREATE EXTENSION`
-    // fails and with it similarity search and everything vector-related.
+    // PGlite ships no extensions by default: each module has to be loaded at
+    // construction, or the migration chain's `CREATE EXTENSION` fails. The chain
+    // needs the three the Docker image's Postgres has (docker/init-extensions.sql):
     //
-    // THE CEILING OF LITE MODE: NO pgvector
-    //
-    // The `vector` module (pgvector compiled to WASM) exists in PGlite 0.2 and
-    // 0.3, and disappeared from 0.4 on. With 0.5.x, lite mode cannot
-    // create a single VECTOR column: brain, semantic search and the semantic
-    // cache cannot be migrated here.
-    //
-    // IT WAS TRIED to downgrade to 0.3.16: pgvector works (with hnsw and ivfflat) and the
-    // migration chain applies IN FULL. But the downgrade shifts the
-    // type resolution of drizzle in the monorepo and produces **100 TypeScript
-    // errors** in the query layer (query, translator, brain).
-    // The cost outweighs the benefit, so it was reverted.
-    //
-    // To recover it there are two paths, neither free: wait for PGlite
-    // to bring the module back, or align drizzle-orm across the whole monorepo and absorb
-    // those 100 errors at once.
-    const { pg_trgm } = await import("@electric-sql/pglite/contrib/pg_trgm");
-    const client = await PGlite.create({ dataDir, extensions: { pg_trgm } });
+    //   · vector   — pgvector compiled to WASM. It left PGlite's own package in 0.4
+    //                and came back as `@electric-sql/pglite-pgvector`, which is
+    //                released in step with PGlite: keep both pinned to versions
+    //                published together (pglite-pgvector's peerDependency).
+    //   · unaccent — accent-insensitive search (the knowledge search configs).
+    //   · pg_trgm  — similarity search.
+    const [{ pg_trgm }, { unaccent }, { vector }] = await Promise.all([
+      import("@electric-sql/pglite/contrib/pg_trgm"),
+      import("@electric-sql/pglite/contrib/unaccent"),
+      import("@electric-sql/pglite-pgvector"),
+    ]);
+    const client = await PGlite.create({ dataDir, extensions: { pg_trgm, unaccent, vector } });
     watchLiteConnection(client as unknown as LiteClient);
 
     const { buildMergedSchema } = await import("../lib/schema-merger");
