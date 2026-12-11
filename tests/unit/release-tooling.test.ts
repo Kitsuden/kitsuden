@@ -208,6 +208,17 @@ describe("publishable packages", () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  // 0.9.5-beta shipped with KITSUDEN_VERSION still at 0.9.0-beta: GET /api/version reported the
+  // previous release, and Inti and the kons' contract test read it from there.
+  it("GET /api/version reports the version being released", () => {
+    const declared = read("packages/shared/src/contracts.ts").match(
+      /export const KITSUDEN_VERSION = "([^"]+)"/
+    )?.[1];
+    const api = JSON.parse(read("apps/api/package.json")).version;
+    const root = JSON.parse(read("package.json")).version;
+    expect({ declared, root }).toEqual({ declared: api, root: api });
+  });
 });
 
 describe("scripts/test-db.mjs", () => {

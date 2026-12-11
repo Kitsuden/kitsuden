@@ -31,7 +31,7 @@ import { db } from "../db";
 import { installedKons } from "../db/schema";
 import { file } from "../lib/file";
 import { manifestIsOfType } from "../lib/grimoire-manifest";
-import { listInstalledKons } from "../lib/installed-kons";
+import { grimoiresDir, listInstalledKons, projectRoot } from "../lib/installed-kons";
 
 /** Kon/Grimoire manifest structure */
 export interface KitsudenManifest {
@@ -101,19 +101,16 @@ interface TableConfig {
   readonly?: boolean;
 }
 
-// Resolve workspace root (Docker vs dev)
+// The project's packages (lib/installed-kons.ts `projectRoot()`): the repository, the
+// Docker image's /app, or the user's folder when the server runs from npm.
 function getPackagesRoot(): string {
-  const cwdCheck = join(process.cwd(), "packages", "kons", "package.json");
-  const root = existsSync(cwdCheck) ? process.cwd() : join(process.cwd(), "../../");
-  return join(root, "packages");
+  return join(projectRoot(), "packages");
 }
 
 // Resolve node_modules paths
 async function getNodeModulesPaths(): Promise<string[]> {
   const paths: string[] = [];
-  const root = existsSync(join(process.cwd(), "apps", "api"))
-    ? process.cwd()
-    : join(process.cwd(), "../../");
+  const root = projectRoot();
 
   // Check multiple possible locations
   paths.push(join(root, "node_modules"));
@@ -277,7 +274,7 @@ export async function scanPackages(
     return cached.data;
   }
 
-  const dirPath = join(getPackagesRoot(), dirName);
+  const dirPath = dirName === "grimoires" ? grimoiresDir() : join(getPackagesRoot(), dirName);
   const manifests: KitsudenManifest[] = [];
 
   try {

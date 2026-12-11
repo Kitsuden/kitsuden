@@ -29,12 +29,29 @@
  * Only `@kitsuden/engine` itself: `@kitsuden/engine/zod` is zod (stateless helpers),
  * and `@kitsuden/shared` holds contracts, not request state.
  */
+import { KITSUDEN_VERSION } from "@kitsuden/shared";
+
 import * as engine from "../../../../packages/engine/index";
+import { registerKonSdkHost } from "../../../../packages/engine/kon-sdk-host";
 
 let registered = false;
 
-/** Makes `import … from "@kitsuden/engine"` in a kon resolve to this process's engine. Idempotent. */
+/**
+ * Registers this process's engine as the host of `@kitsuden/kon-sdk`
+ * (packages/engine/kon-sdk-host.ts). Kons on the SDK read every value from it, so
+ * there is no second copy to resolve. Works under Bun and Node alike. Idempotent.
+ */
+export function registerEngineAsKonSdkHost(): void {
+  registerKonSdkHost({ ...engine } as Record<string, unknown>, KITSUDEN_VERSION);
+}
+
+/**
+ * Makes a kon's `@kitsuden/kon-sdk` read this process's engine and, under Bun,
+ * `import … from "@kitsuden/engine"` resolve to it too. Idempotent. Returns whether
+ * the `@kitsuden/engine` alias is in place (false under Node: no runtime plugins).
+ */
 export function shareEngineWithKons(): boolean {
+  registerEngineAsKonSdkHost();
   if (registered) return true;
   const runtime = (globalThis as { Bun?: typeof Bun }).Bun;
   if (!runtime?.plugin) return false; // Node build (`build:node`): no runtime plugins

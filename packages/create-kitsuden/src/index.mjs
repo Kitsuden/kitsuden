@@ -1,6 +1,9 @@
 /**
  * create-kitsuden: a new Kitsuden project, with its secrets, in seconds.
  *
+ *   app (default)     a folder that depends on @kitsuden/server and the kitsuden CLI: Bun runs
+ *                     the server from node_modules, lite mode keeps the data in an embedded
+ *                     PostgreSQL. Like `django-admin startproject`: nothing is cloned.
  *   docker (default)  docker-compose.yml + .env for the prebuilt images
  *                     (ghcr.io/kitsuden/kitsuden/{api,admin}:<version>). Nothing is
  *                     downloaded to scaffold: the files come with this package.
@@ -296,6 +299,71 @@ export function renderLocalEnv(apiExample, opts) {
   return { root, api: apiText };
 }
 
+export const APP_MARKER = "# Created by create-kitsuden (app)";
+
+/** The `.env` of an app project: lite mode, its port, two secrets. */
+export function renderAppEnv(opts) {
+  const makeSecret = opts.secret ?? secret;
+  const port = opts.port;
+  return [
+    `${APP_MARKER}. Secrets are in here: never commit it.`,
+    "# Lite mode: an embedded PostgreSQL in .kitsuden/data, no Docker and nothing to install.",
+    "# For a PostgreSQL server instead: DATABASE_URL=postgres://user:password@host:5432/db",
+    "# (and remove KITSUDEN_LITE), then `kitsuden migrate`.",
+    "DATABASE_URL=lite",
+    "KITSUDEN_LITE=true",
+    `PORT=${port}`,
+    `BETTER_AUTH_URL=http://localhost:${port}`,
+    `BETTER_AUTH_SECRET=${makeSecret()}`,
+    `KITSUDEN_SECRETS_KEY=${makeSecret()}`,
+    "",
+  ].join("\n");
+}
+
+/** The package.json of an app project: the server and the CLI, pinned to this release. */
+export function renderAppPackage(name, version = VERSION) {
+  return (
+    JSON.stringify(
+      {
+        name,
+        private: true,
+        type: "module",
+        scripts: {
+          dev: "kitsuden dev",
+          start: "kitsuden-server start --migrate",
+          migrate: "kitsuden migrate",
+          createadmin: "kitsuden createadmin",
+        },
+        dependencies: { "@kitsuden/server": version, kitsuden: version },
+      },
+      null,
+      2
+    ) + "\n"
+  );
+}
+
+function appReadme(name, port) {
+  return `# ${name}
+
+A Kitsuden project: the server comes from npm (\`@kitsuden/server\`), runs on Bun, and keeps its
+data in an embedded PostgreSQL (\`.kitsuden/data\`) until you point \`DATABASE_URL\` at a server.
+
+\`\`\`bash
+bun install
+bun run migrate                # the tables, in an embedded PostgreSQL
+bun run createadmin            # your first administrator
+bun run dev                    # serves http://localhost:${port} (migrating first, every time)
+\`\`\`
+
+To add a kon from npm, stop \`bun run dev\` (lite mode is one process at a time), then:
+\`bunx kitsuden install wiki --enable\`, and \`bun run dev\` again.
+
+- \`.env\` holds the secrets: never commit it.
+- \`kitsuden.kons.json\` lists the installed kons; which ones are on is decided in the panel.
+- Agents read \`http://localhost:${port}/llms.txt\`; the MCP endpoint is \`/api/mcp\`.
+`;
+}
+
 function writeSecretFile(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text, { mode: 0o600 });
@@ -326,7 +394,7 @@ function isCheckout(dir) {
  *
  * @param {object} o
  * @param {string} o.dir                  target folder
- * @param {"docker"|"local"} [o.mode]
+ * @param {"app"|"docker"|"local"} [o.mode]
  * @param {string} [o.instance]           prefix of containers and volumes (docker)
  * @param {{api:number,admin:number,db:number,valkey:number}} [o.ports]  fixed ports
  * @param {boolean} [o.probe]             look for free ports and existing installs (default true)
@@ -338,12 +406,48 @@ function isCheckout(dir) {
 export async function scaffold(o) {
   const dir = resolve(o.dir);
   const mode = o.mode ?? "docker";
-  if (mode !== "docker" && mode !== "local")
-    throw new Error(`unknown mode "${mode}" (docker or local)`);
+  if (mode !== "app" && mode !== "docker" && mode !== "local")
+    throw new Error(`unknown mode "${mode}" (app, docker or local)`);
   const probe = o.probe !== false;
   const taken = new Set();
   const pick = async (key, start) =>
     o.ports?.[key] ?? (probe ? await freePort(start, taken) : start);
+
+  if (mode === "app") {
+    if (!isEmptyDir(dir)) throw new Error(`${dir} exists and is not empty: choose a new folder`);
+    const port = await pick("api", 3000);
+    const name = instanceFromName(basename(dir));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "package.json"), renderAppPackage(name));
+    writeSecretFile(join(dir, ".env"), renderAppEnv({ port, secret: o.secret }));
+    writeFileSync(join(dir, ".gitignore"), "node_modules/\n.env\n.kitsuden/\nuploads/\n");
+    writeFileSync(
+      join(dir, "kitsuden.kons.json"),
+      JSON.stringify(
+        {
+          $comment:
+            "Kons installed in this Kitsuden project. Written by `kitsuden install`; read by the server. Which installed kons are ACTIVE is decided in the admin panel.",
+          kons: {},
+        },
+        null,
+        2
+      ) + "\n"
+    );
+    writeFileSync(join(dir, "README.md"), appReadme(name, port));
+    return {
+      dir,
+      mode,
+      ports: { api: port },
+      files: ["package.json", ".env", ".gitignore", "kitsuden.kons.json", "README.md"],
+      next: [
+        `cd ${dir}`,
+        "bun install",
+        "bun run migrate        # the tables, in an embedded PostgreSQL (.kitsuden/data)",
+        "bun run createadmin    # your first administrator",
+        `bun run dev            # serves http://localhost:${port}`,
+      ],
+    };
+  }
 
   if (mode === "docker") {
     if (!isEmptyDir(dir)) throw new Error(`${dir} exists and is not empty: choose a new folder`);

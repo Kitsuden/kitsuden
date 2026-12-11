@@ -30,6 +30,8 @@ import { authUsers } from "../src/db/schema";
 import { SIGN_IN_LENGTH } from "../src/lib/auth";
 import { insertCredentialUser } from "../src/lib/first-run";
 
+import { askHidden } from "./lib/hidden-input";
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function fail(message: string): never {
@@ -45,19 +47,13 @@ function flag(name: string): string | undefined {
   return value;
 }
 
-/** One line from the terminal; `hidden` echoes nothing (a password). */
+/** One line from the terminal; `hidden` echoes nothing (a password: lib/hidden-input.ts). */
 function ask(question: string, hidden = false): Promise<string> {
+  if (hidden) return askHidden(question);
   return new Promise((done) => {
     const rl = createInterface({ input: stdin, output: stdout, terminal: true });
-    if (hidden) {
-      // readline writes what is typed through _writeToOutput: keep only the question.
-      (rl as unknown as { _writeToOutput: (s: string) => void })._writeToOutput = (s: string) => {
-        if (s.startsWith(question)) stdout.write(s);
-      };
-    }
     rl.question(question, (answer) => {
       rl.close();
-      if (hidden) stdout.write("\n");
       done(answer);
     });
   });

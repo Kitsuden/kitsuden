@@ -304,6 +304,7 @@ describe("the command", () => {
     const r = run(
       "cli-app",
       "--yes",
+      "--mode=docker",
       "--skip-checks",
       "--api-port=13000",
       "--admin-port=13001",
@@ -317,7 +318,7 @@ describe("the command", () => {
   });
 
   it("explains itself and rejects what it does not know", () => {
-    expect(run("--help").stdout).toContain("--mode <docker|local>");
+    expect(run("--help").stdout).toContain("--mode <app|docker|local>");
     expect(run("x", "--bogus").status).toBe(2);
     const bad = run("y", "--yes", "--mode=cloud");
     expect(bad.status).toBe(1);
@@ -337,6 +338,47 @@ describe("the command", () => {
     expect(pkg.bin["create-kitsuden"].replace(/^\.\//, "")).toBe("bin/create-kitsuden.mjs");
     expect(pkg.files).toContain("templates");
     expect(pkg.dependencies ?? {}).toEqual({});
+  });
+});
+
+describe("app mode (the default)", () => {
+  it("writes a project that depends on the server, with lite mode and its secrets", async () => {
+    const d = join(tmp, "my-app");
+    const r = await scaffold({ dir: d, mode: "app", ports: { api: 13010 }, probe: false });
+    expect(r.files).toEqual([
+      "package.json",
+      ".env",
+      ".gitignore",
+      "kitsuden.kons.json",
+      "README.md",
+    ]);
+    const pkg = JSON.parse(readFileSync(join(d, "package.json"), "utf8"));
+    expect(pkg.dependencies).toEqual({ "@kitsuden/server": VERSION, kitsuden: VERSION });
+    expect(pkg.scripts.dev).toBe("kitsuden dev");
+    const env = envOf(readFileSync(join(d, ".env"), "utf8"));
+    expect(env.get("DATABASE_URL")).toBe("lite");
+    expect(env.get("PORT")).toBe("13010");
+    expect(env.get("BETTER_AUTH_URL")).toBe("http://localhost:13010");
+    expect(env.get("BETTER_AUTH_SECRET")).toMatch(HEX64);
+    expect(env.get("KITSUDEN_SECRETS_KEY")).toMatch(HEX64);
+    expect(env.get("BETTER_AUTH_SECRET")).not.toBe(env.get("KITSUDEN_SECRETS_KEY"));
+    if (process.platform !== "win32") expect(statSync(join(d, ".env")).mode & 0o777).toBe(0o600);
+    expect(readFileSync(join(d, ".gitignore"), "utf8").split("\n")).toContain(".env");
+    expect(JSON.parse(readFileSync(join(d, "kitsuden.kons.json"), "utf8")).kons).toEqual({});
+    await expect(scaffold({ dir: d, mode: "app", probe: false })).rejects.toThrow(/not empty/);
+  });
+
+  it("is what --yes makes, and it warns when Bun is missing", () => {
+    const r = spawnSync(process.execPath, [BIN, "bunless-app", "--yes", "--skip-checks"], {
+      cwd: tmp,
+      encoding: "utf8",
+      env: { ...process.env, KITSUDEN_ASSUME_NO_BUN: "1" },
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("(app,");
+    expect(r.stdout).toContain("bun run dev");
+    expect(r.stdout).toContain("Bun is not installed");
+    expect(existsSync(join(tmp, "bunless-app", "docker-compose.yml"))).toBe(false);
   });
 });
 
