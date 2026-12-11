@@ -34,6 +34,12 @@ to it stops firing, silently.
 The core's own events are listened to under dotted names: `entry.created`,
 `entry.updated`, `entry.deleted`, `post.published`.
 
+`auth:user.deleted` says an account is gone, with `{ userId }` and nothing else.
+It fires once per account, after the deletion committed, whatever deleted it
+(`DELETE /api/admin/accounts/:id` or better-auth's own deletion). A kon that keeps
+rows about people listens to it and erases them: the core cannot know a kon's
+tables, and its foreign keys reach only the core's.
+
 ## Declaring them
 
 Emitting is `ctx.events.emit`. Declaring is what makes the event visible to the

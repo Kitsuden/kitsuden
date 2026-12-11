@@ -2,6 +2,7 @@
 
 import type { OperationInfo } from "../api/types";
 
+import { operations as accountsOps, type AccountsApi } from "./kons/accounts";
 import { operations as agentNotificationsOps, type AgentNotificationsApi } from "./kons/agent-notifications";
 import { operations as agentScoresOps, type AgentScoresApi } from "./kons/agent-scores";
 import { operations as agentTokenOps, type AgentTokenApi } from "./kons/agent-token";
@@ -30,6 +31,7 @@ import { operations as reportsOps, type ReportsApi } from "./kons/reports";
 import { operations as secretAccessOps, type SecretAccessApi } from "./kons/secret-access";
 import { operations as tracesOps, type TracesApi } from "./kons/traces";
 
+export * as Accounts from "./kons/accounts";
 export * as AgentNotifications from "./kons/agent-notifications";
 export * as AgentScores from "./kons/agent-scores";
 export * as AgentToken from "./kons/agent-token";
@@ -68,6 +70,8 @@ export type KitsudenErrorCode = (typeof ERROR_CODES)[number];
 
 /** The kons this client knows, each with its typed operations. */
 export interface KitsudenKons {
+  /** kon-accounts: Deleting a person's account (administrators only); kons hear auth:user.deleted. */
+  readonly accounts: AccountsApi;
   /** kon-agent-notifications: Where an agent is told that its proposals were resolved (administrators only). */
   readonly agentNotifications: AgentNotificationsApi;
   /** kon-agent-scores: How each agent does in its real runs, by deterministic check (administrators only). */
@@ -126,6 +130,7 @@ export interface KitsudenKons {
 
 /** Runtime description of every operation, by kon (camelCase) and operation (camelCase). */
 export const KONS = {
+  accounts: accountsOps,
   agentNotifications: agentNotificationsOps,
   agentScores: agentScoresOps,
   agentToken: agentTokenOps,

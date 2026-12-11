@@ -17,6 +17,10 @@
   ],
   "tags": [
     {
+      "name": "kon-accounts",
+      "description": "Deleting a person's account (administrators only); kons hear auth:user.deleted."
+    },
+    {
       "name": "kon-agent-notifications",
       "description": "Where an agent is told that its proposals were resolved (administrators only)."
     },
@@ -126,6 +130,214 @@
     }
   ],
   "paths": {
+    "/admin/accounts/{id}": {
+      "delete": {
+        "operationId": "accounts.delete-user-account",
+        "summary": "Delete a user account (admin)",
+        "description": "Deletes the account, its sessions and its sign-in methods, revokes the agent keys it minted and emits auth:user.deleted so every kon erases what it keeps about the person. `confirm` must repeat the id. Refused for one's own account and for the last administrator.",
+        "tags": [
+          "kon-accounts",
+          "users"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Optional. Repeating this operation already leaves the same state.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "revokedKeys": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "deleted",
+                    "id",
+                    "revokedKeys"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`KITSUDEN_E_BAD_REQUEST`: Bad request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`KITSUDEN_E_UNAUTHENTICATED`: Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`KITSUDEN_E_FORBIDDEN`: Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`KITSUDEN_E_NOT_FOUND`: Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`KITSUDEN_E_VALIDATION`: Validation failed; `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`: Idempotency-Key reused with a different request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`KITSUDEN_E_RATE_LIMITED`: Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`KITSUDEN_E_INTERNAL`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-kitsuden-operation": {
+          "kon": "kon-accounts",
+          "id": "delete-user-account",
+          "access": "session",
+          "scope": "kon:accounts:delete-user-account",
+          "grantedBy": [
+            "kon:accounts:delete-user-account",
+            "accounts:*",
+            "admin"
+          ],
+          "roles": [
+            "admin"
+          ],
+          "sensitive": true,
+          "readOnly": false,
+          "idempotent": true,
+          "errors": [
+            "KITSUDEN_E_VALIDATION",
+            "KITSUDEN_E_BAD_REQUEST",
+            "KITSUDEN_E_NOT_FOUND",
+            "KITSUDEN_E_UNAUTHENTICATED",
+            "KITSUDEN_E_FORBIDDEN",
+            "KITSUDEN_E_IDEMPOTENCY_KEY_REUSED",
+            "KITSUDEN_E_RATE_LIMITED",
+            "KITSUDEN_E_INTERNAL"
+          ],
+          "mcp": {
+            "excluded": "Deleting a person's account is decided by a human administrator."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "@kitsuden/sdk",
+            "source": "import { createKitsuden } from \"@kitsuden/sdk\";\n\nconst kitsuden = createKitsuden(); // KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nconst res = await kitsuden.accounts.deleteUserAccount({ id: \"<id>\", confirm: \"<confirm>\" });\nif (res.kind === \"ok\") console.log(res.data);"
+          },
+          {
+            "lang": "python",
+            "label": "kitsuden (Python)",
+            "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.accounts.delete_user_account(id=\"<id>\", confirm=\"<confirm>\")\nif res.ok:\n    print(res.data)"
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Sensitive",
+            "label": "Sensitive",
+            "color": "#b45309"
+          },
+          {
+            "name": "Not an MCP tool",
+            "label": "Not an MCP tool",
+            "color": "#6b7280"
+          }
+        ]
+      }
+    },
     "/admin/agents/{id}/notify": {
       "get": {
         "operationId": "agent-notifications.agent-notification",

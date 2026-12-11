@@ -152,6 +152,7 @@ import {
 } from "./routes/analytics";
 import { apiKeysRoutes } from "./routes/api-keys";
 import { approvalsRoutes, proposalsRoutes } from "./routes/approvals";
+import { ACCOUNT_DELETION_ROUTE, accountDeletionRoutes } from "./routes/account-deletion";
 import { AUDIT_CHAIN_ROUTE, auditChainRoutes } from "./routes/audit-chain";
 import {
   AUTOMATION_ROUTE,
@@ -1196,6 +1197,8 @@ app.route("/api/admin/health", healthRoutes);
 app.route("/api/admin/kon-config", konConfigRoutes);
 // The agent audit hash chain: verify it and read its head (lib/audit-chain.ts).
 app.route(AUDIT_CHAIN_ROUTE, auditChainRoutes);
+// Deleting a person's account; the kons hear auth:user.deleted (routes/account-deletion.ts).
+app.route(ACCOUNT_DELETION_ROUTE, accountDeletionRoutes);
 // Agent identities, keys, scopes, quotas and sponsors are changed by humans
 // only. An agent with the `admin` scope passed the admin gate and could mint a
 // key for another agent (one set to `direct`, without approval) or widen its

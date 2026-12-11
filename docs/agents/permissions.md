@@ -335,6 +335,9 @@ mint a static key, and only an admin keeps one alive:
   is revoked at once: `revoked_at` is set, `revoked_by` is `system:demotion`,
   and each key gets an audit entry (`config_change`, `reason: creator_demoted`,
   with who made the change). The response says how many (`revokedKeys`).
+- When an administrator deletes the account through
+  `DELETE /api/admin/accounts/:id`, its live static keys are revoked the same
+  way before the deletion (`reason: creator_deleted`).
 - If the role changes any other way (the data explorer, `psql`) or the account
   is deleted, authentication notices on the key's next use: the request
   answers `401` (`KEY_REVOKED`) and all of that person's live static keys are
