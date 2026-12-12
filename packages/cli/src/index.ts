@@ -7,6 +7,7 @@ import { Command } from "commander";
 
 import { addProvider, listProviders, removeProvider } from "./commands/auth.js";
 import { brainCommand } from "./commands/brain.js";
+import { createAdminCommand } from "./commands/createadmin.js";
 import { deployCommand } from "./commands/deploy.js";
 import { devCommand } from "./commands/dev.js";
 import { doctorCommand } from "./commands/doctor.js";
@@ -102,6 +103,19 @@ program
   .option("--api-only", "Start only the API server")
   .option("--admin-only", "Start only the Admin UI")
   .action(devCommand);
+
+program
+  .command("createadmin")
+  .description(
+    "Create an administrator: asks for the name, email and password (like Django's createsuperuser)"
+  )
+  .option("--name <name>", "The administrator's name")
+  .option("--email <email>", "The administrator's email")
+  .option(
+    "--no-input",
+    "Ask nothing: the name and email from the options (or KITSUDEN_ADMIN_NAME, KITSUDEN_ADMIN_EMAIL) and the password from KITSUDEN_ADMIN_PASSWORD"
+  )
+  .action(createAdminCommand);
 
 program.command("stop").description("Stop your Kitsuden backend").action(stopCommand);
 
