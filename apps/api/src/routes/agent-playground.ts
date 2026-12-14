@@ -14,6 +14,7 @@ import { agentIdentities } from "@/db/schema";
 import { logger } from "@/lib/logger";
 import { runAgent } from "@/services/agent-engine";
 
+import type { LooseBody } from "../lib/loose-body";
 import { requireAuth } from "../middleware/auth";
 import { noAgentsInAgentManagement } from "../middleware/auth-guard";
 import type { AppVariables } from "../types/hono";
@@ -38,7 +39,7 @@ playgroundRouter.post("/:id/chat", async (c) => {
       history = [],
       enableMemory = true,
       enableBrainSearch = true,
-    } = await c.req.json();
+    } = await c.req.json<LooseBody>();
 
     if (!message || typeof message !== "string") {
       return c.json({ success: false, error: "Message is required" }, 400);

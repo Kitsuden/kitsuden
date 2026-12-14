@@ -29,6 +29,7 @@
 import { readEnv } from "@kitsuden/shared";
 import { sql } from "drizzle-orm";
 import type { Context, Next } from "hono";
+import { routePath } from "hono/route";
 
 import { requestBlockings, requestMeasures } from "../../../../packages/engine/src/glass-box";
 import { routeOperation } from "../../../../packages/engine/src/operations";
@@ -76,7 +77,7 @@ const WITHOUT_TRACE = /^\/(api\/health|health|metrics|api\/metrics|favicon\.ico|
 
 /** The path without ids (like the access log): it groups and does not store identifiers. */
 export function normalizedPath(c: Context): string {
-  const rp = (c.req as unknown as { routePath?: string }).routePath;
+  const rp = routePath(c);
   if (rp && rp !== "/*" && rp !== "*") return rp;
   return c.req.path
     .replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "/:id")

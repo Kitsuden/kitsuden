@@ -22,6 +22,7 @@ import {
   syncDatasetIndexes,
   validateDatasetEntry,
 } from "../lib/dataset-optimizations";
+import type { LooseBody } from "../lib/loose-body";
 import { applyProvenanceInRest } from "../lib/provenance";
 import { invalidateRealtimePolicy } from "../lib/realtime-wiring";
 import {
@@ -273,7 +274,7 @@ dataSetsRoutes.get("/:id/entries/:entryId", async (c) => {
  * on `data_entries`. Audit 2026-10-15.
  */
 dataSetsRoutes.post("/", requireStaff, async (c) => {
-  const body = await c.req.json().catch(() => null);
+  const body = await c.req.json<LooseBody>().catch(() => null);
   if (!body || typeof body.name !== "string" || !body.name.trim()) {
     return c.json({ error: "name is required" }, 400);
   }
@@ -334,7 +335,7 @@ const DATASET_EDITABLE = [
 dataSetsRoutes.patch("/:id", requireAuth, async (c) => {
   const id = c.req.param("id");
   if (!isUuid(id)) return c.json({ error: "DataSet not found" }, 404);
-  const body = await c.req.json();
+  const body = await c.req.json<LooseBody>();
   const user = userOf(c);
 
   const [existing] = await db.select().from(dataSets).where(eq(dataSets.id, id)).limit(1);

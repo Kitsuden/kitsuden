@@ -25,6 +25,7 @@ import {
   snapshotAgent,
 } from "../lib/agent-versions";
 import { logger } from "../lib/logger";
+import type { LooseBody } from "../lib/loose-body";
 import { requireAuth } from "../middleware/auth";
 import { noAgentsInAgentManagement } from "../middleware/auth-guard";
 import { logAgentAction } from "../services/agent-audit";
@@ -85,7 +86,7 @@ const agentsV1Router = new Hono<{ Variables: AppVariables }>()
    */
   .post("/agents", async (c) => {
     try {
-      const body = await c.req.json();
+      const body = await c.req.json<LooseBody>();
       const { name, description, model, enabled, scopes } = body;
 
       if (!name) {
@@ -486,7 +487,7 @@ const agentsV1Router = new Hono<{ Variables: AppVariables }>()
    */
   .post("/identities", async (c) => {
     try {
-      const body = await c.req.json();
+      const body = await c.req.json<LooseBody>();
       const { name, description, systemPrompt } = body;
 
       if (!name) {
@@ -630,7 +631,7 @@ const agentsV1Router = new Hono<{ Variables: AppVariables }>()
   .post("/agents/:id/playground", async (c) => {
     try {
       const agentId = c.req.param("id");
-      const body = await c.req.json();
+      const body = await c.req.json<LooseBody>();
       const { messages } = body;
 
       // Check if agent exists

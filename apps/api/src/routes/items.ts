@@ -54,6 +54,7 @@ import {
 } from "../lib/dataset-optimizations";
 import { agentWriteNeedsOwnRoute, isForbiddenNativeTable } from "../lib/explorable-tables";
 import { logger } from "../lib/logger";
+import type { LooseBody } from "../lib/loose-body";
 import { applyProvenanceInRest } from "../lib/provenance";
 import { broadcastMutation } from "../lib/realtime";
 import { requireAuth } from "../middleware/auth";
@@ -262,7 +263,7 @@ function buildOrderBy(table: any, sort: string | undefined) {
 export async function queryItemsHandler(c: Context) {
   const db = getDb(c);
   const collection = c.req.param("collection")!;
-  const body = await c.req.json().catch(() => ({}));
+  const body = await c.req.json<LooseBody>().catch((): LooseBody => ({}));
 
   const resolved = await resolveCollection(db, collection);
   if (resolved.type === "unknown") {
@@ -475,7 +476,7 @@ export async function getItemHandler(c: Context) {
 export async function createItemHandler(c: Context) {
   const db = getDb(c);
   const collection = c.req.param("collection")!;
-  const body = await c.req.json();
+  const body = await c.req.json<LooseBody>();
 
   const resolved = await resolveCollection(db, collection);
   if (resolved.type === "unknown") {
@@ -596,7 +597,7 @@ export async function updateItemHandler(c: Context) {
   const db = getDb(c);
   const collection = c.req.param("collection")!;
   const id = c.req.param("id")!;
-  const body = await c.req.json();
+  const body = await c.req.json<LooseBody>();
 
   const resolved = await resolveCollection(db, collection);
   if (resolved.type === "unknown") {

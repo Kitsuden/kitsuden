@@ -83,6 +83,7 @@ import { measureFormat } from "../lib/format-measure";
 import { registerSavings } from "../lib/format-savings";
 import { META_FORMAT, autoResult, type Format } from "../lib/formats";
 import { logger } from "../lib/logger";
+import type { LooseBody } from "../lib/loose-body";
 import {
   inAll,
   mentionsAll,
@@ -625,7 +626,7 @@ mcpRoutes.post("/", async (c) => {
   session.lastActivity = Date.now();
 
   // A body that is not JSON is a JSON-RPC "parse error", not a 500.
-  const body = await c.req.json().catch(() => undefined);
+  const body = await c.req.json<LooseBody>().catch(() => undefined);
   if (!body || typeof body !== "object") {
     return c.json(
       errorJsonRpc(-32700, "Parse error: the body must be a JSON-RPC object.", null),

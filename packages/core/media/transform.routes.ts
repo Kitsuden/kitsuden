@@ -72,7 +72,11 @@ export function transformationOperations(ctx: KonContext): AnyOperation[] {
    * transformation is saved it is served as is; if not, it is generated from the
    * original, saved for next time and served.
    */
-  async function serveTransformation(c: Context, id: string, query: Record<string, string>) {
+  async function serveTransformation(
+    c: Context,
+    id: string,
+    query: Record<string, string | undefined>
+  ) {
     if (!isUuid(id)) return c.json({ error: "Media not found" }, 404);
 
     try {
@@ -438,7 +442,7 @@ function integer(
  * readable message if anything is outside what is allowed (the route turns it into a 400).
  */
 export function readTransformOptions(
-  query: Record<string, string>,
+  query: Record<string, string | undefined>,
   metadata?: Record<string, unknown>
 ): TransformOptions {
   const options: TransformOptions = {};

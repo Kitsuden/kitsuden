@@ -32,7 +32,7 @@
   },
   "peerDependencies": {
     "@kitsuden/shared": "workspace:*",
-    "hono": "^4.7.0",
+    "hono": "^5.0.3",
     "drizzle-orm": "^0.45.0"
   },
   "kitsuden": {

@@ -22,6 +22,7 @@ import { Hono } from "hono";
 import { db } from "../db";
 import { dataSources } from "../db/schema";
 import { logger } from "../lib/logger";
+import type { LooseBody } from "../lib/loose-body";
 import { requireAuth } from "../middleware/auth";
 import { encryptSecret } from "../services/secrets";
 import type { AppVariables } from "../types/hono";
@@ -127,7 +128,7 @@ dataSourcesRouter.get("/", async (c) => {
  */
 dataSourcesRouter.post("/", async (c) => {
   try {
-    const body = await c.req.json();
+    const body = await c.req.json<LooseBody>();
     const { name, type, host, port, database, username, password, url, headers } = body;
 
     if (!name || !type) {
@@ -176,7 +177,7 @@ dataSourcesRouter.post("/", async (c) => {
  */
 dataSourcesRouter.post("/test", async (c) => {
   try {
-    const body = await c.req.json();
+    const body = await c.req.json<LooseBody>();
     const {
       type,
       host,
@@ -267,7 +268,7 @@ dataSourcesRouter.get("/:id", async (c) => {
 dataSourcesRouter.put("/:id", async (c) => {
   try {
     const id = c.req.param("id");
-    const body = await c.req.json();
+    const body = await c.req.json<LooseBody>();
 
     const [existing] = await db.select().from(dataSources).where(eq(dataSources.id, id)).limit(1);
 

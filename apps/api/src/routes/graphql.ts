@@ -52,6 +52,7 @@ import {
   withoutSecretColumns,
 } from "../lib/explorable-tables";
 import { logger } from "../lib/logger";
+import type { LooseBody } from "../lib/loose-body";
 import { buildMergedSchema } from "../lib/schema-merger";
 import { getValkeyClient } from "../lib/valkey";
 import { protectRoute, requireAdmin } from "../middleware/auth-guard";
@@ -1049,7 +1050,7 @@ async function buildSchema(): Promise<GraphQLSchema> {
 // Resolvers use exec() → the request-scope tx → the PostgreSQL
 // policies apply to every query/mutation in the graph.
 graphqlRoutes.post("/", protectRoute, withTransactionalRLS(), async (c) => {
-  const body = await c.req.json();
+  const body = await c.req.json<LooseBody>();
   const { query: queryStr, variables, operationName } = body;
 
   if (!queryStr) {

@@ -81,7 +81,7 @@ function checkOp(op: string): FilterOp {
  * `queries` is every query parameter with all its values (Hono's `c.req.queries()`).
  * Throws `ExplorerQueryError` for anything it cannot honour.
  */
-export function parseExplorerQuery(queries: Record<string, string[]>): ExplorerQuery {
+export function parseExplorerQuery(queries: Record<string, string[] | undefined>): ExplorerQuery {
   const conditions: ExplorerCondition[] = [];
 
   for (const [key, values] of Object.entries(queries)) {
@@ -89,7 +89,7 @@ export function parseExplorerQuery(queries: Record<string, string[]>): ExplorerQ
     if (!m) continue;
     const field = checkField(m[1] ?? "");
     const op = checkOp(m[2] ?? "equals");
-    for (const value of values) {
+    for (const value of values ?? []) {
       // An empty value is "this filter is not set", as a form sends it.
       if (value === "") continue;
       conditions.push({ field, op, value, legacy: false });
