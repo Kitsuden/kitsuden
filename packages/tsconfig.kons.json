@@ -14,6 +14,9 @@
       "@kitsuden/shared/*": ["./shared/src/*"],
       "@kitsuden/engine": ["./engine/index.ts"],
       "@kitsuden/engine/zod": ["./engine/zod.ts"],
+      // What a kon published on its own imports instead of the engine (packages/kon-sdk).
+      "@kitsuden/kon-sdk": ["./kon-sdk/src/index.ts"],
+      "@kitsuden/kon-sdk/zod": ["./kon-sdk/src/zod.ts"],
       // The engine re-exports API modules that import with the API's own `@/` alias.
       "@/*": ["../apps/api/src/*"],
       "@kitsuden/kon-cardsim": ["./kons/kon-cardsim/index.ts"],

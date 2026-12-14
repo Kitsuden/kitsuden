@@ -64,7 +64,7 @@ import {
   background,
 } from "../../../../packages/engine/src/rls-request";
 
-import { KONS_SDK_VERSION, mergeKonEventDeclarations } from "@kitsuden/shared";
+import { KITSUDEN_VERSION, KONS_SDK_VERSION, mergeKonEventDeclarations } from "@kitsuden/shared";
 import { eq, inArray, sql as sqlTag } from "drizzle-orm";
 
 import { db } from "../db";
@@ -89,6 +89,9 @@ import {
   listInstalledKons,
   incompatibleSdkReason,
   konMountPathProblem,
+  grimoireDir,
+  projectRoot,
+  serverRoot,
 } from "./installed-kons";
 import { checkKonCompatibility } from "./kitsuden-compat";
 import { konActivationGuard, trackStartupKon } from "./kon-activation";
@@ -774,29 +777,20 @@ interface KonManifest {
  * Resolve workspace root directory.
  */
 // ── Core version for kon compatibility validation ──
-let cachedCoreVersion: string | null = null;
-
+// The version of THIS server. It used to be read from the `package.json` of the
+// working directory, which, with the server installed from npm, is the user's project.
 async function getKitsudenCoreVersion(): Promise<string> {
-  if (cachedCoreVersion) return cachedCoreVersion;
-  try {
-    const pkg = await file(join(process.cwd(), "package.json")).json();
-    cachedCoreVersion = (pkg?.version as string) || "0.0.0";
-  } catch {
-    cachedCoreVersion = "0.0.0";
-  }
-  return cachedCoreVersion;
+  return KITSUDEN_VERSION;
 }
 
+/**
+ * The project root: where `kitsuden.kons.json`, `packages/kons`, `kons/` and
+ * `node_modules` are (`projectRoot()` in installed-kons.ts). It used to be guessed
+ * from the working directory (`packages/kons` there, or else two levels up), which
+ * only held in the repository and the Docker image.
+ */
 export async function resolveWorkspaceRoot(): Promise<string> {
-  const cwdPackages = join(process.cwd(), "packages", "kons", "package.json");
-  const devRoot = join(process.cwd(), "../../");
-  try {
-    const cwdCheck = file(cwdPackages);
-    if (await cwdCheck.exists()) {
-      return process.cwd();
-    }
-  } catch {}
-  return devRoot;
+  return projectRoot();
 }
 
 /**
@@ -871,17 +865,25 @@ export async function readKonManifest(dir: string): Promise<KonManifest | null> 
 }
 
 /**
+ * A grimoire's folder: under the given root if it is there, otherwise the project's
+ * or the one shipped with the server (`grimoireDir`).
+ */
+function grimoireFolder(grimoireId: string, workspaceRoot?: string): string {
+  const given = workspaceRoot ? join(workspaceRoot, "packages/grimoires", grimoireId) : null;
+  return given && existsSync(given) ? given : grimoireDir(grimoireId);
+}
+
+/**
  * Get bundled kons for a grimoire by reading its grimoire.json manifest.
  */
 export async function getGrimoireKons(
   grimoireId: string,
   workspaceRoot?: string
 ): Promise<string[]> {
-  const root = workspaceRoot || process.cwd();
   try {
     // The fallback to kitsuden.json and the check that what was read is a
     // grimoire (and not the same directory's THEME) are in the helper.
-    return await readGrimoireKons(join(root, "packages/grimoires", grimoireId));
+    return await readGrimoireKons(grimoireFolder(grimoireId, workspaceRoot));
   } catch (err) {
     console.warn(`  ⚠️  Could not read grimoire manifest for ${grimoireId}:`, err);
     return [];
@@ -939,9 +941,8 @@ export async function getGrimoireKonConfig(
   grimoireId: string,
   workspaceRoot?: string
 ): Promise<Record<string, Record<string, unknown>>> {
-  const root = workspaceRoot || process.cwd();
   try {
-    const manifestFile = file(join(root, "packages/grimoires", grimoireId, "grimoire.json"));
+    const manifestFile = file(join(grimoireFolder(grimoireId, workspaceRoot), "grimoire.json"));
     if (!(await manifestFile.exists())) return {};
     const manifest: GrimoireManifest = await manifestFile.json();
     return manifest.konConfig ?? {};
@@ -1252,7 +1253,7 @@ export async function loadKons(app: Hono<any>, existingContext?: KonContext): Pr
     } else {
       // Check for legacy core modules
       if (name in CORE_DIR_MAP) {
-        const corePath = join(workspaceRoot, `packages/core/${CORE_DIR_MAP[name]}`);
+        const corePath = join(serverRoot(), `packages/core/${CORE_DIR_MAP[name]}`);
         if (existsSync(corePath)) {
           resolvedKons.push({
             id: name,

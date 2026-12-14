@@ -3,6 +3,7 @@ export declare const DEFAULT_REGISTRY: string;
 export declare const DEFAULT_SOURCE: string;
 export declare const INSTALL_MARKER: string;
 export declare const LOCAL_MARKER: string;
+export declare const APP_MARKER: string;
 export declare const TEMPLATE_FILES: readonly string[];
 
 export interface Ports {
@@ -38,9 +39,12 @@ export declare function renderLocalEnv(
   opts: { ports: Ports; secret?: () => string }
 ): { root: string; api: string };
 
+export declare function renderAppEnv(opts: { port: number; secret?: () => string }): string;
+export declare function renderAppPackage(name: string, version?: string): string;
+
 export interface ScaffoldOptions {
   dir: string;
-  mode?: "docker" | "local";
+  mode?: "app" | "docker" | "local";
   instance?: string;
   ports?: Partial<Ports>;
   probe?: boolean;
@@ -53,9 +57,10 @@ export interface ScaffoldOptions {
 
 export interface ScaffoldResult {
   dir: string;
-  mode: "docker" | "local";
+  mode: "app" | "docker" | "local";
   instance?: string;
-  ports: Ports;
+  /** Only `api` in app mode. */
+  ports: Partial<Ports>;
   cloned?: boolean;
   files: string[];
   kept?: string[];

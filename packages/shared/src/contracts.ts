@@ -2,7 +2,7 @@
  * CONTRACT versions of Kitsuden's public API
  * ============================================================================
  *
- * Kitsuden's version (`0.9.0-beta`, the one in `apps/api/package.json`) says
+ * Kitsuden's version (`0.9.5-beta`, the one in `apps/api/package.json`) says
  * which code is running. It does not say whether an outside client —Inti with
  * `@intijs/adapter-kitsuden`, an alternative panel, a script— still
  * understands what it responds: two Kitsuden versions can speak the
@@ -54,7 +54,7 @@ import { KONS_SDK_VERSION } from "./operations";
  * `tests/unit/inti-contract.test.ts`. It lives here and is not read from package.json
  * because the API is packaged with `bun build` and its tsconfig does not resolve JSON.
  */
-export const KITSUDEN_VERSION = "0.9.0-beta";
+export const KITSUDEN_VERSION = "0.9.5-beta";
 
 export const CONTRACTS = {
   "page-builder": 1,

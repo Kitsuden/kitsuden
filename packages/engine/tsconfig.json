@@ -15,6 +15,6 @@
   },
   // Limited to its own files: without `include`, tsc pulls in half the monorepo, with
   // aliases this project does not declare. Each package type-checks its own code.
-  "include": ["index.ts", "src/**/*.ts"],
+  "include": ["index.ts", "kon-sdk-host.ts", "src/**/*.ts"],
   "exclude": ["node_modules", "dist", "**/*.test.ts", "src/**/tests/**"]
 }

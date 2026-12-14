@@ -12,6 +12,8 @@ from here is reference.
 
 ## 2. Models
 
+- [The first five minutes](first-five-minutes.md): a project from npm, lite mode,
+  `createadmin`, a kon with `kitsuden install`
 - [Your first model in five minutes](first-model.md)
 - [Models: `defineModel`](agents/models.md), including day-2 changes on tables
   with rows

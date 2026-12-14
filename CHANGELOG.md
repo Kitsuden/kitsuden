@@ -16,8 +16,45 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   password is never taken from the command line, and an email that already has an account is
   refused rather than promoted (as `db/seed-user.ts` does).
 
+- **Kons from npm: `@kitsuden/kon-sdk`.** A kon imports `@kitsuden/kon-sdk` (and
+  `@kitsuden/kon-sdk/zod` in its schema files) instead of the core's private `@kitsuden/engine`.
+  The package holds no implementation: its values are the running server's, which the API
+  registers before it loads any kon, so a kon's `AppError` is still the server's `AppError`.
+- **`@kitsuden/server`**: the API as an npm package, run by Bun. `kitsuden-server start
+[--migrate] [--lite]`, `kitsuden-server migrate` and `kitsuden-server createadmin`. It loads the
+  kons of the project's `kitsuden.kons.json` from `node_modules` (`@kitsuden/<id>`, or the entry's
+  `package`). The admin panel is not part of it yet.
+- **`npm create kitsuden` makes a project, not a clone.** The new default mode, `app`, writes a
+  `package.json` with `@kitsuden/server` and the CLI, a `.env` in lite mode with its own secrets
+  (0600), `kitsuden.kons.json` and a README. `--mode docker` and `--mode local` are as before. It
+  warns when Bun is missing.
+- **`kitsuden install <kon>`** installs kons from npm (or a folder, or a tarball): the package
+  manager, the `sdk` check, the kons it needs, `kitsuden.kons.json`, the migrations; `--enable`,
+  `--no-migrate`.
+- **`kitsuden dev`** runs in lite mode when no database is configured, and runs the server
+  package in a project made by `npm create kitsuden`.
+- **Lite mode is one process at a time.** The API takes `<data dir>.lock` before it opens the
+  embedded database, and a second process (a `createadmin` while `kitsuden dev` runs) stops with
+  the reason, instead of writing to a copy the server never sees and overwriting its pages. A lock
+  whose process is gone is taken over.
+- **[The first five minutes](docs/first-five-minutes.md)**: from `npm create kitsuden` to an
+  administrator, a kon from npm and an agent, with the Django equivalent of each step.
+
+### Changed
+
+- **`kitsuden migrate` runs the server's runner.** It used to run its own, with a separate
+  `_migrations` table and none of the kons. It now delegates to `apps/api/scripts/migrate.ts` (or
+  `kitsuden-server migrate`) with `--status`, `--dry-run`, `--kon`, `--all-kons` and `--baseline`.
+  `--rollback` and `--fake` are gone: the runner has no down migrations.
+
 ### Fixed
 
+- **`GET /api/version` said 0.9.0-beta in 0.9.5-beta.** `KITSUDEN_VERSION` in `@kitsuden/shared`
+  was not bumped with the packages, so Inti and kon `sdk` checks saw the wrong core. A release test
+  now compares it with the root and API `package.json`.
+- **Lite mode says that RLS is off.** Its embedded database has one superuser account, which
+  bypasses row-level security; the migration runner now says so instead of reporting the policies
+  as active.
 - **Lite mode migrates the whole chain.** The embedded Postgres (PGlite) lacked `vector` and
   `unaccent`, so `scripts/migrate.ts` stopped at the extension check and a lite API started with
   no tables (the queue, secrets and setup all failed). The API now loads `pg_trgm` and `unaccent`

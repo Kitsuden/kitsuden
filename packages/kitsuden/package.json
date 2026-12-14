@@ -1,7 +1,7 @@
 {
   "name": "kitsuden",
   "version": "0.9.5-beta",
-  "description": "Kitsuden in one install: the typed SDK (@kitsuden/sdk) and the `kitsuden` command (@kitsuden/cli). The server runs from the Docker images or the repository.",
+  "description": "Kitsuden in one install: the typed SDK (@kitsuden/sdk), the `kitsuden` command (@kitsuden/cli) and the server (@kitsuden/server, runs on Bun: `bunx kitsuden-server --lite`).",
   "license": "MIT",
   "author": "Victor Antinori Broce (https://github.com/vigogami)",
   "repository": {
@@ -58,7 +58,8 @@
   },
   "dependencies": {
     "@kitsuden/cli": "workspace:^",
-    "@kitsuden/sdk": "workspace:^"
+    "@kitsuden/sdk": "workspace:^",
+    "@kitsuden/server": "workspace:^"
   },
   "engines": {
     "node": ">=22.12.0"

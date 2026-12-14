@@ -34,11 +34,14 @@ const OUT = join(ROOT, "release");
  */
 export const PACKAGES = [
   { short: "shared", dir: "packages/shared" },
+  { short: "kon-sdk", dir: "packages/kon-sdk" },
   { short: "codegen", dir: "packages/codegen" },
   { short: "sdk", dir: "packages/sdk" },
   { short: "cli", dir: "packages/cli" },
   { short: "mcp-server", dir: "packages/mcp-server" },
   { short: "create-kitsuden", dir: "packages/create-kitsuden" },
+  // After shared and kon-sdk (its dependencies), before `kitsuden`, which depends on it.
+  { short: "server", dir: "packages/server" },
   { short: "kitsuden", dir: "packages/kitsuden" },
 ];
 

@@ -24,7 +24,7 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "dev": "tsc --watch",
-    "test": "node --test \"tests/createadmin.test.mjs\" \"tests/kon.test.mjs\" \"tests/kon-security.test.mjs\" \"tests/registry.test.mjs\" \"tests/docker-overlay.test.mjs\" \"tests/doctor.test.mjs\" \"tests/init-templates.test.mjs\"",
+    "test": "node --test \"tests/createadmin.test.mjs\" \"tests/install.test.mjs\" \"tests/kon.test.mjs\" \"tests/kon-security.test.mjs\" \"tests/registry.test.mjs\" \"tests/docker-overlay.test.mjs\" \"tests/doctor.test.mjs\" \"tests/init-templates.test.mjs\"",
     "prepack": "node ../../scripts/release/prepack.mjs && node scripts/package-starter.mjs",
     "test:all": "node --test \"tests/*.test.mjs\"",
     "prepublishOnly": "pnpm test && node ../../scripts/release/dist-check.mjs"

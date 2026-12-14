@@ -9,23 +9,22 @@
  * 5. Exposes unified registry at /api/admin/registry
  */
 
-import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { file } from "../lib/file";
 import { readGrimoireManifest } from "../lib/grimoire-manifest";
+import { grimoiresDir as grimoiresRoot, projectRoot } from "../lib/installed-kons";
 import { logger } from "../lib/logger";
 import { createSharedRefresh } from "../lib/shared-refresh";
 
 import { scanPackages, KitsudenManifest } from "./scanner";
 import { introspectTable, type IntrospectedColumn } from "./schema-introspector";
 
-// Resolve workspace root (Docker vs dev)
+// The project's packages (installed kons). Grimoires: `grimoiresRoot()` (the project's
+// or the server's).
 function getPackagesRoot(): string {
-  const cwdCheck = join(process.cwd(), "packages", "kons", "package.json");
-  const root = existsSync(cwdCheck) ? process.cwd() : join(process.cwd(), "../../");
-  return join(root, "packages");
+  return join(projectRoot(), "packages");
 }
 
 // @ts-ignore - Reserved for future use
@@ -204,7 +203,7 @@ const CORE_MODULES_WITH_VIEWS: CoreModuleWithView[] = [
  * This is DYNAMIC - no hardcoded grimoire data needed
  */
 async function scanGrimoires(): Promise<GrimoireInfo[]> {
-  const grimoiresDir = join(getPackagesRoot(), "grimoires");
+  const grimoiresDir = grimoiresRoot();
   const grimoires: GrimoireInfo[] = [];
 
   try {
@@ -480,9 +479,7 @@ async function loadActiveGrimoireManifest(): Promise<GrimoireManifest | null> {
     process.env.KITSUDEN_ACTIVE_GRIMOIRE || process.env.KITSUDEN_ACTIVE_THEME || null;
   if (!activeGrimoireId) return null;
 
-  const manifest = await readGrimoireManifest(
-    join(getPackagesRoot(), "grimoires", activeGrimoireId)
-  );
+  const manifest = await readGrimoireManifest(join(grimoiresRoot(), activeGrimoireId));
   return manifest as GrimoireManifest | null;
 }
 

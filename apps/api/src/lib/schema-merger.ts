@@ -32,7 +32,7 @@ import * as coreSchema from "../db/schema-core";
 import { installedKons } from "../db/schema-core";
 
 import { readGrimoireKons } from "./grimoire-manifest";
-import { konRoute } from "./installed-kons";
+import { grimoireDir, konRoute, projectRoot } from "./installed-kons";
 
 /**
  * Kons that handle their own migrations (SQL files)
@@ -68,14 +68,10 @@ interface GrimoireManifest {
  * Get bundled kons for a grimoire by reading its grimoire.json manifest.
  */
 async function getGrimoireKons(grimoireId: string): Promise<string[]> {
-  // Resolve workspace root
-  const cwdCheck = join(process.cwd(), "packages", "kons", "package.json");
-  const root = existsSync(cwdCheck) ? process.cwd() : join(process.cwd(), "../../");
-
   // The fallback to kitsuden.json and the check that what was read is a
   // grimoire (and not the THEME that lives in the same directory) are in
-  // readGrimoireKons.
-  return readGrimoireKons(join(root, "packages/grimoires", grimoireId));
+  // readGrimoireKons. The folder: the project's, or the one shipped with the server.
+  return readGrimoireKons(grimoireDir(grimoireId));
 }
 
 /**
@@ -127,11 +123,9 @@ export async function buildMergedSchema(queries?: Database): Promise<Record<stri
 
   const allKons = new Set([...configKons, ...grimoireKons, ...dbInstalledIds]);
 
-  // Resolve workspace root (same logic as module-loader)
-  const cwdCheck = join(process.cwd(), "packages", "kons", "package.json");
-  const workspaceRoot = existsSync(cwdCheck)
-    ? process.cwd() // Docker: /app/packages/kons exists
-    : join(process.cwd(), "../../"); // Dev: apps/api/../../
+  // The project root (same as module-loader): the repository, the Docker image's /app,
+  // or the user's folder when the server runs from npm.
+  const workspaceRoot = projectRoot();
 
   const konsPath = join(workspaceRoot, "packages/kons");
   const legacyModulesPath = join(process.cwd(), "src/modules");
