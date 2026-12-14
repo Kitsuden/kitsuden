@@ -54,7 +54,7 @@
     "db:restore": "bun run scripts/backup.ts --restore"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.111.0",
+    "@anthropic-ai/sdk": "^1.20.0",
     "@aws-sdk/client-s3": "^3.1189.0",
     "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "@electric-sql/pglite": "0.6.3",
