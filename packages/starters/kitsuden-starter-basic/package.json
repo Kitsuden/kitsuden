@@ -22,9 +22,9 @@
     "test:smoke": "node tests/smoke.mjs"
   },
   "dependencies": {
-    "@astrojs/node": "^11.1.15",
-    "astro": "^7.4.14",
-    "marked": "^18.4.0"
+    "@astrojs/node": "^11.2.0",
+    "astro": "^7.5.0",
+    "marked": "^18.4.1"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
