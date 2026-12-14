@@ -18,6 +18,7 @@
 
 import { runInRequestScope, type RequestScope } from "@kitsuden/engine";
 import type { Context, Next } from "hono";
+import { routePath } from "hono/route";
 
 import { logger } from "../lib/logger";
 import { recordRequest } from "../lib/metrics";
@@ -61,8 +62,9 @@ export function requestContextMiddleware() {
  * /api/data-sets/:id/entries.
  */
 function routePattern(c: Context): string {
-  // Hono exposes the matched pattern in c.req.routePath when there is a match.
-  const rp = (c.req as unknown as { routePath?: string }).routePath;
+  // The matched pattern ("" when nothing matched). hono 5 removed `c.req.routePath`: it is
+  // `routePath()` from `hono/route` now.
+  const rp = routePath(c);
   if (rp && rp !== "/*") return rp;
   // Deterministic fallback: replace UUIDs and numbers with :id.
   return c.req.path

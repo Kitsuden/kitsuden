@@ -27,6 +27,7 @@ import { logAgentAction } from "@/services/agent-audit";
 import { agentKeyExpiresAt, generateAgentApiKey } from "@/services/agent-auth";
 import { processorProblems, readProcessors } from "@/services/agent-processors";
 
+import type { LooseBody } from "../lib/loose-body";
 import { requireAuth } from "../middleware/auth";
 import { noAgentsInAgentManagement } from "../middleware/auth-guard";
 import type { AppVariables } from "../types/hono";
@@ -54,7 +55,7 @@ function sessionUserId(c: { get(key: "user"): unknown }): string | null {
  */
 agentsRouter.post("/", async (c) => {
   try {
-    const body = await c.req.json();
+    const body = await c.req.json<LooseBody>();
     const {
       name,
       description,
@@ -331,7 +332,7 @@ agentsRouter.get("/:id", async (c) => {
 agentsRouter.put("/:id", async (c) => {
   try {
     const id = c.req.param("id");
-    const body = await c.req.json();
+    const body = await c.req.json<LooseBody>();
     const {
       name,
       description,
@@ -494,7 +495,7 @@ agentsRouter.delete("/:id", async (c) => {
 agentsRouter.post("/:id/keys", async (c) => {
   try {
     const id = c.req.param("id");
-    const body = await c.req.json();
+    const body = await c.req.json<LooseBody>();
     const { expiresInDays } = body;
 
     const [agent] = await db

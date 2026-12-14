@@ -27,6 +27,7 @@ import type { AppVariables } from "../types/hono";
 
 import { inProduction } from "./environment";
 import { konSwitchedOff } from "./kon-activation";
+import type { LooseBody } from "./loose-body";
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES
@@ -453,7 +454,7 @@ export const MAX_SEARCH_OFFSET = 10_000;
  * POST /api/search - Unified search
  */
 searchRoutes.post("/", async (c) => {
-  const body = await c.req.json().catch(() => null);
+  const body = await c.req.json<LooseBody>().catch(() => null);
   if (body === null || typeof body !== "object") {
     return c.json({ error: "Body must be a JSON object" }, 400);
   }
@@ -559,7 +560,7 @@ searchRoutes.get("/suggestions", async (c) => {
  * POST /api/search/index - Index content (for admins)
  */
 searchRoutes.post("/index", requireAdminRole, async (c) => {
-  const body = await c.req.json();
+  const body = await c.req.json<LooseBody>();
 
   try {
     const id = await upsertVectorDocument(body.content, body.metadata, {

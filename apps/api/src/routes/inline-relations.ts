@@ -10,6 +10,7 @@
 import { Hono } from "hono";
 
 import { isHumanAdmin, whyNativeTableIsNotWritable } from "../lib/explorable-tables";
+import type { LooseBody } from "../lib/loose-body";
 import { requireAuth } from "../middleware/auth";
 import { withTransactionalRLS } from "../middleware/transactional-rls";
 import {
@@ -158,7 +159,7 @@ inlineRelationsRoutes.post("/:tableName/inlines/:parentId", async (c) => {
   }
 
   try {
-    const body = await c.req.json();
+    const body = await c.req.json<LooseBody>();
     const { records, deletedIds } = body;
 
     // Get the inline config to find FK column

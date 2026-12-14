@@ -69,6 +69,7 @@ import {
   type ExplorerCondition,
   type ExplorerQuery,
 } from "../lib/explorer-query";
+import type { LooseBody } from "../lib/loose-body";
 import { requireAuth } from "../middleware/auth";
 import {
   introspectTable,
@@ -129,7 +130,7 @@ function badQuery(c: BadRequest, error: ExplorerQueryError): Response {
 
 /** Reads the list query; a 400 response for what `parseExplorerQuery` refuses. */
 function readListQuery(
-  c: BadRequest & { req: { queries(): Record<string, string[]> } }
+  c: BadRequest & { req: { queries(): Record<string, string[] | undefined> } }
 ): ExplorerQuery | Response {
   try {
     return parseExplorerQuery(c.req.queries());
@@ -884,7 +885,7 @@ explorerRoutes.patch("/:collection/:id", async (c) => {
   }
 
   try {
-    const body = await c.req.json();
+    const body = await c.req.json<LooseBody>();
 
     // Security: strip readonly fields
     for (const field of meta.readonlyFields) {
@@ -942,7 +943,7 @@ explorerRoutes.post("/:collection", async (c) => {
   }
 
   try {
-    const body = await c.req.json();
+    const body = await c.req.json<LooseBody>();
 
     // Security: strip readonly fields
     for (const field of meta.readonlyFields) {
@@ -1274,7 +1275,7 @@ explorerRoutes.get("/:collection/views", async (c) => {
 // ── POST /:collection/views — Save a new view ──
 explorerRoutes.post("/:collection/views", async (c) => {
   const collection = c.req.param("collection");
-  const body = await c.req.json();
+  const body = await c.req.json<LooseBody>();
 
   const view: SmartView = {
     id: `sv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,

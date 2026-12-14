@@ -28,6 +28,7 @@ import {
 } from "../lib/actions-code";
 import { refreshCronJob, removeCronJob, getCronJobStatus } from "../lib/cron-scheduler";
 import { executeManually } from "../lib/function-dispatcher";
+import type { LooseBody } from "../lib/loose-body";
 import { requestCreator, requestExecutor } from "../lib/sandbox/identity";
 
 /** An agent does not write function code; it uses promotion. */
@@ -121,7 +122,7 @@ functionsRoutes.get("/:id", getFunctionHandler);
 
 // ── Create function ──
 export async function createFunctionHandler(c: Context) {
-  const body = await c.req.json();
+  const body = await c.req.json<LooseBody>();
   const banned = agentCode(c, body);
   if (banned) return banned;
 
@@ -169,7 +170,7 @@ functionsRoutes.post("/", createFunctionHandler);
 
 // ── Update function ──
 export async function updateFunctionHandler(c: Context) {
-  const body = await c.req.json();
+  const body = await c.req.json<LooseBody>();
   const banned = agentCode(c, body) ?? agentSchedule(c, body);
   if (banned) return banned;
   const updates: Record<string, unknown> = { updatedAt: new Date() };
@@ -238,7 +239,7 @@ functionsRoutes.delete("/:id", deleteFunctionHandler);
 
 // ── Manual Execute ──
 export async function executeFunctionHandler(c: Context) {
-  const body = await c.req.json().catch(() => ({}));
+  const body = await c.req.json<LooseBody>().catch((): LooseBody => ({}));
 
   try {
     const result = await executeManually(c.req.param("id")!, body.payload, requestExecutor(c));

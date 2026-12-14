@@ -104,7 +104,7 @@
       "@types/pg": "^8.16.0",
       "postgres": "^3.4.5",
       "kysely": "^0.28.11",
-      "hono": "4.13.23",
+      "hono": "5.0.3",
       "sharp": "^0.35.6",
       "nodemailer": "^10.2.1",
       "@modelcontextprotocol/sdk": "^1.32.1",
@@ -157,7 +157,7 @@
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
     "drizzle-orm": "^0.45.4",
-    "hono": "4.13.23",
+    "hono": "5.0.3",
     "pg": "^8.23.1",
     "sharp": "^0.35.6",
     "zod": "^4.6.7"

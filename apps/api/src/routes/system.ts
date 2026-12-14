@@ -20,6 +20,7 @@ import { adminMfaMode } from "../lib/admin-mfa";
 import { fileBody, file } from "../lib/file";
 import { grimoiresDir as grimoiresRoot } from "../lib/installed-kons";
 import { logger } from "../lib/logger";
+import type { LooseBody } from "../lib/loose-body";
 import { protectRoute } from "../middleware/auth-guard";
 import { CORE_MODULES, CORE_MODULE_KEYS } from "../services/module-registry";
 import { scanPackages, scanPackages as scanGrimoires } from "../services/scanner";
@@ -306,7 +307,7 @@ systemRoutes.get("/themes/:id/check", protectRoute, themeCheckHandler);
 
 // ── PATCH /active-theme — Activate theme (with auto grimoire kons activation) ──
 systemRoutes.patch("/active-theme", protectRoute, async (c) => {
-  const body = await c.req.json();
+  const body = await c.req.json<LooseBody>();
   const { themeId, enableModules } = body;
 
   if (!themeId) return c.json({ error: "themeId required" }, 400);
@@ -487,7 +488,7 @@ systemRoutes.delete("/active-theme", protectRoute, deactivateThemeHandler);
 
 // ── POST /grimoire-state — Activate or deactivate a grimoire with full control ──
 systemRoutes.post("/grimoire-state", protectRoute, async (c) => {
-  const body = await c.req.json();
+  const body = await c.req.json<LooseBody>();
   const { action, grimoireId, options = {} } = body;
 
   if (!action || !["activate", "deactivate"].includes(action)) {

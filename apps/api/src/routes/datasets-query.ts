@@ -46,6 +46,7 @@ import {
   isSecretColumn,
   withoutSecretColumns,
 } from "../lib/explorable-tables";
+import type { LooseBody } from "../lib/loose-body";
 import {
   buildDrizzleWhere,
   publishedOrOwnQl,
@@ -315,7 +316,7 @@ async function canReadDataset(
  */
 export async function queryDatasetHandler(c: Context) {
   const datasetId = c.req.param("id")!;
-  const body = await c.req.json();
+  const body = await c.req.json<LooseBody>();
 
   try {
     // 1. Check that the dataset exists
@@ -581,7 +582,7 @@ export async function batchOperationsHandler(c: Context) {
   if (!canUseBatch(c.get("user"), c.get("agent"))) {
     return c.json({ error: "Forbidden: Admin access required" }, 403);
   }
-  const body = await c.req.json();
+  const body = await c.req.json<LooseBody>();
 
   const refused = body.operations.findIndex((op: { table?: unknown }) => !batchTable(op.table));
   if (refused >= 0) {

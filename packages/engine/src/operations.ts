@@ -362,6 +362,9 @@ async function run(
     // A redirect needs its `Location`: only the handler knows it.
     if (isRedirect(status))
       throw new Error(`${konId}/${op.id}: a redirect must return the Response (c.redirect)`);
+    // A handler that returns nothing: an empty body, as hono 4 sent for `c.json(undefined)`.
+    // hono 5 throws there (like `Response.json(undefined)`), which would turn it into a 500.
+    if (result === undefined) return c.body(null, status);
     return c.json(result as never, status);
   } catch (err) {
     if (err instanceof Denied) return deniedOne(c, err);

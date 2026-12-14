@@ -53,7 +53,7 @@
   },
   "peerDependencies": {
     "drizzle-orm": ">=0.45.0",
-    "hono": "^4.13.0",
+    "hono": "^5.0.3",
     "zod": "^4.6.0"
   },
   "peerDependenciesMeta": {

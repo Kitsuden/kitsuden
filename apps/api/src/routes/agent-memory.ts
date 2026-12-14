@@ -26,6 +26,8 @@ import { agentAuthWithRBAC, requireScope } from "@/middleware/agent-rbac";
 import type { AgentAuthContext } from "@/services/agent-auth";
 import type { AppVariables } from "@/types/hono";
 
+import type { LooseBody } from "../lib/loose-body";
+
 const agentMemoryRouter = new Hono<{ Variables: AppVariables }>();
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -883,7 +885,7 @@ agentMemoryRouter.post(
     const requestId = c.get("requestId");
 
     try {
-      const body = await c.req.json().catch(() => ({}));
+      const body = await c.req.json<LooseBody>().catch((): LooseBody => ({}));
       const maxAgeHours = body.maxAgeHours || 24;
       const minImportance = body.minImportance || 10;
 

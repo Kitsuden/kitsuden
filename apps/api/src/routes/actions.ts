@@ -34,6 +34,7 @@ import {
   scheduleOutsidePromotionProblem,
   SCHEDULE_KEYS,
 } from "../lib/actions-code";
+import type { LooseBody } from "../lib/loose-body";
 import { requestCreator, requestExecutor } from "../lib/sandbox/identity";
 import { protectRoute } from "../middleware/auth-guard";
 
@@ -155,7 +156,7 @@ actionsRoutes.get("/", listActionsHandler);
 // ═══════════════════════════════════════════════════════════════════════════
 
 export async function createActionHandler(c: Context) {
-  const body = await c.req.json();
+  const body = await c.req.json<LooseBody>();
 
   // Validate required fields
   if (!body.name || !body.type || !body.trigger) {
@@ -285,7 +286,7 @@ actionsRoutes.get("/:id", getActionHandler);
 // ═══════════════════════════════════════════════════════════════════════════
 
 export async function updateActionHandler(c: Context) {
-  const body = await c.req.json();
+  const body = await c.req.json<LooseBody>();
 
   // The code (and what it declares) only changes through promotion if the
   // requester is an agent, and when a code action runs (trigger, its config,
@@ -401,7 +402,7 @@ actionsRoutes.delete("/:id", deleteActionHandler);
 // ═══════════════════════════════════════════════════════════════════════════
 
 export async function executeActionHandler(c: Context) {
-  const body = await c.req.json().catch(() => ({}));
+  const body = await c.req.json<LooseBody>().catch((): LooseBody => ({}));
   const actionId = c.req.param("id")!;
 
   // Check if action exists

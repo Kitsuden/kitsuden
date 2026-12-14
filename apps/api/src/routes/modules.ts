@@ -36,6 +36,7 @@ import {
 } from "../lib/installed-kons";
 import { invalidateKonActivation } from "../lib/kon-activation";
 import { searchByKonKey, canonicalKey, mergeByKon } from "../lib/kon-key";
+import type { LooseBody } from "../lib/loose-body";
 import { getLoadReport } from "../lib/module-loader";
 import {
   CORE_MODULES,
@@ -841,7 +842,7 @@ modulesRoutes.get("/:key/check", checkModuleHandler);
 
 export async function updateModuleHandler(c: Context) {
   const key = c.req.param("key")!;
-  const body = await c.req.json();
+  const body = await c.req.json<LooseBody>();
 
   const registryDef = CORE_MODULES.find((m) => m.key === key);
 

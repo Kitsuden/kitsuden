@@ -47,6 +47,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **hono 5.** The API, the engine and the server package run on hono 5.0.3. What changed for
+  kons: their router must be on the server's hono major, so `@kitsuden/kon-sdk` asks for `hono ^5`
+  (the SDK client accepts 4 or 5); `c.req.json()` is `unknown` (pass a type, or validate with a
+  schema); `c.req.query()` and `c.req.queries()` values may be `undefined`; `c.req.routePath` is
+  gone (`routePath(c)` from `hono/route`); `c.json(undefined)` throws. An operation whose handler
+  returns nothing still answers an empty body with its status, as before. The older routes that
+  read a body field by field ask for `LooseBody` (`apps/api/src/lib/loose-body.ts`), the `any`
+  hono 4 gave them. Telemetry and traces read the matched route through `routePath(c)`: with hono 5
+  the old field is always empty, and they would have fallen back to guessing ids in the path.
 - **`kitsuden migrate` runs the server's runner.** It used to run its own, with a separate
   `_migrations` table and none of the kons. It now delegates to `apps/api/scripts/migrate.ts` (or
   `kitsuden-server migrate`) with `--status`, `--dry-run`, `--kon`, `--all-kons` and `--baseline`.
