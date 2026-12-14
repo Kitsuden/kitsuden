@@ -127,7 +127,7 @@ describe("auth:user.deleted", () => {
     );
     expect(real.USER_DELETED_EVENT).toBe("auth:user.deleted");
     const after = (
-      real.auth.options.databaseHooks as {
+      real.auth.options.databaseHooks as unknown as {
         user: { delete: { after: (user: Record<string, unknown>, ctx: null) => Promise<void> } };
       }
     ).user.delete.after;
