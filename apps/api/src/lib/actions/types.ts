@@ -160,9 +160,23 @@ export interface ActionContext {
    */
   executor?: ActionExecutor;
 
+  /**
+   * A rule picking up after a `core:wait` (lib/actions/rules.ts): the step to start from, the
+   * results of the earlier steps that have an id, and the execution where the rule started.
+   */
+  ruleResume?: RuleResume;
+
   // Execution metadata
   executionId: string;
   startedAt: Date;
+}
+
+export interface RuleResume {
+  fromStep: number;
+  results: Record<string, unknown>;
+  rootExecutionId: string;
+  /** How many waits this run already went through: a bound on the chain. */
+  waits: number;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

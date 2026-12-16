@@ -141,7 +141,7 @@ export const automationOperations: AnyOperation[] = [
     tags: ["automation"],
     summary: "What an action would do for an event",
     description:
-      "Evaluates the action's conditions against `payload` and, for a rule, fills each step's config and asks its handler for a preview. Nothing is sent, nothing is written and no execution is recorded. For the other types of action only the conditions are checked. Values under keys that name a secret are hidden.",
+      "Evaluates the action's conditions against `payload` and, for a rule, fills each step's config and asks its handler for a preview. Nothing is sent, nothing is written and no execution is recorded. A `core:branch` shows where the sample goes, and the steps off that path come back with `skipped`; a `core:wait` shows how long it would wait, and the steps after it come back with `afterWait`. For the other types of action only the conditions are checked. Values under keys that name a secret are hidden.",
     input: {
       params: z.object({ id: z.string().regex(UUID, "must be a uuid") }),
       body: z.object({
@@ -156,9 +156,12 @@ export const automationOperations: AnyOperation[] = [
         steps: z.array(
           z.object({
             handler: z.string(),
+            id: z.string().optional(),
             config: z.record(z.string(), z.unknown()),
             preview: z.unknown().optional(),
             problem: z.string().optional(),
+            skipped: z.boolean().optional(),
+            afterWait: z.boolean().optional(),
           })
         ),
         note: z.string().optional(),

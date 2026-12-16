@@ -137,7 +137,8 @@ instead, on the same table, with keys scoped to the action (`action:<id>`); see
 `kitsuden-*` queues belong to the core and are never charged to an agent:
 `kitsuden-email`, `kitsuden-webhooks` (agents' proposal notifications),
 `kitsuden-rule-webhooks` (retries of the `core:webhook` step of automation
-rules), `kitsuden-kon-schedules` (kons' [periodic tasks](../kons/schedules.md))
+rules), `kitsuden-rule-resume` (the rest of a rule after a `core:wait`),
+`kitsuden-kon-schedules` (kons' [periodic tasks](../kons/schedules.md))
 and the classifier, embedding and ledger queues. No kon may handle them, and a
 kon queues jobs on them only through the core's APIs
 ([kon queues](../kons/queues.md)).

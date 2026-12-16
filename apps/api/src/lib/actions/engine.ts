@@ -142,6 +142,7 @@ export async function executeAction(
     request: triggerContext.request,
     env: triggerContext.env || {},
     executor: triggerContext.executor,
+    ruleResume: triggerContext.ruleResume,
     executionId,
     startedAt,
   };
@@ -150,6 +151,9 @@ export async function executeAction(
   const [execution] = await db
     .insert(actionExecutions)
     .values({
+      // The row and the context share the id: a rule resumed after a wait names this run
+      // (`resumedFrom.executionId`), and it must be the one the executions list shows.
+      id: executionId,
       actionId: action.id,
       status: "running",
       triggerType: context.trigger,

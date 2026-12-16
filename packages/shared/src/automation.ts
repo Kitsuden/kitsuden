@@ -8,6 +8,14 @@
  *   IF    its payload meets the conditions
  *   THEN  run these steps, in order
  *
+ * Two steps steer the order instead of doing work:
+ *
+ *   core:branch   checks conditions and jumps FORWARD to a step (by its `id`) or ends the rule
+ *   core:wait     parks the rest of the rule on the job queue for a while (up to 30 days)
+ *
+ * Jumps only go forward, so a rule is a directed graph without cycles: it always ends, and a
+ * dry run can follow every path.
+ *
  * Each step names a HANDLER. The core brings a few (`core:webhook`,
  * `core:send-mail`, `core:run-agent`) and a kon contributes its own with
  * `defineKon({ actionHandlers })`: the CRM knows how to create an activity,
@@ -271,6 +279,11 @@ export function fillTemplate<T>(value: T, scope: unknown, depth = 0): T {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface RuleStep {
+  /**
+   * Optional name of the step, unique in the rule: what a `core:branch` jumps to, and where
+   * a branch condition reads the step's result (`steps.<id>.statusCode`).
+   */
+  id?: string;
   /** `core:webhook`, `kon-crm:create-activity`. */
   handler: string;
   /** The handler's settings. Strings may carry `{{event.field}}` placeholders. */
@@ -385,6 +398,172 @@ export interface KonAutomation {
   listRules(konId: string): Promise<KonRuleInfo[]>;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Flow control: core:branch and core:wait
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const BRANCH_HANDLER = "core:branch";
+export const WAIT_HANDLER = "core:wait";
+
+/** A step id: what a branch names. */
+export const RULE_STEP_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+/** A branch target that ends the rule there (successfully). */
+export const RULE_END = "end";
+/** The longest a `core:wait` parks a rule. Longer belongs to a schedule. */
+export const MAX_RULE_WAIT_SECONDS = 30 * 24 * 3600;
+
+/**
+ * `core:branch`: when the conditions hold, go to `then`; otherwise to `else`. A missing target
+ * means "the next step". Conditions read `event.<path>` (the event's data) and
+ * `steps.<id>.<path>` (the result of an earlier step that has an id).
+ */
+export interface BranchStepConfig {
+  conditions: RuleCondition[];
+  match?: RuleMatch;
+  then?: string;
+  else?: string;
+}
+
+/**
+ * `core:wait`: the rest of the rule runs after `seconds` + `minutes` + `hours` + `days`, or at
+ * `until` (an ISO date, usually `{{event.dueAt}}`; a date already past does not wait).
+ */
+export interface WaitStepConfig {
+  seconds?: number;
+  minutes?: number;
+  hours?: number;
+  days?: number;
+  until?: string;
+}
+
+const WAIT_UNITS = { seconds: 1, minutes: 60, hours: 3600, days: 86_400 } as const;
+
+/** Why a `core:wait` config cannot be stored (`stored`: placeholders allowed) or run, or `null`. */
+export function waitConfigProblem(config: unknown, stored = true): string | null {
+  if (!config || typeof config !== "object" || Array.isArray(config))
+    return "config must be an object";
+  const c = config as Record<string, unknown>;
+  const unknownKey = Object.keys(c).find((k) => k !== "until" && !(k in WAIT_UNITS));
+  if (unknownKey) return `unknown key "${unknownKey}": use seconds, minutes, hours, days or until`;
+  let total = 0;
+  for (const unit of Object.keys(WAIT_UNITS) as Array<keyof typeof WAIT_UNITS>) {
+    if (c[unit] === undefined) continue;
+    const n = c[unit];
+    if (typeof n !== "number" || !Number.isFinite(n) || n < 0)
+      return `${unit} must be a number of 0 or more`;
+    total += n * WAIT_UNITS[unit];
+  }
+  if (c.until !== undefined) {
+    if (total > 0) return "use either until or a duration, not both";
+    if (typeof c.until !== "string" || c.until.trim() === "") return "until must be a date";
+    // A placeholder ({{event.dueAt}}) is filled when the rule runs. Found with indexOf, not a regex:
+    // `until` comes from the API, and /\{\{[^}]*\}\}/ is quadratic on a run of "{{".
+    const open = c.until.indexOf("{{");
+    const templated = open >= 0 && c.until.indexOf("}}", open + 2) >= 0;
+    if (!(stored && templated) && Number.isNaN(Date.parse(c.until)))
+      return "until must be an ISO date";
+    return null;
+  }
+  if (total <= 0) return "say how long: seconds, minutes, hours or days (or until)";
+  if (total > MAX_RULE_WAIT_SECONDS)
+    return `a wait lasts at most ${MAX_RULE_WAIT_SECONDS / 86_400} days`;
+  return null;
+}
+
+/**
+ * How long a filled `core:wait` config parks the rule, in milliseconds, from `now`. `until` is
+ * capped at the maximum and a date in the past is 0 (the rule goes on at once).
+ */
+export function waitDelayMs(config: WaitStepConfig, now = Date.now()): number {
+  const cap = MAX_RULE_WAIT_SECONDS * 1000;
+  if (config.until !== undefined) {
+    const at = Date.parse(config.until);
+    if (Number.isNaN(at)) return 0;
+    return Math.min(cap, Math.max(0, at - now));
+  }
+  let total = 0;
+  for (const unit of Object.keys(WAIT_UNITS) as Array<keyof typeof WAIT_UNITS>) {
+    const n = config[unit];
+    if (typeof n === "number" && Number.isFinite(n) && n > 0) total += n * WAIT_UNITS[unit];
+  }
+  return Math.min(cap, total * 1000);
+}
+
+/** Why a `core:branch` config cannot be stored, or `null`. Targets are checked with the whole rule. */
+export function branchConfigProblem(config: unknown): string | null {
+  if (!config || typeof config !== "object" || Array.isArray(config))
+    return "config must be an object";
+  const c = config as Partial<BranchStepConfig> & Record<string, unknown>;
+  if (!Array.isArray(c.conditions) || c.conditions.length === 0)
+    return "a branch needs at least one condition";
+  const problem = conditionsProblem(c.conditions, c.match);
+  if (problem) return problem;
+  const bare = c.conditions.find((condition) => !/^(event|steps)\./.test(String(condition.field)));
+  if (bare) {
+    return `"${bare.field}": a branch reads "event.<path>" or "steps.<id>.<path>" (a trigger's conditions read the payload directly, a branch's do not)`;
+  }
+  for (const key of ["then", "else"] as const) {
+    const target = c[key];
+    if (
+      target !== undefined &&
+      (typeof target !== "string" || !(target === RULE_END || RULE_STEP_ID.test(target)))
+    ) {
+      return `${key} must be the id of a later step or "${RULE_END}"`;
+    }
+  }
+  if (c.then === undefined && c.else === undefined)
+    return 'a branch needs "then" or "else" (or both)';
+  return null;
+}
+
+/**
+ * The index each branch target points to, checked against the rule: every target is a LATER
+ * step (or `end`), so the rule has no cycle. `null` when the rule is fine.
+ */
+function flowProblem(steps: Partial<RuleStep>[]): string | null {
+  const ids = new Map<string, number>();
+  for (const [index, step] of steps.entries()) {
+    if (step.id === undefined) continue;
+    if (typeof step.id !== "string" || !RULE_STEP_ID.test(step.id)) {
+      return `step ${index + 1}: id must be lowercase letters, digits, - and _ (up to 40)`;
+    }
+    if (step.id === RULE_END) return `step ${index + 1}: "${RULE_END}" is reserved`;
+    if (ids.has(step.id))
+      return `step ${index + 1}: the id "${step.id}" is already used by step ${ids.get(step.id)! + 1}`;
+    ids.set(step.id, index);
+  }
+  for (const [index, step] of steps.entries()) {
+    if (step.handler === BRANCH_HANDLER) {
+      const problem = branchConfigProblem(step.config);
+      if (problem) return `step ${index + 1} (${BRANCH_HANDLER}): ${problem}`;
+      const c = step.config as unknown as BranchStepConfig;
+      for (const key of ["then", "else"] as const) {
+        const target = c[key];
+        if (target === undefined || target === RULE_END) continue;
+        const at = ids.get(target);
+        if (at === undefined)
+          return `step ${index + 1} (${BRANCH_HANDLER}): ${key} names "${target}", which no step has as id`;
+        if (at <= index) {
+          return `step ${index + 1} (${BRANCH_HANDLER}): ${key} goes back to "${target}"; a branch only jumps forward, so a rule always ends`;
+        }
+      }
+    }
+    if (step.handler === WAIT_HANDLER) {
+      const problem = waitConfigProblem(step.config ?? {});
+      if (problem) return `step ${index + 1} (${WAIT_HANDLER}): ${problem}`;
+      if (step.continueOnError)
+        return `step ${index + 1} (${WAIT_HANDLER}): continueOnError does not apply to a wait`;
+    }
+  }
+  return null;
+}
+
+/** The index of the step with this id, `steps.length` for `end`, or -1. */
+export function ruleStepIndex(steps: readonly RuleStep[], target: string): number {
+  if (target === RULE_END) return steps.length;
+  return steps.findIndex((step) => step.id === target);
+}
+
 /** Why a rule's `config` cannot be stored, or `null`. Handler existence is the host's check. */
 export function ruleConfigProblem(config: unknown): string | null {
   const steps = (config as Partial<RuleConfig> | null | undefined)?.steps;
@@ -406,5 +585,5 @@ export function ruleConfigProblem(config: unknown): string | null {
       return `step ${index + 1}: continueOnError must be true or false`;
     }
   }
-  return null;
+  return flowProblem(steps as Partial<RuleStep>[]);
 }

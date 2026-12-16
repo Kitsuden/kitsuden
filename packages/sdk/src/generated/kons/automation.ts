@@ -59,9 +59,12 @@ export type DryRunActionResponse = {
   };
   steps: {
     handler: string;
+    id?: string;
     config: Record<string, unknown>;
     preview?: unknown;
     problem?: string;
+    skipped?: boolean;
+    afterWait?: boolean;
   }[];
   note?: string;
 };
@@ -91,7 +94,7 @@ export interface AutomationApi {
   /**
    * What an action would do for an event
    *
-   * Evaluates the action's conditions against `payload` and, for a rule, fills each step's config and asks its handler for a preview. Nothing is sent, nothing is written and no execution is recorded. For the other types of action only the conditions are checked. Values under keys that name a secret are hidden.
+   * Evaluates the action's conditions against `payload` and, for a rule, fills each step's config and asks its handler for a preview. Nothing is sent, nothing is written and no execution is recorded. A `core:branch` shows where the sample goes, and the steps off that path come back with `skipped`; a `core:wait` shows how long it would wait, and the steps after it come back with `afterWait`. For the other types of action only the conditions are checked. Values under keys that name a secret are hidden.
    *
    * REST: `POST /api/automation/actions/{id}/dry-run` · scope `kon:automation:dry-run-action`
    * not idempotent (an Idempotency-Key is sent automatically)
