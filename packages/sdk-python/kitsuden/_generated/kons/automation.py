@@ -88,8 +88,11 @@ class _DryRunActionResponseStepsItemRequired(TypedDict):
 
 
 class DryRunActionResponseStepsItem(_DryRunActionResponseStepsItemRequired, total=False):
+    id: str
     preview: Any
     problem: str
+    skipped: bool
+    afterWait: bool
 
 
 class _DryRunActionResponseRequired(TypedDict):
@@ -166,7 +169,7 @@ class AutomationApi(KonApi):
     def dry_run_action(self, *, id: Union[str, int], body: DryRunActionBody, request_options: Optional[RequestOptions] = None) -> Outcome[DryRunActionResult]:
         """What an action would do for an event
 
-        Evaluates the action's conditions against `payload` and, for a rule, fills each step's config and asks its handler for a preview. Nothing is sent, nothing is written and no execution is recorded. For the other types of action only the conditions are checked. Values under keys that name a secret are hidden.
+        Evaluates the action's conditions against `payload` and, for a rule, fills each step's config and asks its handler for a preview. Nothing is sent, nothing is written and no execution is recorded. A `core:branch` shows where the sample goes, and the steps off that path come back with `skipped`; a `core:wait` shows how long it would wait, and the steps after it come back with `afterWait`. For the other types of action only the conditions are checked. Values under keys that name a secret are hidden.
 
         REST: `POST /api/automation/actions/{id}/dry-run` · scope `kon:automation:dry-run-action`
         not idempotent (an Idempotency-Key is sent automatically)
@@ -197,7 +200,7 @@ class AsyncAutomationApi(AsyncKonApi):
     async def dry_run_action(self, *, id: Union[str, int], body: DryRunActionBody, request_options: Optional[RequestOptions] = None) -> Outcome[DryRunActionResult]:
         """What an action would do for an event
 
-        Evaluates the action's conditions against `payload` and, for a rule, fills each step's config and asks its handler for a preview. Nothing is sent, nothing is written and no execution is recorded. For the other types of action only the conditions are checked. Values under keys that name a secret are hidden.
+        Evaluates the action's conditions against `payload` and, for a rule, fills each step's config and asks its handler for a preview. Nothing is sent, nothing is written and no execution is recorded. A `core:branch` shows where the sample goes, and the steps off that path come back with `skipped`; a `core:wait` shows how long it would wait, and the steps after it come back with `afterWait`. For the other types of action only the conditions are checked. Values under keys that name a secret are hidden.
 
         REST: `POST /api/automation/actions/{id}/dry-run` · scope `kon:automation:dry-run-action`
         not idempotent (an Idempotency-Key is sent automatically)

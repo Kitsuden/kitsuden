@@ -9,6 +9,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Automation rules branch and wait.** A step may have an `id`; `core:branch` checks conditions
+  on the event and on earlier steps' results (`steps.<id>.<path>`) and jumps forward to `then` or
+  `else` (or `end`), and `core:wait` parks the rest of the rule on the new system queue
+  `kitsuden-rule-resume` for up to 30 days (`minutes`, `hours`, `days`, or `until` a date). Branches
+  only jump forward, so a stored rule never loops; a waiting rule re-reads itself and does not go on
+  if it was paused, deleted or edited meanwhile. The dry run follows the path the sample takes and
+  marks the steps off it (`docs/automation.md`).
+
 - **`kitsuden createadmin`**, like Django's `createsuperuser`: an administrator from the shell, with
   the name, email and password asked for (the password hidden, twice) or given as `--name`,
   `--email` and `KITSUDEN_ADMIN_PASSWORD` with `--no-input`. It runs the API's new

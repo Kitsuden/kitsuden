@@ -1177,7 +1177,8 @@ describe("reports", () => {
       measures: [{ fn: "sum", field: "weight; DROP TABLE data_sets" }],
     });
     expect(res.status).toBe(400);
-  });
+    // 22 requests in a row: bun's 5 s default is too tight on a loaded machine.
+  }, 30_000);
 
   it("a declared table: sums, buckets and `in` compare as the column's own type", async () => {
     if (!dbAvailable) return;

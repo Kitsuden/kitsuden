@@ -69,11 +69,66 @@ At most 20 steps.
 | `core:send-mail` | Sends a registered mail template              | `mailable`, `data`, `locale`                                       |
 | `core:run-agent` | Hands the event to one of the core's agents   | `agentId`, `promptTemplate`, `customerDataHosts`                   |
 | `core:enqueue`   | Queues a job on a queue a kon opened to rules | `queue`, `job`, `payload`, `dedupeKey`, `delaySeconds`, `attempts` |
+| `core:branch`    | Jumps forward on conditions (see below)       | `conditions`, `match`, `then`, `else`                              |
+| `core:wait`      | Runs the rest later (see below)               | `seconds`, `minutes`, `hours`, `days`, or `until`                  |
 | `<kon id>:<id>`  | Whatever a kon contributed                    | see the catalog                                                    |
 
 The three core steps reuse the handlers of single-purpose actions: a webhook sent
 from a rule passes the same target check, the same [customer-data
 guard](agents/egress.md) and the same signing as a `webhook_out` action.
+
+### Branches and waits
+
+A step may have an `id` (lowercase letters, digits, `-` and `_`, unique in the
+rule). Two steps steer the rule instead of doing work:
+
+```json
+{
+  "steps": [
+    {
+      "id": "notify",
+      "handler": "core:webhook",
+      "config": { "url": "https://example.com/hooks/deals" }
+    },
+    {
+      "handler": "core:branch",
+      "config": {
+        "conditions": [{ "field": "event.amount", "op": "gte", "value": 100000 }],
+        "then": "big",
+        "else": "end"
+      }
+    },
+    { "id": "big", "handler": "core:wait", "config": { "days": 2 } },
+    {
+      "handler": "kon-crm:create-activity",
+      "config": { "dealId": "{{event.dealId}}", "type": "call", "title": "Follow up" }
+    }
+  ]
+}
+```
+
+- **`core:branch`** checks its conditions, written as a trigger's, and goes to
+  the step named in `then` when they hold and in `else` when not. `"end"` ends
+  the rule there, successfully; a missing target means the next step. The
+  conditions read `event.<path>` and `steps.<id>.<path>`: the result of an earlier
+  step with that id (`steps.notify.statusCode`), or `{ "error": "…" }` if it failed
+  with `continueOnError`. Steps jumped over are recorded as `skipped`.
+- **A branch only jumps forward.** Storing a rule whose branch names an earlier
+  step, itself or a missing id is refused, so a rule is a graph without cycles: it
+  always ends, and a dry run can follow it.
+- **`core:wait`** parks the rest of the rule as a job on `kitsuden-rule-resume`.
+  The units add up (`{ "hours": 1, "minutes": 30 }`); `until` takes a date
+  instead, usually `"{{event.dueAt}}"`, and a date already past does not wait. At
+  most 30 days. The run is recorded with `result.waiting` (`until`, `jobId`,
+  `resumeAt`); when the job runs, the rest is a new execution of the same rule
+  with `result.resumedFrom` pointing at the first.
+- **A waiting rule re-reads itself.** The job holds the event, where to go on and
+  the results of earlier steps with an id (up to 64 KB of them), never a filled
+  config or a secret. If the rule was paused, deleted or its steps edited
+  meanwhile, the rest does not run.
+- A wait needs the job queue: without it, the step fails. An `until` that is not a
+  date once filled fails the step too, instead of going on at once.
+  `continueOnError` does not apply to a wait.
 
 ### Placeholders
 
@@ -114,6 +169,12 @@ no execution is recorded.
 Credentials are hidden in the answer: every value under `headers`, and any value
 under a key that names one (`secret`, `token`, `password`, `authorization`,
 `api key`, `cookie`, `signature`…) comes back as `[hidden]`.
+
+A branch shows whether its conditions held for the sample and where it goes
+(`steps.<id>` conditions see no results in a dry run); the steps off that path
+come back with `skipped: true`, their configs still filled so every path can be
+read. A wait shows how long it would wait, and the steps after it come back with
+`afterWait: true`.
 
 For the other types of action a dry run checks the conditions only.
 
@@ -246,8 +307,10 @@ if (ctx.automation) {
 
 - Rules run in the API process, after commit, at most once: see
   [kon events](kons/events.md) for what that means when a process stops.
-- There are no branches or loops. A rule is a list; use several rules with
-  different conditions, or a `code` action.
+- There are no loops: a branch only jumps forward. A rule that must repeat is a
+  cron rule, or a `code` action.
+- A rule waits at most 30 days per `core:wait`, and a run goes through at most 20
+  waits. A wait that falls while no worker runs is picked up when one starts.
 - A cron rule runs once per tick across every API process: each process claims
   the tick first and only the first one runs it (migration `0091`,
   [kons/schedules.md](kons/schedules.md)). A tick that falls while no API

@@ -10,8 +10,10 @@
    * Uses the new unified /api/actions API.
    * Falls back to legacy APIs if the new API is not available.
    */
-  import { Code, Webhook } from "lucide-svelte";
+  import { Code, Workflow, Webhook } from "lucide-svelte";
   import { onMount, untrack } from "svelte";
+  import RuleEditor from "./RuleEditor.svelte";
+  import type { EditableRule } from "./rule-draft";
 
   const API = import.meta.env.VITE_API_URL ?? "";
 
@@ -19,7 +21,7 @@
   // Types
   // ═══════════════════════════════════════════════════════════════════════════
 
-  type ActionType = "code" | "webhook_out" | "webhook_in" | "agent";
+  type ActionType = "code" | "webhook_out" | "webhook_in" | "agent" | "rule";
   type ActionTrigger = "manual" | "cron" | "event" | "http";
   type ActionStatus = "active" | "paused" | "error";
 
@@ -37,11 +39,13 @@
       datasetId?: string;
       httpMethod?: string;
       httpPath?: string;
+      [key: string]: unknown;
     };
     config?: {
       code?: string;
       url?: string;
       headers?: Record<string, string>;
+      [key: string]: unknown;
     };
     lastExecutedAt?: string;
     executionCount: number;
@@ -72,6 +76,24 @@
   let formUrl = $state("");
   let formHeaders = $state("{}");
 
+  // Rules have their own editor (RuleEditor.svelte).
+  let ruleEditorOpen = $state(false);
+  let editingRule = $state<EditableRule | null>(null);
+
+  function openRuleEditor(action: Action | null) {
+    editingRule = action
+      ? {
+          id: action.id,
+          name: action.name,
+          description: action.description ?? null,
+          trigger: action.trigger,
+          triggerConfig: action.triggerConfig ?? null,
+          config: action.config ?? null,
+        }
+      : null;
+    ruleEditorOpen = true;
+  }
+
   // ═══════════════════════════════════════════════════════════════════════════
   // Computed
   // ═══════════════════════════════════════════════════════════════════════════
@@ -80,6 +102,7 @@
     total: actions.length,
     code: actions.filter((a) => a.type === "code").length,
     webhooks: actions.filter((a) => a.type === "webhook_out").length,
+    rules: actions.filter((a) => a.type === "rule").length,
     active: actions.filter((a) => a.status === "active").length,
     paused: actions.filter((a) => a.status === "paused").length,
   });
@@ -341,7 +364,7 @@
   }
 
   async function runAction(action: Action) {
-    if (action.type !== "code") return;
+    if (action.type !== "code" && action.type !== "rule") return;
 
     try {
       const endpoint = useNewApi
@@ -382,6 +405,7 @@
     webhook_out: () => t("actionsView.webhook"),
     webhook_in: () => t("actionsView.webhookIn"),
     agent: () => t("actionsView.agentAction"),
+    rule: () => t("actionsView.rule"),
   };
   const STATUS_LABEL: Record<ActionStatus, () => string> = {
     active: () => t("actionsView.active"),
@@ -404,10 +428,12 @@
           label: t("actionsView.type"),
           kind: "select",
           sortable: true,
-          options: (["code", "webhook_out", "webhook_in", "agent"] as ActionType[]).map((v) => ({
-            value: v,
-            label: TYPE_LABEL[v](),
-          })),
+          options: (["code", "webhook_out", "webhook_in", "agent", "rule"] as ActionType[]).map(
+            (v) => ({
+              value: v,
+              label: TYPE_LABEL[v](),
+            })
+          ),
         },
         { key: "triggerLabel", label: t("actionsView.trigger"), kind: "text", filterable: false },
         {
@@ -473,6 +499,12 @@
     {/if}
   {/snippet}
   {#snippet actions()}
+    {#if useNewApi}
+      <Button variant="secondary" onclick={() => openRuleEditor(null)}>
+        <Workflow size={16} aria-hidden="true" />
+        {t("actionsView.newRule")}
+      </Button>
+    {/if}
     <Button variant="secondary" onclick={() => openCreateModal("code")}>
       <Code size={16} aria-hidden="true" />
       {t("actionsView.newWorker")}
@@ -498,7 +530,10 @@
     {#snippet rowMenu(row)}
       {@const action = actionOf(row)}
       {#if action}
-        {#if action.type === "code"}
+        {#if action.type === "rule"}
+          <MenuItem onSelect={() => openRuleEditor(action)}>{t("actionsView.editRule")}</MenuItem>
+        {/if}
+        {#if action.type === "code" || (action.type === "rule" && action.trigger === "manual")}
           <MenuItem onSelect={() => runAction(action)}>{t("actionsView.runNow")}</MenuItem>
         {/if}
         <MenuItem onSelect={() => toggleAction(action)}>
@@ -508,6 +543,8 @@
     {/snippet}
   </ListView>
 </Page>
+
+<RuleEditor bind:open={ruleEditorOpen} rule={editingRule} onSaved={loadActions} />
 
 <Dialog
   bind:open={showCreateModal}

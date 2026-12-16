@@ -19,14 +19,35 @@
  * Steps run in order. A failing step stops the rule unless it says
  * `continueOnError`. Placeholders in a step's config (`{{event.dealId}}`) are
  * filled from the event that fired the rule.
+ *
+ * Two steps steer instead of working (packages/shared/src/automation.ts):
+ *
+ *   core:branch   evaluates conditions on `event.*` and on `steps.<id>.*` (the results of earlier
+ *                 steps with an id) and jumps FORWARD to `then` / `else`, or ends the rule
+ *   core:wait     parks the rest of the rule as a job on `kitsuden-rule-resume`; when it runs it
+ *                 re-reads the stored rule, and does nothing if the rule was paused, deleted or
+ *                 edited meanwhile (the steps it would resume are no longer the ones it waited for)
+ *
+ * The part after a wait is a new execution of the same rule, with `ruleResume` in its context.
  */
 
 // Deep imports, not the facade: the facade reaches the loader, which imports this file.
+import { createHash } from "node:crypto";
+
 import {
+  BRANCH_HANDLER,
+  branchConfigProblem,
   evaluateConditions,
   fillTemplate,
+  MAX_RULE_STEPS,
   ruleConfigProblem,
+  ruleStepIndex,
   conditionsProblem,
+  WAIT_HANDLER,
+  waitConfigProblem,
+  waitDelayMs,
+  type BranchStepConfig,
+  type WaitStepConfig,
   type AutomationHandlerInput,
   type ConditionsResult,
   type RuleCondition,
@@ -41,7 +62,7 @@ import { queue, queueHandlers, ruleQueues } from "../../../../../packages/engine
 import { runInRequestScope } from "../../../../../packages/engine/src/request-scope";
 import { konRuleHandler, listKonRuleHandlers } from "../kon-contributions";
 
-import type { Action, ActionContext, ActionResult } from "./types";
+import type { Action, ActionContext, ActionResult, RuleResume } from "./types";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Handlers
@@ -267,6 +288,38 @@ const coreHandlers: RuleHandler[] = [
       };
     },
   },
+  // The two flow steps. `executeRuleAction` and `dryRunAction` act on them themselves; `run` is
+  // only reached if something calls a handler directly.
+  {
+    id: BRANCH_HANDLER,
+    source: "core",
+    label: "Branch",
+    description:
+      'Checks conditions and jumps forward: to the step named in `then` when they hold, to `else` when not ("end" ends the rule; no target is the next step). Conditions read `event.<path>` and `steps.<id>.<path>`, the result of an earlier step with an id.',
+    config: {
+      conditions:
+        'list of { field, op, value }, as in a trigger: "event.amount" gt 500, "steps.notify.statusCode" eq 200',
+      match: 'optional: "all" (default) or "any"',
+      then: 'optional id of a later step, or "end"',
+      else: 'optional id of a later step, or "end"',
+    },
+    validate: (config) => branchConfigProblem(config),
+    run: () => Promise.reject(new StepFailed("a branch is evaluated by the rule, not run")),
+  },
+  {
+    id: WAIT_HANDLER,
+    source: "core",
+    label: "Wait",
+    description:
+      "Parks the rest of the rule on the job queue: it goes on after the time given, up to 30 days. If the rule is paused, deleted or edited meanwhile, the rest does not run.",
+    config: {
+      minutes: "optional number (also seconds, hours, days; they add up)",
+      until:
+        'optional ISO date instead of a duration, usually "{{event.dueAt}}"; a date already past does not wait',
+    },
+    validate: (config) => waitConfigProblem(config),
+    run: () => Promise.reject(new StepFailed("a wait is handled by the rule, not run")),
+  },
 ];
 
 const JOB_NAME = /^[A-Za-z0-9_.:\-]{1,120}$/;
@@ -443,7 +496,9 @@ export function checkTriggerConditions(triggerConfig: unknown, data: unknown): C
 
 export interface StepOutcome {
   handler: string;
-  status: "success" | "error" | "skipped";
+  /** The step's id, when it has one. */
+  id?: string;
+  status: "success" | "error" | "skipped" | "waiting";
   result?: unknown;
   error?: string;
   durationMs: number;
@@ -510,20 +565,54 @@ function fillMailConfig(
   return { ...filled, data: out };
 }
 
-function stepInput(action: Action, context: ActionContext, step: RuleStep): AutomationHandlerInput {
-  const event = context.event ? { name: context.event.name, data: context.event.data } : undefined;
-  const scope = {
-    event: event?.data ?? {},
-    eventName: event?.name ?? null,
+/** What placeholders read. Step results are not in it: only branch conditions read those. */
+function stepScope(action: Action, context: ActionContext): Record<string, unknown> {
+  return {
+    event: context.event?.data ?? {},
+    eventName: context.event?.name ?? null,
     rule: { id: action.id, name: action.name },
   };
+}
+
+function stepInput(action: Action, context: ActionContext, step: RuleStep): AutomationHandlerInput {
+  const event = context.event ? { name: context.event.name, data: context.event.data } : undefined;
   return {
-    config: fillStepConfig(step, scope),
+    config: fillStepConfig(step, stepScope(action, context)),
     event,
     rule: { id: action.id, name: action.name },
     actorUserId: action.createdById ?? null,
   };
 }
+
+/** What branch conditions read: the event's data and the results of earlier steps with an id. */
+function branchScope(context: ActionContext, results: Record<string, unknown>) {
+  return { event: context.event?.data ?? {}, steps: results };
+}
+
+/** Where a branch goes: the index of the next step to run (`steps.length` ends the rule). */
+function branchTarget(
+  steps: RuleStep[],
+  index: number,
+  config: BranchStepConfig,
+  passed: boolean
+): number {
+  const target = passed ? config.then : config.else;
+  if (target === undefined) return index + 1;
+  const at = ruleStepIndex(steps, target);
+  // Stored rules were checked (forward only); a row edited by hand must not loop or crash.
+  return at > index ? at : steps.length;
+}
+
+/** A fingerprint of the steps: a resumed run only goes on if the rule still has these steps. */
+export function stepsFingerprint(steps: unknown): string {
+  return createHash("sha256")
+    .update(JSON.stringify(steps ?? null))
+    .digest("hex")
+    .slice(0, 32);
+}
+
+/** The results a resumed run carries: small, or not at all. */
+const MAX_CARRIED_RESULTS = 64 * 1024;
 
 export async function executeRuleAction(
   action: Action,
@@ -535,15 +624,88 @@ export async function executeRuleAction(
     return { success: false, error: "The rule has no steps", durationMs: 0 };
   }
 
+  const resume = context.ruleResume;
   const outcomes: StepOutcome[] = [];
+  const results: Record<string, unknown> = { ...(resume?.results ?? {}) };
   let failure: string | undefined;
+  let waiting: { until: string; jobId: string; resumeAt: number } | undefined;
 
-  for (const step of steps) {
-    if (failure !== undefined) {
-      outcomes.push({ handler: step.handler, status: "skipped", durationMs: 0 });
+  const record = (step: RuleStep, outcome: Omit<StepOutcome, "handler" | "id">) =>
+    outcomes.push({ handler: step.handler, ...(step.id ? { id: step.id } : {}), ...outcome });
+
+  let index = resume ? Math.max(0, Math.min(resume.fromStep, steps.length)) : 0;
+  // Every jump goes forward, so this ends; the counter is a second guard for rows edited by hand.
+  for (let guard = 0; index < steps.length && guard <= MAX_RULE_STEPS * 2; guard++) {
+    const step = steps[index] as RuleStep;
+    const stepStarted = Date.now();
+
+    if (step.handler === BRANCH_HANDLER) {
+      const config = fillStepConfig(
+        step,
+        stepScope(action, context)
+      ) as unknown as BranchStepConfig;
+      const problem = branchConfigProblem(config);
+      if (problem) {
+        record(step, { status: "error", error: problem, durationMs: Date.now() - stepStarted });
+        failure = `${step.handler}: ${problem}`;
+        index++;
+        break;
+      }
+      const checked = evaluateConditions(
+        config.conditions,
+        branchScope(context, results),
+        config.match === "any" ? "any" : "all"
+      );
+      const next = branchTarget(steps, index, config, checked.passed);
+      const result = {
+        passed: checked.passed,
+        next: next >= steps.length ? "end" : ((steps[next] as RuleStep).id ?? `step ${next + 1}`),
+      };
+      record(step, { status: "success", result, durationMs: Date.now() - stepStarted });
+      if (step.id) results[step.id] = result;
+      for (let skipped = index + 1; skipped < next; skipped++) {
+        record(steps[skipped] as RuleStep, {
+          status: "skipped",
+          result: { reason: "not on the branch taken" },
+          durationMs: 0,
+        });
+      }
+      index = next;
       continue;
     }
-    const stepStarted = Date.now();
+
+    if (step.handler === WAIT_HANDLER) {
+      const config = fillStepConfig(step, stepScope(action, context)) as WaitStepConfig;
+      const problem = waitConfigProblem(config, false);
+      const delayMs = problem ? 0 : waitDelayMs(config);
+      if (problem) {
+        record(step, { status: "error", error: problem, durationMs: 0 });
+        failure = `${step.handler}: ${problem}`;
+        index++;
+        break;
+      }
+      if (delayMs === 0) {
+        record(step, { status: "success", result: { waitedMs: 0 }, durationMs: 0 });
+        index++;
+        continue;
+      }
+      const queued = await queueRuleResume(action, context, index + 1, results, delayMs, steps);
+      if (typeof queued === "string") {
+        record(step, { status: "error", error: queued, durationMs: Date.now() - stepStarted });
+        failure = `${step.handler}: ${queued}`;
+        index++;
+        break;
+      }
+      const until = new Date(Date.now() + delayMs).toISOString();
+      record(step, {
+        status: "waiting",
+        result: { until, jobId: queued.id },
+        durationMs: Date.now() - stepStarted,
+      });
+      waiting = { until, jobId: queued.id, resumeAt: index + 1 };
+      break;
+    }
+
     const handler = handlerById(step.handler);
     try {
       if (!handler) throw new StepFailed(`no handler "${step.handler}": is its kon installed?`);
@@ -560,30 +722,45 @@ export async function executeRuleAction(
         input,
         action,
         context,
-        stepIndex: steps.indexOf(step),
+        stepIndex: index,
       });
-      outcomes.push({
-        handler: step.handler,
+      record(step, {
         status: "success",
         result: result ?? null,
         durationMs: Date.now() - stepStarted,
       });
+      if (step.id) results[step.id] = result ?? null;
     } catch (err: unknown) {
       const error = messageOf(err) || "the step failed";
-      outcomes.push({
-        handler: step.handler,
-        status: "error",
-        error,
-        durationMs: Date.now() - stepStarted,
-      });
-      if (!step.continueOnError) failure = `${step.handler}: ${error}`;
+      record(step, { status: "error", error, durationMs: Date.now() - stepStarted });
+      if (step.id) results[step.id] = { error };
+      if (!step.continueOnError) {
+        failure = `${step.handler}: ${error}`;
+        index++;
+        break;
+      }
+    }
+    index++;
+  }
+
+  // After a failure the rest is recorded as not run, as before branches existed.
+  if (failure !== undefined) {
+    for (; index < steps.length; index++) {
+      const step = steps[index] as RuleStep;
+      record(step, { status: "skipped", durationMs: 0 });
     }
   }
 
   const failed = outcomes.filter((o) => o.status === "error");
   return {
     success: failure === undefined,
-    result: { steps: outcomes },
+    result: {
+      steps: outcomes,
+      ...(waiting ? { waiting } : {}),
+      ...(resume
+        ? { resumedFrom: { executionId: resume.rootExecutionId, step: resume.fromStep } }
+        : {}),
+    },
     error: failure,
     logs: failed.length > 0 ? failed.map((o) => `${o.handler}: ${o.error}`).join("\n") : undefined,
     durationMs: Date.now() - started,
@@ -596,6 +773,15 @@ export async function executeRuleAction(
 
 export interface DryRunStep {
   handler: string;
+  /** The step's id, when it has one. */
+  id?: string;
+  /**
+   * Not on the path the sample takes: a branch jumped over it, or an earlier branch ended the
+   * rule. Its config is still shown, filled, so every path can be read.
+   */
+  skipped?: boolean;
+  /** Runs only after a `core:wait` before it. */
+  afterWait?: boolean;
   /** The config with its placeholders filled from the sample event. */
   config: Record<string, unknown>;
   /** What the handler says it would do, when it can tell. */
@@ -648,22 +834,66 @@ export async function dryRunAction(
 
   const steps: DryRunStep[] = [];
   const ruleSteps = ((action.config as Partial<RuleConfig> | null)?.steps ?? []) as RuleStep[];
+  // The path the sample takes: a branch reads the sample (step results are unknown in a dry run,
+  // so `steps.<id>` conditions see nothing) and marks what it jumps over.
+  let nextOnPath = 0;
+  let waited = false;
   for (const [stepIndex, step] of ruleSteps.entries()) {
     const input = stepInput(action, context, step);
-    const handler = handlerById(step.handler);
-    if (!handler) {
-      steps.push({
-        handler: step.handler,
-        config: input.config,
-        problem: `no handler "${step.handler}": is its kon installed?`,
-      });
+    const onPath = stepIndex === nextOnPath;
+    const entry: DryRunStep = {
+      handler: step.handler,
+      ...(step.id ? { id: step.id } : {}),
+      config: input.config,
+      ...(onPath ? {} : { skipped: true }),
+      ...(waited ? { afterWait: true } : {}),
+    };
+    if (step.handler === BRANCH_HANDLER) {
+      const config = input.config as unknown as BranchStepConfig;
+      const problem = branchConfigProblem(config);
+      if (problem) entry.problem = problem;
+      else {
+        const checked = evaluateConditions(
+          config.conditions,
+          branchScope(context, {}),
+          config.match === "any" ? "any" : "all"
+        );
+        const next = branchTarget(ruleSteps, stepIndex, config, checked.passed);
+        entry.preview = {
+          passed: checked.passed,
+          outcomes: checked.outcomes,
+          next: next >= ruleSteps.length ? "end" : (ruleSteps[next]?.id ?? `step ${next + 1}`),
+        };
+        if (onPath) nextOnPath = next;
+      }
+      if (onPath && entry.problem) nextOnPath = ruleSteps.length;
+      steps.push(entry);
       continue;
     }
-    const entry: DryRunStep = { handler: step.handler, config: input.config };
+    if (onPath) nextOnPath = stepIndex + 1;
+    if (step.handler === WAIT_HANDLER) {
+      const problem = waitConfigProblem(input.config, false);
+      if (problem) entry.problem = problem;
+      else {
+        const ms = waitDelayMs(input.config as WaitStepConfig);
+        entry.preview = {
+          waitSeconds: Math.round(ms / 1000),
+          until: new Date(Date.now() + ms).toISOString(),
+        };
+        if (onPath && ms > 0) waited = true;
+      }
+      steps.push(entry);
+      continue;
+    }
+    const handler = handlerById(step.handler);
+    if (!handler) {
+      steps.push({ ...entry, problem: `no handler "${step.handler}": is its kon installed?` });
+      continue;
+    }
     try {
       const problem = await handler.validate?.(input.config);
       if (problem) entry.problem = problem;
-      else if (handler.preview) {
+      else if (handler.preview && onPath) {
         entry.preview = await handler.preview({ input, action, context, stepIndex });
       }
     } catch (err: unknown) {
@@ -765,4 +995,90 @@ export async function deliverRuleWebhook(job: { payload: unknown }): Promise<voi
 /** Registers the retry handler (called by the worker startup, lib/queue.ts). */
 export function registerRuleWebhookDelivery(): void {
   queue.handle(RULE_WEBHOOKS_QUEUE, deliverRuleWebhook, { concurrency: 4 });
+  queue.handle(RULE_RESUME_QUEUE, resumeRule, { concurrency: 4 });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// core:wait: the rest of a rule, later
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The queue that runs the rest of a rule after a `core:wait`. A system queue: never charged to an
+ * agent. The job carries no filled config and no secret, only where to go on, the event and the
+ * results of earlier steps with an id; the rule itself is read again when the job runs.
+ */
+export const RULE_RESUME_QUEUE = "kitsuden-rule-resume";
+
+/** A rule cannot wait more times than it has steps: a bound for rows edited by hand. */
+const MAX_WAITS = MAX_RULE_STEPS;
+
+interface RuleResumeJob {
+  actionId: string;
+  /** `stepsFingerprint` of the rule when it parked: an edited rule does not resume. */
+  fingerprint: string;
+  fromStep: number;
+  results: Record<string, unknown>;
+  rootExecutionId: string;
+  waits: number;
+  event: { name: string; data: Record<string, unknown>; timestamp: string } | null;
+  trigger: string;
+}
+
+async function queueRuleResume(
+  action: Action,
+  context: ActionContext,
+  fromStep: number,
+  results: Record<string, unknown>,
+  delayMs: number,
+  steps: unknown
+): Promise<{ id: string } | string> {
+  if (!queue.configured()) return "a wait needs the job queue, and this process has none";
+  const waits = (context.ruleResume?.waits ?? 0) + 1;
+  if (waits > MAX_WAITS) return `a run of this rule already waited ${MAX_WAITS} times`;
+  const rootExecutionId = context.ruleResume?.rootExecutionId ?? context.executionId;
+  const carried = JSON.stringify(results).length <= MAX_CARRIED_RESULTS ? results : {};
+  const payload: RuleResumeJob = {
+    actionId: action.id,
+    fingerprint: stepsFingerprint(steps),
+    fromStep,
+    results: carried,
+    rootExecutionId,
+    waits,
+    event: context.event ?? null,
+    trigger: context.trigger,
+  };
+  try {
+    const job = await queue.dispatch(RULE_RESUME_QUEUE, "resume", payload, {
+      attempts: 3,
+      delayMs,
+      reason: `rule ${action.name}: wait`.slice(0, 200),
+      // One continuation per run and step, even if the run is repeated.
+      dedupeKey: `${rootExecutionId}:${fromStep}`,
+    });
+    return { id: job.id };
+  } catch (err: unknown) {
+    return `the wait could not be queued: ${messageOf(err) || "unknown error"}`;
+  }
+}
+
+/** Runs the rest of a rule whose wait is over. Paused, deleted or edited rules do nothing. */
+export async function resumeRule(job: { payload: unknown }): Promise<void> {
+  const data = job.payload as RuleResumeJob;
+  const { getAction, executeAction } = await import("./engine");
+  const action = await getAction(data.actionId);
+  if (!action || action.status !== "active" || action.type !== "rule") return;
+  const steps = (action.config as Partial<RuleConfig> | null)?.steps;
+  if (stepsFingerprint(steps) !== data.fingerprint) return;
+  const ruleResume: RuleResume = {
+    fromStep: data.fromStep,
+    results: data.results ?? {},
+    rootExecutionId: data.rootExecutionId,
+    waits: data.waits,
+  };
+  await executeAction(action, {
+    trigger: data.trigger as ActionContext["trigger"],
+    triggerEvent: data.event?.name,
+    event: data.event ?? undefined,
+    ruleResume,
+  });
 }
