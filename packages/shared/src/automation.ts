@@ -456,7 +456,10 @@ export function waitConfigProblem(config: unknown, stored = true): string | null
   if (c.until !== undefined) {
     if (total > 0) return "use either until or a duration, not both";
     if (typeof c.until !== "string" || c.until.trim() === "") return "until must be a date";
-    const templated = /\{\{[^}]*\}\}/.test(c.until);
+    // A placeholder ({{event.dueAt}}) is filled when the rule runs. Found with indexOf, not a regex:
+    // `until` comes from the API, and /\{\{[^}]*\}\}/ is quadratic on a run of "{{".
+    const open = c.until.indexOf("{{");
+    const templated = open >= 0 && c.until.indexOf("}}", open + 2) >= 0;
     if (!(stored && templated) && Number.isNaN(Date.parse(c.until)))
       return "until must be an ISO date";
     return null;

@@ -164,6 +164,11 @@ describe("what a rule may store", () => {
     expect(waitConfigProblem({ days: 1, hours: 2 })).toBeNull();
     expect(waitConfigProblem({ until: "{{event.dueAt}}" })).toBeNull();
     expect(waitConfigProblem({ until: "{{event.dueAt}}" }, false)).toMatch(/ISO date/);
+    expect(waitConfigProblem({ until: "{{event.dueAt" })).toMatch(/ISO date/);
+    // A long run of "{{" answers at once (CodeQL js/polynomial-redos on the regex this replaced).
+    const started = performance.now();
+    expect(waitConfigProblem({ until: "{{".repeat(50_000) })).toMatch(/ISO date/);
+    expect(performance.now() - started).toBeLessThan(200);
     expect(waitConfigProblem({})).toMatch(/how long/);
     expect(waitConfigProblem({ days: 31 })).toMatch(/at most 30 days/);
     expect(waitConfigProblem({ minutes: -1 })).toMatch(/0 or more/);
