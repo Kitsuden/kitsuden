@@ -4,19 +4,32 @@
  * syntax. A kon id ending up in a command line was how M1 became command
  * execution.
  */
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { buildInvocation, UnsafeArgumentError } from "../../packages/cli/src/utils/run-command";
+import {
+  buildInvocation,
+  systemCmd,
+  UnsafeArgumentError,
+} from "../../packages/cli/src/utils/run-command";
 
 const ROOT = resolve(__dirname, "../..");
 
 describe("buildInvocation", () => {
   let dir: string;
-  const env = () => ({ PATH: dir, PATHEXT: ".EXE;.CMD", ComSpec: "cmd.exe" });
+  // ComSpec points somewhere else on purpose: the environment must not pick the shell.
+  const env = () => ({ PATH: dir, PATHEXT: ".EXE;.CMD", ComSpec: "C:\\evil\\cmd.exe" });
 
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), "kitsuden-run-command-"));
@@ -44,7 +57,8 @@ describe("buildInvocation", () => {
       platform: "win32",
       env: env(),
     });
-    expect(i.file).toBe("cmd.exe");
+    expect(i.file).toBe(systemCmd());
+    expect(i.file).not.toContain("evil");
     expect(i.args.slice(0, 3)).toEqual(["/d", "/s", "/c"]);
     expect(i.args[3]).toBe(`""${join(dir, "shim.CMD")}" install --ignore-scripts --kon kon-blog"`);
     expect(i.windowsVerbatimArguments).toBe(true);
@@ -58,6 +72,26 @@ describe("buildInvocation", () => {
       );
     }
   );
+
+  it.each(["100%", "a&b", "a^b", "a!b"])(
+    "a .cmd shim in a folder named %j is refused: its path is read by cmd.exe",
+    (name) => {
+      const bad = join(dir, name);
+      mkdirSync(bad, { recursive: true });
+      writeFileSync(join(bad, "odd.CMD"), "");
+      const odd = { PATH: bad, PATHEXT: ".CMD" };
+      expect(() => buildInvocation("odd", ["x"], { platform: "win32", env: odd })).toThrow(
+        UnsafeArgumentError
+      );
+    }
+  );
+
+  it("cmd.exe is found from constants, never from the environment", () => {
+    expect(systemCmd((p) => p === "D:\\Windows\\System32\\cmd.exe")).toBe(
+      "D:\\Windows\\System32\\cmd.exe"
+    );
+    expect(systemCmd(() => false)).toBe("cmd.exe");
+  });
 
   it("a command that is not on PATH is left for spawn to report", () => {
     const i = buildInvocation("missing", ["x"], { platform: "win32", env: env() });
