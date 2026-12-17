@@ -9,7 +9,10 @@
  * command is resolved through PATH and PATHEXT first. A real `.exe` starts
  * directly. A `.cmd` or `.bat` has to go through `cmd.exe`, and there the
  * arguments are checked against a strict allowlist first: anything `cmd.exe`
- * could read as syntax is refused, not quoted.
+ * could read as syntax is refused, not quoted. The shim's own path goes inside
+ * quotes on that command line too, so it is refused if it holds a character
+ * `cmd.exe` still reads there (`%`, `!`, `^`, `&`, `|`, `<`, `>`, a quote).
+ * And `cmd.exe` itself is the system's, not whatever `ComSpec` names.
  */
 
 import { spawn, spawnSync, type ChildProcess, type StdioOptions } from "node:child_process";
@@ -18,6 +21,24 @@ import { delimiter, join } from "node:path";
 
 /** Characters with no meaning to cmd.exe. `%`, `&`, `|`, `<`, `>`, `^`, quotes and spaces are out. */
 const SAFE_CMD_ARGUMENT = /^[A-Za-z0-9_@+=:,./\\-]+$/;
+
+/** Whether `cmd.exe` reads this path as plain text between quotes: no expansion, quote, operator or control character. */
+function safeCmdPath(path: string): boolean {
+  return /^[^%!^&|<>"]+$/.test(path) && ![...path].some((c) => c.charCodeAt(0) < 0x20);
+}
+
+/**
+ * The system's cmd.exe. Built from constants, not from `ComSpec` or `SystemRoot`: the
+ * environment does not choose the program that reads the command line. If Windows is
+ * not on one of these drives, spawn looks the bare name up.
+ */
+export function systemCmd(exists: (path: string) => boolean = isFile): string {
+  for (const drive of ["C", "D", "E", "F"]) {
+    const candidate = `${drive}:\\Windows\\System32\\cmd.exe`;
+    if (exists(candidate)) return candidate;
+  }
+  return "cmd.exe";
+}
 
 export class UnsafeArgumentError extends Error {}
 
@@ -71,6 +92,11 @@ export function buildInvocation(
   if (!/\.(cmd|bat)$/i.test(resolved))
     return { file: resolved, args, windowsVerbatimArguments: false };
 
+  if (!safeCmdPath(resolved)) {
+    throw new UnsafeArgumentError(
+      `Refusing to run ${JSON.stringify(resolved)} through cmd.exe: its path holds a character cmd.exe would read.`
+    );
+  }
   const unsafe = args.find((a) => !SAFE_CMD_ARGUMENT.test(a));
   if (unsafe !== undefined) {
     throw new UnsafeArgumentError(
@@ -78,7 +104,7 @@ export function buildInvocation(
     );
   }
   return {
-    file: env.ComSpec ?? "cmd.exe",
+    file: systemCmd(),
     args: ["/d", "/s", "/c", `""${resolved}" ${args.join(" ")}"`],
     windowsVerbatimArguments: true,
   };
