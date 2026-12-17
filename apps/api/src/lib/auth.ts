@@ -22,8 +22,15 @@ import {
 import { inProduction } from "./environment";
 import { setLinkTarget } from "./link-target";
 import { magicLinkRefusal } from "./magic-link-policy";
-import { signUpClosed } from "./signup-mode";
+import { magicLinkSignUpClosed, signUpClosed } from "./signup-mode";
 import { usernamePolicy, usernameRefusal } from "./username-policy";
+
+/**
+ * Emitted once an account is created, however it was (sign-up, magic link, social sign-in), with
+ * `{ userId, email, name, emailVerified }` (docs/kons/events.md). kon-members links the
+ * account to a member with it.
+ */
+export const USER_CREATED_EVENT = "auth:user.created";
 
 /** Emitted once an account is deleted, with `{ userId }` (docs/kons/events.md). */
 export const USER_DELETED_EVENT = "auth:user.deleted";
@@ -75,6 +82,9 @@ const PANEL_URL = process.env.ADMIN_URL || "http://localhost:5173";
 
 /** `KITSUDEN_SIGNUP`: can strangers create accounts? (see signup-mode.ts) */
 const SIGN_UP_CLOSED = signUpClosed();
+
+/** With `KITSUDEN_SIGNUP=readers` only a magic link creates accounts (role `user`). */
+const MAGIC_LINK_SIGN_UP_CLOSED = magicLinkSignUpClosed();
 
 /** `KITSUDEN_USERNAMES`: who may pick a username to sign in with (see username-policy.ts). */
 const USERNAME_POLICY = usernamePolicy();
@@ -179,6 +189,25 @@ export const auth = betterAuth({
       create: {
         before: async () => {
           if (await firstRunRefuses()) return false;
+        },
+        /**
+         * `auth:user.created` — an account exists now, whatever made it. kon-members
+         * links it to a member (by the address, only when it is verified). After the
+         * creation committed, like the deletion below. The address goes in the event
+         * because that is how a kon finds the person it already knew; nothing else does.
+         */
+        after: async (user) => {
+          try {
+            const { hooks } = await import("./events");
+            hooks.emit(USER_CREATED_EVENT, {
+              userId: user.id,
+              email: user.email,
+              name: user.name ?? null,
+              emailVerified: Boolean(user.emailVerified),
+            });
+          } catch {
+            // Auxiliary: the account is already created.
+          }
         },
       },
       /**
@@ -437,18 +466,19 @@ export const auth = betterAuth({
      *
      * `storeToken: "hashed"`: what sits in `auth_verifications` is a hash, so a
      * leaked database row does not sign anyone in. `disableSignUp` follows
-     * `KITSUDEN_SIGNUP`: with sign-up closed a link never creates an account.
+     * `KITSUDEN_SIGNUP`: with `closed` a link never creates an account; with
+     * `readers` it is the only way one is created (signup-mode.ts).
      * Who gets a link at all: lib/magic-link-policy.ts.
      */
     magicLink({
       expiresIn: MAGIC_LINK_MINUTES * 60,
       storeToken: "hashed",
-      disableSignUp: SIGN_UP_CLOSED,
+      disableSignUp: MAGIC_LINK_SIGN_UP_CLOSED,
       sendMagicLink: async ({ email, url }, ctx) => {
         const found = ctx ? await ctx.context.internalAdapter.findUserByEmail(email) : null;
         const refusal = await magicLinkRefusal(
           found?.user as { twoFactorEnabled?: boolean } | undefined,
-          { signUpClosed: SIGN_UP_CLOSED, firstRunRefuses }
+          { signUpClosed: MAGIC_LINK_SIGN_UP_CLOSED, firstRunRefuses }
         );
         if (refusal) {
           const { logger } = await import("./logger");
