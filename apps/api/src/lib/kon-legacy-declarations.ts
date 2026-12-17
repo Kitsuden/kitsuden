@@ -117,6 +117,8 @@ export const LEGACY_KON_EVENTS: Readonly<
 
 /** `rateLimits` of the kon's definition, by kon id. */
 export const LEGACY_KON_RATE_LIMITS: Readonly<Record<string, readonly KonRateLimit[]>> = {
+  // kon-members 2.0.0 has no sign-in of its own (the reader is a core account, signed in by the
+  // core's magic link, which keeps its own limit): see LEGACY_RATE_LIMITS_UNTIL.
   "kon-members": [
     {
       path: "/signin",
@@ -127,6 +129,43 @@ export const LEGACY_KON_RATE_LIMITS: Readonly<Record<string, readonly KonRateLim
     },
   ],
 };
+
+/**
+ * The kon version from which a kon's legacy limits no longer apply, because the route they
+ * guarded is gone. Without it, a new core put a limit on a path that answers 404 and said on
+ * every start that it was applying the kon's former rules.
+ */
+export const LEGACY_RATE_LIMITS_UNTIL: Readonly<Record<string, string>> = {
+  "kon-members": "2.0.0",
+};
+
+/** `a < b` for plain `x.y.z` versions; a pre-release counts as its release. */
+function olderThan(a: string, b: string): boolean {
+  const parts = (v: string) =>
+    v
+      .split("-")[0]!
+      .split(".")
+      .map((n) => Number.parseInt(n, 10) || 0);
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0);
+  }
+  return false;
+}
+
+/**
+ * The legacy limits that still apply to this kon at this version. A version the core cannot read
+ * keeps them: being without a brake on a route that sends email is worse than a spare one.
+ */
+export function legacyRateLimitsFor(
+  konId: string,
+  version?: string | null
+): readonly KonRateLimit[] {
+  const rules = LEGACY_KON_RATE_LIMITS[konId] ?? [];
+  const until = LEGACY_RATE_LIMITS_UNTIL[konId];
+  if (!rules.length || !until || !version || !/^\d+\.\d+/.test(version)) return rules;
+  return olderThan(version, until) ? rules : [];
+}
 
 const warned = new Set<string>();
 
@@ -146,10 +185,11 @@ export function warnLegacyKonDeclaration(konId: string, kind: string): void {
  */
 export function konRateLimitsWithLegacy(
   konId: string,
-  own: readonly KonRateLimit[] | undefined
+  own: readonly KonRateLimit[] | undefined,
+  version?: string | null
 ): KonRateLimit[] {
   const rules = [...(own ?? [])];
-  for (const legacy of LEGACY_KON_RATE_LIMITS[konId] ?? []) {
+  for (const legacy of legacyRateLimitsFor(konId, version)) {
     if (rules.some((r) => r.path === legacy.path)) continue;
     warnLegacyKonDeclaration(konId, `rate limit on ${legacy.path}`);
     rules.push(legacy);

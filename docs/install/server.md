@@ -77,7 +77,8 @@ VALKEY_PASSWORD=<openssl rand -hex 32>
 BETTER_AUTH_SECRET=<openssl rand -hex 32>
 KITSUDEN_SECRETS_KEY=<openssl rand -hex 32>
 SITE_API_KEY=<openssl rand -hex 32>
-# KITSUDEN_SIGNUP=closed   # the default in production; "open" lets strangers sign up
+# KITSUDEN_SIGNUP=closed   # the default in production; "open" lets strangers sign up,
+#                          # "readers" lets readers in by magic link only (role user)
 ```
 
 `BETTER_AUTH_SECRET`, `KITSUDEN_SECRETS_KEY`, `SITE_API_KEY` and

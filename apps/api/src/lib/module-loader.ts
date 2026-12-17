@@ -98,7 +98,7 @@ import { konActivationGuard, trackStartupKon } from "./kon-activation";
 import { layerKonConfig, savedKonConfig } from "./kon-config";
 import { konEntities } from "./kon-entities";
 import { registerKonHttp } from "./kon-http";
-import { konRateLimitsWithLegacy, LEGACY_KON_RATE_LIMITS } from "./kon-legacy-declarations";
+import { konRateLimitsWithLegacy, legacyRateLimitsFor } from "./kon-legacy-declarations";
 import { registerKonRouter } from "./kon-routes";
 import { konSecrets } from "./kon-secrets";
 import { announceKon, bindKonContext, konAgentRunOptions } from "./kon-setup";
@@ -408,7 +408,7 @@ export function applyKonRateLimits(app: Hono<any>, konDef: KonDefinition, mountP
   applyRateLimitRules(
     app,
     konDef.id,
-    konRateLimitsWithLegacy(konDef.id, konDef.rateLimits),
+    konRateLimitsWithLegacy(konDef.id, konDef.rateLimits, konDef.version),
     mountPath
   );
 }
@@ -1704,8 +1704,8 @@ async function reserveDisabledKonPaths(
       // Its code's rate limits cannot be read before it is imported, and middleware cannot be added
       // after the first request: the limits the core held for it go in now
       // (lib/kon-legacy-declarations.ts), so a kon switched on without a restart keeps them.
-      const legacyLimits = LEGACY_KON_RATE_LIMITS[manifest.id];
-      if (legacyLimits) {
+      const legacyLimits = legacyRateLimitsFor(manifest.id, manifest.version);
+      if (legacyLimits.length) {
         for (const route of mountRoutes) applyRateLimitRules(app, manifest.id, legacyLimits, route);
       }
 

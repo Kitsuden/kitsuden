@@ -16,7 +16,11 @@ import {
   listenHost,
   listensBeyondLoopback,
 } from "../../apps/api/src/lib/listen-host";
-import { signUpClosed } from "../../apps/api/src/lib/signup-mode";
+import {
+  magicLinkSignUpClosed,
+  signUpClosed,
+  signUpMode,
+} from "../../apps/api/src/lib/signup-mode";
 
 describe("listenHost", () => {
   it("by default all IPv4 interfaces in production, loopback otherwise", () => {
@@ -51,6 +55,30 @@ describe("listenHost", () => {
     expect(signUpClosed({ NODE_ENV: "development", HOST: "::" })).toBe(true);
     expect(signUpClosed({ NODE_ENV: "development", KITSUDEN_PUBLIC: "true" })).toBe(true);
     expect(signUpClosed({ HOST: "0.0.0.0", KITSUDEN_SIGNUP: "open" })).toBe(false);
+  });
+
+  it("KITSUDEN_SIGNUP=readers: only a magic link creates accounts", () => {
+    const readers = { NODE_ENV: "production", KITSUDEN_SIGNUP: "readers" };
+    expect(signUpMode(readers)).toBe("readers");
+    expect(signUpClosed(readers)).toBe(true); // password sign-up and first social sign-in
+    expect(magicLinkSignUpClosed(readers)).toBe(false);
+    expect(signUpMode({ KITSUDEN_SIGNUP: " Readers " })).toBe("readers");
+
+    expect(magicLinkSignUpClosed({ KITSUDEN_SIGNUP: "closed" })).toBe(true);
+    expect(magicLinkSignUpClosed({ KITSUDEN_SIGNUP: "open" })).toBe(false);
+    expect(magicLinkSignUpClosed({ NODE_ENV: "production" })).toBe(true);
+    // A typo closes everything, readers included.
+    expect(signUpMode({ KITSUDEN_SIGNUP: "reader" })).toBe("closed");
+    expect(magicLinkSignUpClosed({ KITSUDEN_SIGNUP: "reader" })).toBe(true);
+  });
+
+  it("auth wires the readers mode to the magic link only, and announces new accounts", () => {
+    const auth = readFileSync(resolve(__dirname, "../../apps/api/src/lib/auth.ts"), "utf8");
+    expect(auth).toMatch(/disableSignUp: MAGIC_LINK_SIGN_UP_CLOSED,\s*sendMagicLink/);
+    expect(auth).toMatch(/emailAndPassword: \{[\s\S]*?disableSignUp: SIGN_UP_CLOSED,/);
+    expect(auth.match(/disableImplicitSignUp: SIGN_UP_CLOSED/g)).toHaveLength(4);
+    expect(auth).toMatch(/hooks\.emit\(USER_CREATED_EVENT,/);
+    expect(auth).toContain('USER_CREATED_EVENT = "auth:user.created"');
   });
 
   it("HOST rules", () => {

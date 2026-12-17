@@ -254,8 +254,9 @@ export const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
     failClosed: true,
   },
 
-  // kon-members' magic link (`/api/members/signin`, 5 per hour, fail-closed) is declared by the kon
-  // (`rateLimits` in its definition); until 2026-12-07 it was here.
+  // kon-members' magic link (`/api/members/signin`, 5 per hour, fail-closed) was declared by the kon
+  // (`rateLimits` in its definition); until 2026-12-07 it was here. From kon-members 2.0.0 there is
+  // no such route: readers sign in with the core's magic link, limited above.
 
   // A public route that WRITES (one view per call): a reader does not pass a few per minute, and
   // the general 300/min, meant for reading, would let a loop inflate the counters.
