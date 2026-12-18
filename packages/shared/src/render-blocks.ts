@@ -460,6 +460,37 @@ function streamerUrl(platform: string, channel: string): string | null {
 }
 
 /**
+ * The link a writer attaches to a block for whoever cannot draw it.
+ * ============================================================================
+ *
+ * KTG Web CMS saves block types that a given site may not draw yet
+ * (`bracket`, `build`, and whatever comes next). Each block can carry
+ * `data.fallback = { label, url | null }`: a plain link to the same content
+ * elsewhere. Before, an unknown type rendered as nothing and the reader lost the
+ * block without a trace; now the reader gets that link.
+ *
+ * Only http(s) and relative URLs make a link (`mailto:`/`tel:` are not a page to
+ * open, and `javascript:` and the like never pass `safeUrl`). Any other URL, or a
+ * null one, leaves the label as plain text. No label and no URL: nothing.
+ */
+function fallbackLink(value: unknown, prefix: string, defaultLabel = ""): string {
+  const f = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const label = String(f.label ?? "").trim() || defaultLabel;
+  const href = safeUrl(f.url);
+  const url = /^(?:https?:|[/#?])/i.test(href) ? href : "";
+  if (url) {
+    return `<p class="${prefix}fallback"><a href="${escapeHtml(url)}">${escapeHtml(label || url)}</a></p>`;
+  }
+  return label ? `<p class="${prefix}fallback">${escapeHtml(label)}</p>` : "";
+}
+
+/** Labels when a `bracket`/`build` block names nothing. */
+const LINK_BLOCK_LABELS: Record<string, string> = {
+  bracket: "Bracket",
+  build: "Build",
+};
+
+/**
  * Draws a list of blocks.
  *
  * Sorts by `order` because the array can arrive in any order: it is jsonb,
@@ -628,6 +659,37 @@ export function renderBlocks(
         );
       }
 
+      case "spoiler": {
+        // Plain text, escaped; each non-empty line is a paragraph.
+        const title = String(d.title ?? "").trim() || "Spoiler";
+        const paragraphs = String(d.content ?? "")
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => `<p>${escapeHtml(line)}</p>`)
+          .join("");
+        return (
+          `<details class="${prefix}spoiler">` +
+          `<summary>${escapeHtml(title)}</summary>` +
+          paragraphs +
+          `</details>`
+        );
+      }
+
+      case "bracket":
+      case "build": {
+        /**
+         * No component draws these yet: they come out as the link to where they
+         * live. The block's own `fallback` wins; otherwise its `title` and `url`.
+         */
+        const own = d.fallback && typeof d.fallback === "object" ? d.fallback : null;
+        return fallbackLink(own ?? { label: d.title, url: d.url }, prefix, LINK_BLOCK_LABELS[type]);
+      }
+
+      case "paywall":
+        // Only a cut marker: kon-blog cuts the body there. Nothing to draw.
+        return "";
+
       // ── Those that need hydrating ─────────────────────────────────────────
       default: {
         if (type in INTERACTIVE) {
@@ -662,7 +724,8 @@ export function renderBlocks(
         }
 
         unknownAll.add(type);
-        return "";
+        // A type this renderer does not draw: the writer's fallback link, if any.
+        return fallbackLink(d.fallback, prefix);
       }
     }
   });
@@ -684,6 +747,10 @@ export const STATIC_TYPES = [
   "facebook-group",
   "divider",
   "streamer-widget",
+  "spoiler",
+  "bracket",
+  "build",
+  "paywall",
 ] as const;
 
 /** Those emitted as a gap to hydrate. */

@@ -46,6 +46,11 @@ class DeleteMediaResponse(TypedDict):
     success: Literal[True]
 
 
+class GetMediaResponseFocalPoint(TypedDict):
+    x: float
+    y: float
+
+
 class _GetMediaResponseRequired(TypedDict):
     id: str
     filename: str
@@ -60,6 +65,7 @@ class _GetMediaResponseRequired(TypedDict):
     altText: Optional[str]
     caption: Optional[str]
     metadata: Optional[Dict[str, Any]]
+    focalPoint: Optional[GetMediaResponseFocalPoint]
     createdAt: Optional[str]
     updatedAt: Optional[str]
     url: Optional[str]
@@ -82,13 +88,8 @@ class ReadConfigurationResponse(TypedDict):
     config: Dict[str, Any]
 
 
-class ReadFocalPointResponseFocalPoint(TypedDict):
-    x: float
-    y: float
-
-
 class ReadFocalPointResponse(TypedDict):
-    focalPoint: ReadFocalPointResponseFocalPoint
+    focalPoint: GetMediaResponseFocalPoint
 
 
 class SaveConfigurationResponse(TypedDict):
@@ -103,7 +104,7 @@ class SetFocalPointBody(TypedDict, total=False):
 
 class SetFocalPointResponse(TypedDict):
     success: Literal[True]
-    focalPoint: ReadFocalPointResponseFocalPoint
+    focalPoint: GetMediaResponseFocalPoint
 
 
 class TestStorageBody(TypedDict):
@@ -123,6 +124,7 @@ class UpdateMediaBody(TypedDict, total=False):
     caption: Optional[str]
     filename: str
     folderId: Optional[str]
+    focalPoint: Optional[GetMediaResponseFocalPoint]
 
 
 class UpdateMediaResponse(TypedDict):
@@ -139,6 +141,7 @@ class UpdateMediaResponse(TypedDict):
     altText: Optional[str]
     caption: Optional[str]
     metadata: Optional[Dict[str, Any]]
+    focalPoint: Optional[GetMediaResponseFocalPoint]
     createdAt: Optional[str]
     updatedAt: Optional[str]
 
@@ -635,7 +638,7 @@ class MediaApi(KonApi):
     def update_media(self, *, id: Union[str, int], body: Optional[UpdateMediaBody] = None, request_options: Optional[RequestOptions] = None) -> Outcome[UpdateMediaResult]:
         """Update media metadata
 
-        Changes the editable fields only: altText, caption, filename and folderId (never the storage key or URL).
+        Changes the editable fields only: altText, caption, filename, folderId and focalPoint ({x, y} between 0 and 1, or null to clear it); never the storage key or URL.
 
         REST: `PATCH /api/media/{id}` · scope `kon:media:update-media`
         not idempotent (an Idempotency-Key is sent automatically) · MCP tool `media__update-media`
@@ -856,7 +859,7 @@ class AsyncMediaApi(AsyncKonApi):
     async def update_media(self, *, id: Union[str, int], body: Optional[UpdateMediaBody] = None, request_options: Optional[RequestOptions] = None) -> Outcome[UpdateMediaResult]:
         """Update media metadata
 
-        Changes the editable fields only: altText, caption, filename and folderId (never the storage key or URL).
+        Changes the editable fields only: altText, caption, filename, folderId and focalPoint ({x, y} between 0 and 1, or null to clear it); never the storage key or URL.
 
         REST: `PATCH /api/media/{id}` · scope `kon:media:update-media`
         not idempotent (an Idempotency-Key is sent automatically) · MCP tool `media__update-media`
