@@ -76,6 +76,17 @@ export const MediaChanges = z
     caption: z.string().nullable().optional(),
     filename: z.string().optional(),
     folderId: z.string().nullable().optional(),
+    focalPoint: z
+      .object({
+        x: z.number().describe("0-1, from the left edge"),
+        y: z.number().describe("0-1, from the top edge"),
+      })
+      .passthrough()
+      .nullable()
+      .optional()
+      .describe(
+        "The point smart crops keep in frame; null clears it. Transforms use it when the URL has no `fp`."
+      ),
   })
   .passthrough()
   .optional();
@@ -106,6 +117,8 @@ export const FocalPointInput = z
 
 // ── Outputs ──────────────────────────────────────────────────────────────────
 
+export const FocalPoint = z.object({ x: z.number(), y: z.number() });
+
 export const Media = z
   .object({
     id: z.guid(),
@@ -121,6 +134,9 @@ export const Media = z
     altText: z.string().nullable(),
     caption: z.string().nullable(),
     metadata: z.record(z.string(), z.unknown()).nullable(),
+    focalPoint: FocalPoint.nullable().describe(
+      "Where smart crops centre (x, y between 0 and 1); null when none was set"
+    ),
     createdAt: servedDate().nullable(),
     updatedAt: servedDate().nullable(),
   })
@@ -177,7 +193,6 @@ export const TestResult = z
   .object({ success: z.boolean(), message: z.string().optional() })
   .passthrough();
 
-export const FocalPoint = z.object({ x: z.number(), y: z.number() });
 export const FocalPointSaved = z.object({ success: z.literal(true), focalPoint: FocalPoint });
 export const FocalPointRead = z.object({ focalPoint: FocalPoint });
 export const CacheDeleted = z.object({ success: z.literal(true), cleared: z.number().int() });

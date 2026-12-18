@@ -54,11 +54,23 @@ Content-Type: application/json
 }
 ```
 
+Or with the other editable fields (`null` clears it):
+
+```bash
+PATCH /api/media/:id
+Content-Type: application/json
+
+{ "altText": "Boss arena", "focalPoint": { "x": 0.5, "y": 0.3 } }
+```
+
 **Read the focal point:**
 
 ```bash
 GET /api/media/focal-point/:id
 ```
+
+`GET /api/media`, `GET /api/media/:id` and the `PATCH` answer carry it too, as
+`focalPoint: { x, y }` or `null` when none was set.
 
 **Use with a transformation:**
 
@@ -66,7 +78,7 @@ GET /api/media/focal-point/:id
 GET /api/media/transform/:id?w=400&h=400&fit=cover
 ```
 
-If the asset has a focal point, the crop uses it automatically.
+If the asset has a focal point, the crop uses it automatically; an `fp` in the URL wins over it.
 
 ### 4. HTML examples
 

@@ -81,6 +81,30 @@ export function requireMedia(action: "view" | "create" | "update" | "delete" | "
   };
 }
 
+/**
+ * The focal point an item carries, or null.
+ *
+ * It lives in `metadata.focalPoint`, where `POST /focal-point/:id` has always
+ * stored it and where the transform already looks when the URL has no `fp`: one
+ * place, so the point set here and the point the crop uses cannot drift apart.
+ * Anything that is not two numbers between 0 and 1 reads as none.
+ */
+export function focalPointOf(metadata: unknown): { x: number; y: number } | null {
+  const fp = (metadata as { focalPoint?: { x?: unknown; y?: unknown } } | null)?.focalPoint;
+  const inside = (v: unknown): v is number =>
+    typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
+  return fp && inside(fp.x) && inside(fp.y) ? { x: fp.x, y: fp.y } : null;
+}
+
+/** A media row as served: with its focal point at the top level. */
+function withFocalPoint<T extends { metadata?: unknown }>(
+  doc: T
+): T & {
+  focalPoint: { x: number; y: number } | null;
+} {
+  return { ...doc, focalPoint: focalPointOf(doc.metadata) };
+}
+
 /** The kon's id: part of each operation's fine-grained scope (`kon:media:<op>`). */
 export const KON_ID = "kon-media";
 
@@ -155,7 +179,7 @@ export function mediaOperations(ctx: KonContext): AnyOperation[] {
             }
 
             return {
-              ...doc,
+              ...withFocalPoint(doc),
               url,
             };
           })
@@ -642,7 +666,7 @@ export function mediaOperations(ctx: KonContext): AnyOperation[] {
         }
 
         return c.json({
-          ...doc,
+          ...withFocalPoint(doc),
           url,
           thumbnails,
         });
@@ -660,7 +684,7 @@ export function mediaOperations(ctx: KonContext): AnyOperation[] {
       route: "/:id",
       summary: "Update media metadata",
       description:
-        "Changes the editable fields only: altText, caption, filename and folderId (never the storage key or URL).",
+        "Changes the editable fields only: altText, caption, filename, folderId and focalPoint ({x, y} between 0 and 1, or null to clear it); never the storage key or URL.",
       access: "session",
       permission: { policy: { resource: "media", action: "update" } },
       input: { params: ParamId, body: MediaChanges },
@@ -704,6 +728,20 @@ export function mediaOperations(ctx: KonContext): AnyOperation[] {
           }
           changes.folderId = body.folderId;
         }
+        if (body.focalPoint !== undefined) {
+          // Same place `POST /focal-point/:id` writes and the transform reads.
+          const rest = { ...((existing.metadata ?? {}) as Record<string, unknown>) };
+          delete rest.focalPoint;
+          if (body.focalPoint === null) {
+            changes.metadata = rest;
+          } else {
+            const point = focalPointOf({ focalPoint: body.focalPoint });
+            if (!point) {
+              return c.json({ error: "focalPoint must be {x, y} between 0 and 1, or null" }, 400);
+            }
+            changes.metadata = { ...rest, focalPoint: point };
+          }
+        }
 
         const [updated] = await ctx.db.instance
           .update(media)
@@ -714,7 +752,7 @@ export function mediaOperations(ctx: KonContext): AnyOperation[] {
           .where(eq(media.id, id))
           .returning();
 
-        return c.json(updated);
+        return c.json(withFocalPoint(updated));
       },
     })
   );

@@ -74,6 +74,11 @@ export type GetMediaResponse = {
   altText: string | null;
   caption: string | null;
   metadata: Record<string, unknown> | null;
+  /** Where smart crops centre (x, y between 0 and 1); null when none was set */
+  focalPoint: {
+    x: number;
+    y: number;
+  } | null;
   createdAt: string | null;
   updatedAt: string | null;
   url: string | null;
@@ -133,6 +138,11 @@ export type ListMediaResponse = {
     altText: string | null;
     caption: string | null;
     metadata: Record<string, unknown> | null;
+    /** Where smart crops centre (x, y between 0 and 1); null when none was set */
+    focalPoint: {
+      x: number;
+      y: number;
+    } | null;
     createdAt: string | null;
     updatedAt: string | null;
     url: string | null;
@@ -158,6 +168,11 @@ export type ListMediaItem = {
   altText: string | null;
   caption: string | null;
   metadata: Record<string, unknown> | null;
+  /** Where smart crops centre (x, y between 0 and 1); null when none was set */
+  focalPoint: {
+    x: number;
+    y: number;
+  } | null;
   createdAt: string | null;
   updatedAt: string | null;
   url: string | null;
@@ -283,6 +298,14 @@ export type UpdateMediaBody = {
   caption?: string | null;
   filename?: string;
   folderId?: string | null;
+  /** The point smart crops keep in frame; null clears it. Transforms use it when the URL has no `fp`. */
+  focalPoint?: {
+    /** 0-1, from the left edge */
+    x: number;
+    /** 0-1, from the top edge */
+    y: number;
+    [key: string]: unknown;
+  } | null;
   [key: string]: unknown;
 };
 
@@ -309,6 +332,11 @@ export type UpdateMediaResponse = {
   altText: string | null;
   caption: string | null;
   metadata: Record<string, unknown> | null;
+  /** Where smart crops centre (x, y between 0 and 1); null when none was set */
+  focalPoint: {
+    x: number;
+    y: number;
+  } | null;
   createdAt: string | null;
   updatedAt: string | null;
   [key: string]: unknown;
@@ -499,7 +527,7 @@ export interface MediaApi {
   /**
    * Update media metadata
    *
-   * Changes the editable fields only: altText, caption, filename and folderId (never the storage key or URL).
+   * Changes the editable fields only: altText, caption, filename, folderId and focalPoint ({x, y} between 0 and 1, or null to clear it); never the storage key or URL.
    *
    * REST: `PATCH /api/media/{id}` · scope `kon:media:update-media`
    * not idempotent (an Idempotency-Key is sent automatically) · MCP tool `media__update-media`
