@@ -96,9 +96,9 @@ import {
 import { checkKonCompatibility } from "./kitsuden-compat";
 import { konActivationGuard, trackStartupKon } from "./kon-activation";
 import { layerKonConfig, savedKonConfig } from "./kon-config";
+import { registerKonDeclarations } from "./kon-declarations";
 import { konEntities } from "./kon-entities";
 import { registerKonHttp } from "./kon-http";
-import { konRateLimitsWithLegacy, legacyRateLimitsFor } from "./kon-legacy-declarations";
 import { registerKonRouter } from "./kon-routes";
 import { konSecrets } from "./kon-secrets";
 import { announceKon, bindKonContext, konAgentRunOptions } from "./kon-setup";
@@ -107,7 +107,7 @@ import { registerKonToolsets } from "./mcp-settings";
 import { runAsKon } from "./queue-kon-access";
 import { limiterEnabled, rateLimit } from "./rate-limiter";
 import { realtimeManager } from "./realtime";
-import { sitePublicUrl } from "./site-settings";
+import { sitePublicUrl, siteSocial } from "./site-settings";
 import {
   deleteObject,
   saveObject,
@@ -403,14 +403,7 @@ export function isKonDefinition(val: unknown): val is KonDefinition {
  * with the kon even if it is remounted elsewhere.
  */
 export function applyKonRateLimits(app: Hono<any>, konDef: KonDefinition, mountPath: string): void {
-  // Plus each limit the core held for this kon on a route it does not limit itself
-  // (lib/kon-legacy-declarations.ts): a kon published before it declared them keeps its brake.
-  applyRateLimitRules(
-    app,
-    konDef.id,
-    konRateLimitsWithLegacy(konDef.id, konDef.rateLimits, konDef.version),
-    mountPath
-  );
+  applyRateLimitRules(app, konDef.id, [...(konDef.rateLimits ?? [])], mountPath);
 }
 
 /** Mounts rate-limit rules relative to `mountPath`, with the kon's own counter space. */
@@ -685,6 +678,7 @@ export function createKonContext(): KonContext {
     // General settings → Site URL, live (see site-settings.ts)
     site: {
       publicUrl: sitePublicUrl,
+      social: siteSocial,
     },
 
     // Sealed secrets with an access log (lib/kon-secrets.ts)
@@ -1168,6 +1162,10 @@ export async function loadKons(app: Hono<any>, existingContext?: KonContext): Pr
 
   console.log(`  📁 Workspace root: ${workspaceRoot}`);
   console.log(`  📦 Node modules paths: ${nodeModulesPaths.length}`);
+
+  // The names the kons share out (event namespaces, former queue names, contracts), from every
+  // installed kon at once, before any of them loads (lib/kon-declarations.ts).
+  registerKonDeclarations(listInstalledKons());
 
   const activeGrimoire = await getActiveGrimoire();
   const grimoireKons = activeGrimoire ? await getGrimoireKons(activeGrimoire, workspaceRoot) : [];
@@ -1700,13 +1698,6 @@ async function reserveDisabledKonPaths(
       } catch (err) {
         console.warn(`  ⚠️  ${manifest.id} is not reserved: ${messageOf(err)}`);
         continue;
-      }
-      // Its code's rate limits cannot be read before it is imported, and middleware cannot be added
-      // after the first request: the limits the core held for it go in now
-      // (lib/kon-legacy-declarations.ts), so a kon switched on without a restart keeps them.
-      const legacyLimits = legacyRateLimitsFor(manifest.id, manifest.version);
-      if (legacyLimits.length) {
-        for (const route of mountRoutes) applyRateLimitRules(app, manifest.id, legacyLimits, route);
       }
 
       deferredItems.push({

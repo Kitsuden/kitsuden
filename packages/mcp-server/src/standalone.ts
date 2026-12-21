@@ -348,7 +348,7 @@ const TOOL_DEFINITIONS = [
     inputSchema: {
       type: "object",
       properties: {
-        key: { type: "string", description: "Module key (e.g., 'kon-academy-lms', 'kon-blog')" },
+        key: { type: "string", description: "Module key (e.g., 'kon-media', 'kon-datasets')" },
         enabled: { type: "boolean", description: "Target state; omitted = flip the current one" },
       },
       required: ["key"],

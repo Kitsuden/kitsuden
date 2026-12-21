@@ -14,11 +14,10 @@
  *   page-builder     /api/page-builder/pages, /pages/:id, /block-types and the
  *                    block writes (POST/PATCH/DELETE, reorder,
  *                    duplicate)
- *   games            reading entries: GET /api/games/slug/:slug and /:id
- *                    (mostly `blocks[]`: id, type, order, data, editorial)
- *   games-editorial  PATCH /api/games/:id/blocks/:blockId/editorial and
- *                    PUT /api/games/:id/blocks/order
  *   admin-registry   GET /api/admin/registry (see admin-registry-contract.ts)
+ *
+ * A kon's surfaces carry their numbers in its kon.json (`"contracts": { "games": 2 }`), and the
+ * API announces them while the kon is mounted (apps/api/src/routes/version.ts).
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * When a number is bumped (full policy: docs/install/versiones.md)
@@ -64,10 +63,6 @@ export const CONTRACTS = {
   //   page-builder-patch    PATCH /blocks/:id with `contentPatch` and If-Match (409 on change)
   "page-builder-publish": 1,
   "page-builder-patch": 1,
-  // 2 (0.9): block data and editorial keys in English (`title`, `description`, `hidden`,
-  // `order`…) and the editorial routes under `/blocks/`. See block-keys.ts and the CHANGELOG.
-  games: 2,
-  "games-editorial": 2,
   "admin-registry": ADMIN_REGISTRY_VERSION,
 } as const;
 

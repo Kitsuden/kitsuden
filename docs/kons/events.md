@@ -120,11 +120,12 @@ installed.
 ## Who may emit
 
 A kon emits only in its own namespace: its id without `kon-` (`kon-crm` emits
-`crm:…`). Four kons keep the names they had before this rule: `kon-ecommerce`
-emits `shop:`, `kon-payments` emits `payment:`, `kon-datasets` (the core's
-datasets module) emits `dataset:` and `entry:`, and `kon-blocks` (the core's
-page builder) emits `page:`. Those namespaces belong to them, so a kon named
-`kon-shop` does not get `shop:`. No other kon emits in the core's namespaces
+`crm:…`). A kon that named its events before this rule claims those names in its
+kon.json, `"events": { "namespaces": ["shop"] }` (`kon-ecommerce` emits `shop:`,
+`kon-payments` emits `payment:`); the core's own `kon-datasets` emits `dataset:` and
+`entry:`, and `kon-blocks` emits `page:`. Those namespaces belong to them, so a kon named
+`kon-shop` does not get `shop:`. A namespace two installed kons claim goes to neither, and
+no kon can claim another installed kon's id. Until 2026-12-21 the core held this list by kon id. No other kon emits in the core's namespaces
 (`auth`, `connections`, `dataset`, `entry`, `page`, `post`, and the reserved
 `core`, `kitsuden`, `kon`, `system`).
 

@@ -43,8 +43,9 @@
     type SystemCheck,
   } from "$lib/dashboard";
   import { quotaShare, QUOTA_WARN, type HealthReport } from "$lib/health";
-  import { localeFormat, t } from "$lib/i18n";
+  import { getLocale, localeFormat, t } from "$lib/i18n";
   import { approvals } from "$lib/states/approvals.svelte";
+  import { countLabel, teamKons } from "$lib/states/team-kons.svelte";
   import { moduleStore } from "$lib/states/modules.svelte";
   import {
     Badge,
@@ -174,29 +175,34 @@
 
   async function loadCounts(quiet = false) {
     counts = begin(counts, quiet);
+    const team = await teamKons.load();
     const kon = (key: string) => !admin || moduleStore.activeKon(key);
-    const wanted = [
-      admin && kon("kon-datasets")
-        ? {
-            id: "datasets",
-            label: t("shell.datasets"),
-            path: "/api/datasets/count",
-            href: "/datasets",
-          }
-        : null,
-      kon("kon-blog")
-        ? {
-            id: "posts",
-            label: t("dashboard.posts"),
-            path: "/api/blog/posts/count",
-            href: "/g/kon-blog",
-          }
-        : null,
-      kon("kon-media")
-        ? { id: "media", label: t("shell.media"), path: "/api/media/count", href: "/g/kon-media" }
-        : null,
-      admin ? { id: "users", label: t("dashboard.users"), path: "/api/users/count" } : null,
-    ].filter((w) => w !== null);
+    type Wanted = { id: string; label: string; path: string; href?: string };
+    const wanted = (
+      [
+        admin && kon("kon-datasets")
+          ? {
+              id: "datasets",
+              label: t("shell.datasets"),
+              path: "/api/datasets/count",
+              href: "/datasets",
+            }
+          : null,
+        // Each kon the team works in may offer a count in its kon.json (`admin.count`).
+        ...team
+          .filter((k) => k.count && kon(k.key))
+          .map((k) => ({
+            id: `kon:${k.key}`,
+            label: countLabel(k.count!.label, getLocale()),
+            path: k.count!.path,
+            href: `/g/${k.key}`,
+          })),
+        kon("kon-media")
+          ? { id: "media", label: t("shell.media"), path: "/api/media/count", href: "/g/kon-media" }
+          : null,
+        admin ? { id: "users", label: t("dashboard.users"), path: "/api/users/count" } : null,
+      ] as Array<Wanted | null>
+    ).filter((w): w is Wanted => w !== null);
     const values = await Promise.all(
       wanted.map((w) =>
         api

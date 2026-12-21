@@ -13,13 +13,12 @@
  *     Data Sets ← NOW A CORE KON (kon-datasets), toggleable
  *
  *   CORE KONS (shown, toggleable, grimoire-agnostic):
- *     Blog, Webhooks, Connectors, Blocks, Formulas KPI
+ *     Media, Data Sets, Blocks. They are the only kons this file names.
  *
- *   OPTIONAL KONS (shown, toggleable, vertical features):
- *     Academy, DMS, Booking, Directory, CRM, Blog
- *
- *   GRIMOIRE KONS (shown in OPTIONAL section with "Enabled by Grimoire" badge):
- *     Games, Streamers, Platforms, Tags, Collections (when Grimoire Esports active)
+ *   EVERY OTHER KON (shown, toggleable):
+ *     Read from its own kon.json when it is installed. The core knows no kon by name:
+ *     which kons exist, what they are called and which tables they own is the kon's
+ *     business, and which kons a grimoire switches on is the grimoire.json's.
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -57,14 +56,12 @@ export interface KonDef {
 /**
  * HAND-CURATED entries.
  *
- * What is written here is what no kon.json knows about itself: the card's
- * color, the toggle category (core / core-den / optional /
- * grimoire) and, above all, `referencedBy` — the foreign-key graph that says
- * which other kon breaks if you turn this one off. That is deduced from the schema, not from the
- * manifest.
+ * Only the kons that ship inside the core (packages/core) are written here. A kon from
+ * outside the core must never be added: its card comes from its kon.json (see
+ * KON_REGISTRY, below), and `tests/unit/core-is-agnostic.test.ts` fails if one is.
  *
- * The rest of the registry fills itself in from packages/kons/. See
- * KON_REGISTRY, below.
+ * The graph that says which other kon breaks if you turn one off is not written
+ * anywhere either: `checkCanDisable` reads it from the foreign keys of the database.
  */
 const CURATED_KONS: KonDef[] = [
   // ═════════════════════════════════════════════════════════════
@@ -84,14 +81,7 @@ const CURATED_KONS: KonDef[] = [
     category: "core",
     tables: ["media", "media_folders"],
     dependsOn: [],
-    referencedBy: [
-      {
-        kon: "kon-blog",
-        table: "blog_posts",
-        column: "cover_image_id",
-        label: "Blog post cover images",
-      },
-    ],
+    referencedBy: [],
   },
   // DATASETS - Core kon, enabled by default, positioned first in admin
   {
@@ -104,20 +94,7 @@ const CURATED_KONS: KonDef[] = [
     category: "core",
     tables: ["data_sets", "data_entries"],
     dependsOn: [],
-    referencedBy: [
-      {
-        kon: "kon-blog",
-        table: "blog_posts",
-        column: "dataset_id",
-        label: "Blog posts using datasets",
-      },
-      {
-        kon: "kon-crm",
-        table: "crm_deals",
-        column: "dataset_id",
-        label: "CRM deals using datasets",
-      },
-    ],
+    referencedBy: [],
   },
   // NOTE: Webhooks merged into Actions Engine (Nivel 1). Not a standalone kon.
   // NOTE: Data Connectors moved to Settings > Integrations. Not a kon.
@@ -133,211 +110,6 @@ const CURATED_KONS: KonDef[] = [
     dependsOn: [],
     referencedBy: [],
   },
-  // ═══════════════════════════════════════════════════════════════
-  // OPTIONAL KONS — Vertical/enterprise features
-  // ═══════════════════════════════════════════════════════════════
-  {
-    key: "kon-academy-lms",
-    name: "Kitsuden Academy LMS",
-    description:
-      "Learning Management System with courses, modules, quizzes, learning paths, progress tracking, groups, and satisfaction surveys.",
-    icon: "🎓",
-    color: "#6366F1",
-    category: "optional",
-    tables: [
-      "training_user_profiles",
-      "courses",
-      "assignment_groups",
-      "group_users",
-      "group_supervisors",
-      "course_modules",
-      "topics",
-      "additional_files",
-      "quizzes",
-      "questions",
-      "options",
-      "course_progress",
-      "module_progress",
-      "topic_progress",
-      "user_answers",
-      "quiz_results",
-      "learning_paths",
-      "learning_path_courses",
-      "learning_path_progress",
-      "learning_path_assignments",
-      "assignments",
-      "feedback",
-      "satisfaction_surveys",
-      "certificates",
-      "academy_activity_log",
-    ],
-    dependsOn: [],
-    referencedBy: [],
-  },
-  {
-    key: "kon-dms",
-    name: "Document Management",
-    description:
-      "Versioned document storage with hierarchical categories, semantic versioning, approval workflows, and comprehensive audit trail. Optimized for manuals and corporate documentation.",
-    icon: "📄",
-    color: "#FF9100",
-    category: "optional",
-    tables: [
-      "dms_categories",
-      "dms_documents",
-      "dms_document_versions",
-      "dms_document_files",
-      "dms_document_relations",
-      "dms_document_acknowledgments",
-      "dms_access_log",
-    ],
-    dependsOn: [],
-    referencedBy: [],
-  },
-  {
-    key: "kon-booking",
-    name: "Booking Engine",
-    description:
-      "Room reservations with conflict detection, amenities management, approval workflows, and check-in/out tracking.",
-    icon: "📅",
-    color: "#00BFA5",
-    category: "optional",
-    tables: ["rooms", "amenities", "room_amenities", "bookings", "booking_notes", "blackout_dates"],
-    dependsOn: [],
-    referencedBy: [],
-  },
-  {
-    key: "kon-directory",
-    name: "Employee Directory",
-    description:
-      "Employee profiles, departments, positions, and organizational hierarchy with org charts, reporting chains, and document management.",
-    icon: "👥",
-    color: "#448AFF",
-    category: "optional",
-    tables: [
-      "organizations",
-      "departments",
-      "positions",
-      "employees",
-      "employee_documents",
-      "org_chart_cache",
-    ],
-    dependsOn: [],
-    referencedBy: [],
-  },
-  {
-    key: "kon-crm",
-    name: "Kitsuden CRM",
-    description:
-      "Contacts, deals pipeline, and activity log built on Data Sets with automation hooks.",
-    icon: "💼",
-    color: "#E91E63",
-    category: "optional",
-    tables: [],
-    dependsOn: [],
-    referencedBy: [],
-  },
-  {
-    key: "kon-analytics",
-    name: "Analytics",
-    description:
-      "Views per subject and day, with no cookies or personal data. It orders the home page and measures the blog and the tournaments.",
-    icon: "📊",
-    color: "#38BDF8",
-    category: "core-den",
-    tables: ["analytics_views"],
-    dependsOn: [],
-    referencedBy: [],
-  },
-  {
-    key: "kon-blog",
-    name: "Blog & Content Publishing",
-    description:
-      "Complete CMS publishing with editorial workflow, SEO, slugs, scheduling. Includes former 'Promote' functionality.",
-    icon: "📝",
-    color: "#76FF03",
-    category: "core-den",
-    tables: ["blog_posts", "blog_posts_to_tags", "blog_posts_to_games"],
-    dependsOn: ["kon-media"],
-    referencedBy: [],
-  },
-
-  // ═══════════════════════════════════════════════════════════════
-  // GRIMOIRE KONS — Bundled with Kitsuden CMS Grimoire (Consolidated)
-  // Show in OPTIONAL section with "Enabled by Grimoire" badge when active
-  // ═══════════════════════════════════════════════════════════════
-  {
-    key: "kon-games",
-    name: "Games Catalog",
-    description:
-      "Complete game library with IGDB integration: games, platforms, tags, and collections.",
-    icon: "🎮",
-    color: "#00E5FF",
-    category: "grimoire",
-    grimoireId: "grimoire-default",
-    tables: [
-      "games",
-      "platforms",
-      "tags",
-      "game_collections",
-      "game_collection_entries",
-      "games_to_platforms",
-      "games_to_tags",
-    ],
-    dependsOn: [],
-    referencedBy: [
-      {
-        kon: "blog",
-        table: "blog_posts_to_games",
-        column: "game_id",
-        label: "Blog posts referencing games",
-      },
-      {
-        kon: "kon-streamers",
-        table: "games_to_streamers",
-        column: "game_id",
-        label: "Streamers linked to games",
-      },
-      {
-        kon: "kon-esports",
-        table: "tournaments",
-        column: "game_id",
-        label: "Tournaments using games",
-      },
-    ],
-  },
-  {
-    key: "kon-esports",
-    name: "Esports",
-    description: "Complete competitive ecosystem: players, teams, tournaments, and matches.",
-    icon: "🏆",
-    color: "#FFD600",
-    category: "grimoire",
-    grimoireId: "grimoire-default",
-    tables: [
-      "players",
-      "teams",
-      "players_to_teams",
-      "tournaments",
-      "tournament_participants",
-      "matches",
-    ],
-    dependsOn: ["kon-games"],
-    referencedBy: [],
-  },
-  {
-    key: "kon-streamers",
-    name: "Streamers",
-    description: "Track live streamers across Twitch, YouTube, and Kick with real-time sync.",
-    icon: "📡",
-    color: "#FF6E40",
-    category: "grimoire",
-    grimoireId: "grimoire-default",
-    tables: ["streamers", "games_to_streamers"],
-    dependsOn: ["kon-games"],
-    referencedBy: [],
-  },
-
   // ═════════════════════════════════════════════════════════════
   // ENGINE INFRASTRUCTURE (Level 1) — NOT KONS:
   //   - media-library: File uploads, always active via /api/media
@@ -419,8 +191,7 @@ function deriveKonsFromDisk(alreadyCurated: Set<string>): KonDef[] {
       category: categoryFromTier(m.tier, m.core),
       tables: tableNames(m.tables),
       dependsOn: Array.isArray(m.dependencies?.kons) ? m.dependencies.kons : [],
-      // The reference graph comes from the schema, not the manifest: it is curated by
-      // hand in CURATED_KONS when needed.
+      // The reference graph comes from the database (see `foreignReferences`).
       referencedBy: [],
     });
   }
@@ -431,11 +202,8 @@ function deriveKonsFromDisk(alreadyCurated: Set<string>): KonDef[] {
 /**
  * Fills in from the manifest the gaps the curated entry left empty.
  *
- * `kon-crm` was curated with `tables: []`. It was not an oversight: its 6 tables
- * were declared in `database.tables`, a field nobody reads, so
- * whoever wrote the card by hand did not find them. With the manifest fixed, the
- * right thing is for the card to complete itself — typing the six names here
- * would mean having two lists again that drift apart over time.
+ * A card curated with `tables: []` completes itself from the manifest: typing the
+ * table names here would mean having two lists that drift apart over time.
  *
  * Curated content that DOES have value always wins.
  */
@@ -552,6 +320,61 @@ export interface DisableCheckResult {
 
 interface QueryRow extends Record<string, unknown> {}
 
+/** Quotes an identifier that came from the catalog, never from a request. */
+function ident(name: string): string {
+  return `"${name.replace(/"/g, '""')}"`;
+}
+
+/**
+ * The columns of OTHER enabled kons that point, with a foreign key, at a table of this kon.
+ *
+ * It is read from the catalog instead of from a hand-written list: the list named kons
+ * the core has no business knowing, and it only ever knew the handful someone remembered
+ * to type. A reference that is not a real foreign key is not seen here; the kon that
+ * holds one declares the other kon in `dependencies.kons`, which is checked below.
+ */
+async function foreignReferences(
+  konDef: KonDef,
+  enabledKonKeys: Set<string>
+): Promise<KonDef["referencedBy"]> {
+  if (konDef.tables.length === 0) return [];
+
+  const ownerOf = new Map<string, KonDef>();
+  for (const other of KON_REGISTRY) {
+    if (other.key === konDef.key || !enabledKonKeys.has(other.key)) continue;
+    for (const table of other.tables) ownerOf.set(table, other);
+  }
+  if (ownerOf.size === 0) return [];
+
+  const result = await db.execute(sql`
+    SELECT src.relname AS source_table, att.attname AS source_column, dst.relname AS target_table
+    FROM pg_constraint con
+    JOIN pg_class src ON src.oid = con.conrelid
+    JOIN pg_class dst ON dst.oid = con.confrelid
+    JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = ANY (con.conkey)
+    WHERE con.contype = 'f'
+      AND dst.relname IN (${sql.join(
+        konDef.tables.map((t) => sql`${t}`),
+        sql`, `
+      )})
+  `);
+
+  const references: KonDef["referencedBy"] = [];
+  for (const row of (result.rows ?? []) as QueryRow[]) {
+    const table = String(row.source_table ?? "");
+    const column = String(row.source_column ?? "");
+    const owner = ownerOf.get(table);
+    if (!owner || !column) continue;
+    references.push({
+      kon: owner.key,
+      table,
+      column,
+      label: `${owner.name}: ${table}.${column} points to ${String(row.target_table)}`,
+    });
+  }
+  return references;
+}
+
 export async function checkCanDisable(
   konKey: string,
   enabledKonKeys: Set<string>
@@ -564,12 +387,21 @@ export async function checkCanDisable(
   const blockers: DisableCheckResult["blockers"] = [];
   const warnings: string[] = [];
 
-  for (const ref of konDef.referencedBy) {
+  let references = konDef.referencedBy;
+  try {
+    references = [...references, ...(await foreignReferences(konDef, enabledKonKeys))];
+  } catch {
+    warnings.push("Could not read the foreign keys that point to this kon");
+  }
+
+  for (const ref of references) {
     if (!enabledKonKeys.has(ref.kon)) continue;
 
     try {
       const result = await db.execute(
-        sql.raw(`SELECT COUNT(*) as cnt FROM "${ref.table}" WHERE "${ref.column}" IS NOT NULL`)
+        sql.raw(
+          `SELECT COUNT(*) as cnt FROM ${ident(ref.table)} WHERE ${ident(ref.column)} IS NOT NULL`
+        )
       );
       const row = result.rows?.[0] as QueryRow;
       const count = Number(row?.cnt || 0);

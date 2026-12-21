@@ -9,8 +9,12 @@
  * kitsuden-kons, tests/guards).
  *
  * To check that a kon NAME exists (grimoires, panel links) without
- * having it installed, the sibling checkout ../kitsuden-kons is consulted, if present.
+ * having it installed, a checkout of kitsuden-kons is consulted: the one `KITSUDEN_KONS_DIR` names,
+ * or else the sibling ../kitsuden-kons when it is a git checkout with commits. A folder that merely
+ * carries the name (an old copy, a `git init` with nothing in it) said kon-lore and kon-vlkr did not
+ * exist on 2026-12-21, so it is not trusted: without a checkout the answer is `unknown`.
  */
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -68,12 +72,36 @@ export const DECLARED_INSTALLED_KONS: number = (() => {
 /** The floor for «there are kons to review»: every declared kon, and at least one. */
 export const MIN_KONS_TO_REVIEW = Math.max(1, DECLARED_INSTALLED_KONS);
 
-/** The kons of the sibling kitsuden-kons checkout, or `null` if it is not there. */
-export const SIBLING_REPO_KONS: Set<string> | null = existsSync(
-  join(ROOT, "..", "kitsuden-kons", "kons")
-)
-  ? idsIn(join(ROOT, "..", "kitsuden-kons", "kons"))
-  : null;
+/** Is `dir` a git checkout with at least one commit? */
+function isCheckout(dir: string): boolean {
+  try {
+    execFileSync("git", ["-C", dir, "rev-parse", "--verify", "--quiet", "HEAD"], {
+      stdio: "ignore",
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The kons folder to consult, or `null` if there is none to trust. `KITSUDEN_KONS_DIR` may name the
+ * repository (as docker-compose reads it) or its `kons` folder (as scripts/security/aig.mjs does).
+ */
+function konsFolder(): string | null {
+  const named = process.env.KITSUDEN_KONS_DIR;
+  if (named) {
+    if (existsSync(join(named, "kons"))) return join(named, "kons");
+    return idsIn(named).size > 0 ? named : null;
+  }
+  const sibling = join(ROOT, "..", "kitsuden-kons");
+  return existsSync(join(sibling, "kons")) && isCheckout(sibling) ? join(sibling, "kons") : null;
+}
+
+const KONS_FOLDER = konsFolder();
+
+/** The kons of the kitsuden-kons checkout, or `null` if there is none to trust. */
+export const SIBLING_REPO_KONS: Set<string> | null = KONS_FOLDER ? idsIn(KONS_FOLDER) : null;
 
 /**
  * Is this id a kon that exists? Installed or core: yes. Otherwise the

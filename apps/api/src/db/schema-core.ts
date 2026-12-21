@@ -194,11 +194,10 @@ export const siteSettings = pgTable("site_settings", {
    * environment. Whatever the panel lacks, each site can
    * still supply by environment (see the template's profile module).
    *
-   *   · `twitch` is the channel LOGIN (the one in the URL), not the whole URL:
-   *     the live status endpoint queries helix directly.
-   *   · The Twitch API credentials do NOT go here: they are server
-   *     secrets and live in `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET`
-   *     (see `src/services/twitch.ts`).
+   *   · `twitch` is the channel LOGIN (the one in the URL), not the whole URL.
+   *   · The core only stores these links and hands them to kons (`ctx.site.social()`). Whoever
+   *     asks a network something (is the channel live?) is the kon that knows that network,
+   *     with its own credentials; none of that lives here.
    *   · `youtubeChannels` is the group's channel list: the channel id
    *     (the RSS feed one) and the name shown on each card. The
    *     loose `youtube` is kept for compatibility with what is already saved.

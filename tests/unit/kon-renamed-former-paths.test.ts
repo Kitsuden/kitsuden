@@ -6,8 +6,9 @@
  *
  *   - `mount.formerPaths` in kon.json: the router is also served at the old path, through the same chain,
  *     and every answer there says it is deprecated and where the route lives now;
- *   - `RENAMED_KONS`: a `kitsuden.kons.json` (or `KITSUDEN_KONS`) that still names `chat` loads kon-assistant,
- *     unless the old kon is still in its folder.
+ *   - `formerIds` in kon.json: a `kitsuden.kons.json` (or `KITSUDEN_KONS`) that still names `chat` loads
+ *     the kon that declares `"formerIds": ["kon-chat"]`, unless the old kon is still in its folder. The
+ *     core holds no list of renames: it names no kon.
  *
  * The database side (0101_kon_chat_renamed_to_assistant.sql) is not tested here.
  */
@@ -19,7 +20,7 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { listInstalledKons, RENAMED_KONS } from "../../apps/api/src/lib/installed-kons";
+import { listInstalledKons } from "../../apps/api/src/lib/installed-kons";
 import { deprecatedMountHeaders, konFormerPaths } from "../../apps/api/src/lib/module-loader";
 
 describe("mount.formerPaths", () => {
@@ -93,13 +94,17 @@ describe("mount.formerPaths", () => {
   });
 });
 
-describe("RENAMED_KONS", () => {
+describe("formerIds", () => {
   const roots: string[] = [];
   afterEach(() => {
     for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true });
   });
 
-  function root(kons: Record<string, unknown>, folders: Record<string, string>) {
+  function root(
+    kons: Record<string, unknown>,
+    folders: Record<string, string>,
+    formerIds: Record<string, unknown> = { "kon-assistant": ["kon-chat"] }
+  ) {
     const dir = mkdtempSync(join(tmpdir(), "kitsuden-renamed-"));
     roots.push(dir);
     writeFileSync(join(dir, "kitsuden.kons.json"), JSON.stringify({ kons }));
@@ -107,14 +112,44 @@ describe("RENAMED_KONS", () => {
       mkdirSync(join(dir, "kons", folder), { recursive: true });
       writeFileSync(
         join(dir, "kons", folder, "kon.json"),
-        JSON.stringify({ id, name: id, version: "2.0.0", mount: { path: "/api/assistant" } })
+        JSON.stringify({
+          id,
+          name: id,
+          version: "2.0.0",
+          mount: { path: "/api/assistant" },
+          ...(formerIds[id] ? { formerIds: formerIds[id] } : {}),
+        })
       );
     }
     return dir;
   }
 
-  it("maps kon-chat to kon-assistant", () => {
-    expect(RENAMED_KONS["kon-chat"]).toBe("kon-assistant");
+  it("does not take a kon for the old one unless it says so", () => {
+    const dir = root(
+      { chat: { path: "kons/kon-chat" } },
+      { "kon-assistant": "kon-assistant" },
+      { "kon-assistant": [] }
+    );
+    const kons = listInstalledKons({ root: dir, env: "", refresh: true });
+    expect(kons.map((k) => k.id)).toEqual(["kon-chat"]);
+    expect(kons[0]!.path).toBeNull();
+  });
+
+  it("accepts the old id with or without its prefix", () => {
+    const dir = root(
+      { chat: { path: "kons/kon-chat" } },
+      { "kon-assistant": "kon-assistant" },
+      { "kon-assistant": ["chat"] }
+    );
+    const kons = listInstalledKons({ root: dir, env: "", refresh: true });
+    expect(kons.map((k) => k.id)).toEqual(["kon-assistant"]);
+  });
+
+  it("finds the successor of an old id declared with no path, in kons/", () => {
+    const dir = root({ chat: {} }, { "kon-assistant": "kon-assistant" });
+    const kons = listInstalledKons({ root: dir, env: "", refresh: true });
+    expect(kons.map((k) => k.id)).toEqual(["kon-assistant"]);
+    expect(kons[0]!.path).toBe(join(dir, "kons", "kon-assistant"));
   });
 
   it("loads kon-assistant for a kons file that still names `chat` with the old folder", () => {

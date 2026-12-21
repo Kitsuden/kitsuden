@@ -9,7 +9,8 @@
  * kon now gets `ctx.events` bound to its id (lib/kon-setup.ts):
  *
  *   EMIT   only under its own namespaces: its short id (`kon-crm` → `crm:`)
- *          plus the legacy names in `KON_EVENT_NAMESPACE_ALIASES`. Anything
+ *          plus the names it claims in kon.json (`events.namespaces`, for
+ *          events named before the rule, `shop:` of kon-ecommerce). Anything
  *          else is dropped and logged; the request is not failed.
  *
  *   LISTEN freely to its own namespaces and to the core's events
@@ -39,11 +40,9 @@ import {
   type KonEventsDeclaration,
 } from "@kitsuden/shared";
 
-import { LEGACY_KON_EVENTS } from "./kon-legacy-declarations";
-
 /**
  * Namespaces the core emits in. Any kon may listen to them; no kon may emit
- * in them unless `KON_EVENT_NAMESPACE_ALIASES` gives it one (`kon-datasets`,
+ * in them unless `CORE_KON_EVENT_NAMESPACES` gives it one (`kon-datasets`,
  * the core's own datasets module, emits `entry:` and `dataset:`).
  */
 export const CORE_EVENT_NAMESPACES: readonly string[] = [
@@ -67,16 +66,87 @@ const RESERVED_NAMESPACES = new Set([
 ]);
 
 /**
- * Kons whose events were named before the rule "namespace = short id". They
- * keep their names (renaming an event breaks every rule on it), and the
- * namespace belongs to them: a `kon-shop` does not get `shop:`.
+ * The core's own kons whose events were named before the rule "namespace = short id": they emit
+ * the core's namespaces above.
  */
-export const KON_EVENT_NAMESPACE_ALIASES: Readonly<Record<string, readonly string[]>> = {
+const CORE_KON_EVENT_NAMESPACES: Readonly<Record<string, readonly string[]>> = {
   "kon-blocks": ["page"],
   "kon-datasets": ["dataset", "entry"],
-  "kon-ecommerce": ["shop"],
-  "kon-payments": ["payment"],
 };
+
+/**
+ * Names a kon claims in kon.json (`events.namespaces`), for events named before the rule
+ * "namespace = short id" (`kon-ecommerce` emits `shop:`). Renaming an event breaks every rule
+ * on it, so the kon keeps the name and the namespace is its own: a `kon-shop` does not get
+ * `shop:`. Set by the loader from every installed kon (`setKonEventNamespaceClaims`).
+ *
+ * The core names no kon here. Until 2026-12-21 it held this list itself (kon-ecommerce,
+ * kon-payments), and until 2026-12-07 the kons' subscriptions too; the kons declare both now.
+ */
+const claimedNamespaces = new Map<string, readonly string[]>();
+
+const NAMESPACE = /^[a-z][a-z0-9-]{0,39}$/;
+
+/** Every namespace a kon holds beyond its short id: the core's kons and what was claimed. */
+export function konEventNamespaceAliases(): ReadonlyMap<string, readonly string[]> {
+  return new Map([...Object.entries(CORE_KON_EVENT_NAMESPACES), ...claimedNamespaces]);
+}
+
+/**
+ * Takes the claims of every installed kon at once (`events.namespaces` of each kon.json) and says
+ * what it refused. A claim is refused, for every claimant, when two kons claim the same name, when
+ * it is the core's or reserved, or when it is another installed kon's short id: nobody gets a
+ * namespace that is in dispute, so no kon can take another's events by claiming its name.
+ */
+export function setKonEventNamespaceClaims(
+  claims: ReadonlyMap<string, unknown>,
+  installedIds: readonly string[] = [...claims.keys()]
+): string[] {
+  claimedNamespaces.clear();
+  const problems: string[] = [];
+  const shortIds = new Map(installedIds.map((id) => [shortId(id), id]));
+  const byName = new Map<string, string[]>();
+  for (const [konId, raw] of claims) {
+    if (raw === undefined) continue;
+    if (!Array.isArray(raw)) {
+      problems.push(`${konId}: events.namespaces must be a list of names; ignored`);
+      continue;
+    }
+    for (const name of raw) {
+      if (typeof name !== "string" || !NAMESPACE.test(name)) {
+        problems.push(`${konId}: events.namespaces "${String(name)}" is not a namespace; ignored`);
+        continue;
+      }
+      if (RESERVED_NAMESPACES.has(name) || name.startsWith("kitsuden")) {
+        problems.push(`${konId}: events.namespaces "${name}" is the core's; ignored`);
+        continue;
+      }
+      const owner = shortIds.get(name);
+      if (owner && owner !== konId) {
+        problems.push(`${konId}: events.namespaces "${name}" is ${owner}'s id; ignored`);
+        continue;
+      }
+      if (Object.values(CORE_KON_EVENT_NAMESPACES).some((list) => list.includes(name))) {
+        problems.push(`${konId}: events.namespaces "${name}" belongs to a core kon; ignored`);
+        continue;
+      }
+      const list = byName.get(name) ?? [];
+      if (!list.includes(konId)) list.push(konId);
+      byName.set(name, list);
+    }
+  }
+  for (const [name, kons] of byName) {
+    if (kons.length > 1) {
+      problems.push(
+        `events.namespaces "${name}" is claimed by ${kons.join(", ")}: none of them gets it`
+      );
+      continue;
+    }
+    const konId = kons[0]!;
+    claimedNamespaces.set(konId, [...(claimedNamespaces.get(konId) ?? []), name]);
+  }
+  return problems;
+}
 
 // Until 2026-12-07 two lists here named published kons: `DEFAULT_PUBLIC_EVENTS`
 // (`blog:post:published`) and `LEGACY_EVENT_GRANTS` (what kon-crm, kon-ecommerce, kon-members and
@@ -94,7 +164,7 @@ function shortId(konId: string): string {
 }
 
 function aliasOwner(namespace: string): string | null {
-  for (const [konId, list] of Object.entries(KON_EVENT_NAMESPACE_ALIASES)) {
+  for (const [konId, list] of konEventNamespaceAliases()) {
     if (list.includes(namespace)) return konId;
   }
   return null;
@@ -102,7 +172,7 @@ function aliasOwner(namespace: string): string | null {
 
 /** The namespaces a kon emits in. */
 export function konEventNamespaces(konId: string): string[] {
-  const own = [...(KON_EVENT_NAMESPACE_ALIASES[konId] ?? [])];
+  const own = [...(konEventNamespaceAliases().get(konId) ?? [])];
   const short = shortId(konId);
   const ownerOfShort = aliasOwner(short);
   if (!RESERVED_NAMESPACES.has(short) && (ownerOfShort === null || ownerOfShort === konId)) {
@@ -151,15 +221,10 @@ export function forgetKonEventSharing(konId: string): void {
   sharing.delete(konId);
 }
 
-/**
- * What `owner` shares. A kon that shares nothing (`events.public` and `events.subscribers` both
- * absent) gets what the core granted for it before kons declared it
- * (lib/kon-legacy-declarations.ts), so a new core with an old kon keeps its listeners hearing.
- */
+/** What `owner` shares: what it declared, and nothing when it declared nothing. */
 function sharedBy(owner: string): Pick<KonEventsDeclaration, "public" | "subscribers"> | undefined {
-  // `kon-blog` may also have been loaded as `blog`.
-  // No warning here: this also runs for an emitter that is not loaded at all.
-  return sharing.get(owner) ?? sharing.get(shortId(owner)) ?? LEGACY_KON_EVENTS[owner];
+  // A kon may also have been loaded by its short id.
+  return sharing.get(owner) ?? sharing.get(shortId(owner));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -252,5 +317,6 @@ export function bindKonEvents(
 /** For tests: forget every declaration and every logged refusal. */
 export function resetKonEventAccessForTests(): void {
   sharing.clear();
+  claimedNamespaces.clear();
   reported.clear();
 }

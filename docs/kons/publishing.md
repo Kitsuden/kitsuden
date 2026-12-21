@@ -49,8 +49,10 @@ Renaming one (kon-chat became kon-assistant in 2.0.0) takes:
   `migrations/history.json` whose `renamed` maps each applied migration to its old key
   (`"0000_initial.sql": "kon-chat/0000_initial.sql"`), so it does not run again; a migration that creates
   its row security policies again with the new short id; a legacy queue name drained for one version;
-- in the core: the old id in `RENAMED_KONS` (`apps/api/src/lib/installed-kons.ts`), so a
-  `kitsuden.kons.json` that still names it loads the new one; and a migration that renames what the core
+- in the kon, too: the old id in `formerIds` of its kon.json (`"formerIds": ["kon-chat"]`), so a
+  `kitsuden.kons.json` that still names it loads the new one (the core searches the old id's folders
+  for a kon.json that names it; until 2026-12-21 the core held the list itself);
+- in the core: a migration that renames what the core
   stores under the old id: `installed_kons`, `modules`, `kitsuden_migrations`, agents' scopes and tools,
   OAuth grants, toolsets, approval settings, queued jobs (see
   `apps/api/src/db/migrations/0101_kon_chat_renamed_to_assistant.sql`). Secrets a kon sealed are bound to

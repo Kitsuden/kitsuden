@@ -62,6 +62,7 @@ import { adminPromotionKon, promotionKon } from "../../apps/api/src/routes/promo
 import { queueKon } from "../../apps/api/src/routes/queue";
 import { recordHistoryKon } from "../../apps/api/src/routes/record-history";
 import { reportsKon } from "../../apps/api/src/routes/reports";
+import { teamKonsKon } from "../../apps/api/src/routes/team-kons";
 import { tracesKon } from "../../apps/api/src/routes/traces";
 import { kon as blocksKon } from "../../packages/core/blocks/index";
 import { kon as datasetsKon } from "../../packages/core/datasets/index";
@@ -101,6 +102,8 @@ const SDK_KONS: KonDefinition[] = [
   analyticsKon as unknown as KonDefinition,
   // Accounts at other services that kons use without seeing a credential (docs/connections.md).
   connectionsKon as unknown as KonDefinition,
+  // The kons the team works in, from their kon.json (`admin.team`), for the panel.
+  teamKonsKon as unknown as KonDefinition,
 ];
 
 interface MountedOp {

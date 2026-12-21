@@ -133,6 +133,7 @@ import { requestContextMiddleware, accessLogAndMetrics } from "./middleware/tele
 import { withTransactionalRLS } from "./middleware/transactional-rls";
 import { enrichUserContext } from "./middleware/user-context";
 import { requireOriginOnWrites } from "./middleware/write-origin";
+import { ACCOUNT_DELETION_ROUTE, accountDeletionRoutes } from "./routes/account-deletion";
 import { actionsRoutes } from "./routes/actions";
 import { adminRegistryRoutes } from "./routes/admin-registry";
 import { systemAdminRoutes } from "./routes/admin-system";
@@ -152,7 +153,6 @@ import {
 } from "./routes/analytics";
 import { apiKeysRoutes } from "./routes/api-keys";
 import { approvalsRoutes, proposalsRoutes } from "./routes/approvals";
-import { ACCOUNT_DELETION_ROUTE, accountDeletionRoutes } from "./routes/account-deletion";
 import { AUDIT_CHAIN_ROUTE, auditChainRoutes } from "./routes/audit-chain";
 import {
   AUTOMATION_ROUTE,
@@ -175,7 +175,7 @@ import {
   connectionsKon,
   connectionsRoutes,
 } from "./routes/connections";
-import { settingsRoutes, syncRoutes, dataSetsRoutes as dataSetsLiteRoutes } from "./routes/crud";
+import { settingsRoutes, dataSetsRoutes as dataSetsLiteRoutes } from "./routes/crud";
 import { explorerRoutes } from "./routes/data-explorer";
 import dataSourcesRoutes from "./routes/data-sources";
 import { docsRoutes } from "./routes/docs";
@@ -217,6 +217,7 @@ import { runsRoutes } from "./routes/runs";
 import { schemaIntrospectionRoutes } from "./routes/schema-introspection";
 import { systemRoutes } from "./routes/system";
 import { systemMapRoutes } from "./routes/system-map";
+import { teamKonsRoutes } from "./routes/team-kons";
 import { tracesRoutes } from "./routes/traces";
 // ── A1: problem+json errors and Idempotency-Key (own block) ──
 
@@ -1162,7 +1163,8 @@ app.route("/api/settings", settingsRoutes);
 app.route("/api/modules", modulesRoutes);
 // Admin artifacts of the kons (custom views, framework-agnostic).
 app.route("/api/kons", konAssetsRoutes);
-app.route("/api/sync", syncRoutes);
+// The kons the team works in, as their kon.json describes them (the panel's menu and home page).
+app.route("/api/team", teamKonsRoutes);
 app.route("/api/graphql", graphqlRoutes);
 app.use("/api/graph/*", withTransactionalRLS());
 console.log("  🕸️  Engine Graphify → /api/graph (auto relational APIs)");
