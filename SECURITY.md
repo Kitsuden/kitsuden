@@ -50,5 +50,6 @@ Dependency-Check run weekly. Details and how to run them yourself:
   to start in production with a known placeholder.
 - Connect the API with a non-superuser database role, or row-level security does not
   apply. The API checks this at startup.
-- Registration is closed by default in production. Set `KITSUDEN_SIGNUP=open` only if
+- Registration is closed by default in production. `KITSUDEN_SIGNUP=readers` lets readers create an
+  account by magic link only (role `user`, no password). Set `KITSUDEN_SIGNUP=open` only if
   you want public sign-up.
