@@ -9,6 +9,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Readers sign up by magic link: `KITSUDEN_SIGNUP=readers`.** A third sign-up mode for a
+  publication. A reader creates an account with a magic link (the address is proven by the click),
+  with the role `user`; password sign-up and the first social sign-in stay closed, so the team's
+  accounts are still made by an administrator. With kon-members the account is the reader's one
+  identity: membership, paywall, kon-payments and comments.
+
+- **`auth:user.created`**, the event kons hear when an account is created, however it was:
+  `{ userId, email, name, emailVerified }`, after the creation committed (docs/kons/events.md).
+
 - **Automation rules branch and wait.** A step may have an `id`; `core:branch` checks conditions
   on the event and on earlier steps' results (`steps.<id>.<path>`) and jumps forward to `then` or
   `else` (or `end`), and `core:wait` parks the rest of the rule on the new system queue
@@ -54,6 +63,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   they keep about the person (docs/kons/events.md).
 
 ### Changed
+
+- **No legacy sign-in limit for kon-members 2.0.0 and later.** The core kept kon-members' old
+  `/signin` limit for kons that did not declare it. kon-members 2.0.0 has no such route (its readers
+  sign in with the core's magic link), so the core no longer limits a path that answers 404 nor
+  warns at every start that it applies the kon's former rules. Older kon-members keep the brake.
 
 - **hono 5.** The API, the engine and the server package run on hono 5.0.3. What changed for
   kons: their router must be on the server's hono major, so `@kitsuden/kon-sdk` asks for `hono ^5`

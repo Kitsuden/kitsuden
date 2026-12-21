@@ -17,7 +17,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { hasOwnLimit } from "../../apps/api/src/lib/body-limit";
 import { reservableMountRoutes } from "../../apps/api/src/lib/deferred-kons";
 import { forgetKonHttp, konHttpProblem, registerKonHttp } from "../../apps/api/src/lib/kon-http";
-import { konRateLimitsWithLegacy } from "../../apps/api/src/lib/kon-legacy-declarations";
+import {
+  konRateLimitsWithLegacy,
+  legacyRateLimitsFor,
+} from "../../apps/api/src/lib/kon-legacy-declarations";
 import { ADMIN_ONLY_ROUTES, ruleFor } from "../../apps/api/src/middleware/auth-guard";
 
 afterEach(() => {
@@ -155,5 +158,17 @@ describe("kons published before they declared it", () => {
     ]);
     expect(konRateLimitsWithLegacy("kon-members", [own])).toEqual([own]);
     expect(konRateLimitsWithLegacy("kon-demo", undefined)).toEqual([]);
+  });
+
+  it("from kon-members 2.0.0 (no sign-in of its own) the core adds no limit to a route that is gone", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(konRateLimitsWithLegacy("kon-members", undefined, "1.0.4")).toHaveLength(1);
+    expect(konRateLimitsWithLegacy("kon-members", undefined, "2.0.0")).toEqual([]);
+    expect(konRateLimitsWithLegacy("kon-members", undefined, "2.1.0-beta.1")).toEqual([]);
+    expect(konRateLimitsWithLegacy("kon-members", undefined, "10.0.0")).toEqual([]);
+    // A version it cannot read keeps the brake.
+    expect(konRateLimitsWithLegacy("kon-members", undefined, "next")).toHaveLength(1);
+    expect(legacyRateLimitsFor("kon-members", "1.9.9")).toHaveLength(1);
+    expect(legacyRateLimitsFor("kon-members", "2.0.0")).toEqual([]);
   });
 });

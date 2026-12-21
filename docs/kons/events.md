@@ -34,6 +34,11 @@ to it stops firing, silently.
 The core's own events are listened to under dotted names: `entry.created`,
 `entry.updated`, `entry.deleted`, `post.published`.
 
+`auth:user.created` says an account exists, with `{ userId, email, name, emailVerified }`. It
+fires once per account, after the creation committed, whatever created it (sign-up, magic link,
+social sign-in). kon-members links the account to a member with it: by the address only when
+`emailVerified` is true, since a social provider may hand over an address nobody proved.
+
 `auth:user.deleted` says an account is gone, with `{ userId }` and nothing else.
 It fires once per account, after the deletion committed, whatever deleted it
 (`DELETE /api/admin/accounts/:id` or better-auth's own deletion). A kon that keeps
