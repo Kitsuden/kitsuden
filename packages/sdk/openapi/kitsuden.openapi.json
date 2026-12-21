@@ -25455,6 +25455,29 @@
                               }
                             ]
                           },
+                          "focalPoint": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "x",
+                                  "y"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Where smart crops centre (x, y between 0 and 1); null when none was set"
+                          },
                           "createdAt": {
                             "anyOf": [
                               {
@@ -25509,6 +25532,7 @@
                           "altText",
                           "caption",
                           "metadata",
+                          "focalPoint",
                           "createdAt",
                           "updatedAt",
                           "url"
@@ -27879,6 +27903,29 @@
                         }
                       ]
                     },
+                    "focalPoint": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number"
+                            },
+                            "y": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Where smart crops centre (x, y between 0 and 1); null when none was set"
+                    },
                     "createdAt": {
                       "anyOf": [
                         {
@@ -27933,6 +27980,7 @@
                     "altText",
                     "caption",
                     "metadata",
+                    "focalPoint",
                     "createdAt",
                     "updatedAt",
                     "url"
@@ -28250,7 +28298,7 @@
       "patch": {
         "operationId": "media.update-media",
         "summary": "Update media metadata",
-        "description": "Changes the editable fields only: altText, caption, filename and folderId (never the storage key or URL).",
+        "description": "Changes the editable fields only: altText, caption, filename, folderId and focalPoint ({x, y} between 0 and 1, or null to clear it); never the storage key or URL.",
         "tags": [
           "kon-media"
         ],
@@ -28303,6 +28351,32 @@
                     "type": [
                       "string",
                       "null"
+                    ]
+                  },
+                  "focalPoint": {
+                    "description": "The point smart crops keep in frame; null clears it. Transforms use it when the URL has no `fp`.",
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "description": "0-1, from the left edge"
+                          },
+                          "y": {
+                            "type": "number",
+                            "description": "0-1, from the top edge"
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "additionalProperties": {}
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   }
                 },
@@ -28409,6 +28483,29 @@
                         }
                       ]
                     },
+                    "focalPoint": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number"
+                            },
+                            "y": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Where smart crops centre (x, y between 0 and 1); null when none was set"
+                    },
                     "createdAt": {
                       "anyOf": [
                         {
@@ -28448,6 +28545,7 @@
                     "altText",
                     "caption",
                     "metadata",
+                    "focalPoint",
                     "createdAt",
                     "updatedAt"
                   ],

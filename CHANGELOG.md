@@ -9,6 +9,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Block fallback links and three more block types in the shared renderer.** A block may carry
+  `data.fallback = { label, url | null }`: a type the renderer does not draw now renders it as
+  `<p class="ks-fallback">` with a link (http(s) or relative only; the label alone otherwise)
+  instead of nothing, and is still reported in `unknownAll`. `spoiler` renders as
+  `<details class="ks-spoiler">` (escaped plain text, one paragraph per line); `bracket` and
+  `build` render as their fallback link (or their `title`/`url`) until components exist; `paywall`
+  is a cut marker and renders nothing.
+
+- **Focal point on the media item.** `PATCH /api/media/:id` accepts `focalPoint: { x, y }` (0-1)
+  or `null` to clear it, with the same permission as `altText`; `GET /api/media` and
+  `GET /api/media/:id` return `focalPoint` (or `null`). It is stored where
+  `POST /api/media/focal-point/:id` already stored it (`metadata.focalPoint`), which the transform
+  uses when the URL has no `fp`; an explicit `fp` still wins.
+
 - **Readers sign up by magic link: `KITSUDEN_SIGNUP=readers`.** A third sign-up mode for a
   publication. A reader creates an account with a magic link (the address is proven by the click),
   with the role `user`; password sign-up and the first social sign-in stay closed, so the team's
