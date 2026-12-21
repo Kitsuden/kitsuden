@@ -29,6 +29,7 @@ import { operations as queueOps, type QueueApi } from "./kons/queue";
 import { operations as recordHistoryOps, type RecordHistoryApi } from "./kons/record-history";
 import { operations as reportsOps, type ReportsApi } from "./kons/reports";
 import { operations as secretAccessOps, type SecretAccessApi } from "./kons/secret-access";
+import { operations as teamKonsOps, type TeamKonsApi } from "./kons/team-kons";
 import { operations as tracesOps, type TracesApi } from "./kons/traces";
 
 export * as Accounts from "./kons/accounts";
@@ -58,6 +59,7 @@ export * as Queue from "./kons/queue";
 export * as RecordHistory from "./kons/record-history";
 export * as Reports from "./kons/reports";
 export * as SecretAccess from "./kons/secret-access";
+export * as TeamKons from "./kons/team-kons";
 export * as Traces from "./kons/traces";
 
 /** Version of the Kitsuden API this client was generated from. */
@@ -124,6 +126,8 @@ export interface KitsudenKons {
   readonly reports: ReportsApi;
   /** kon-secret-access: Who opened which secret a kon sealed with ctx.secrets (for administrators). */
   readonly secretAccess: SecretAccessApi;
+  /** kon-team-kons: The kons the team (administrators and editors) works in, for the panel. */
+  readonly teamKons: TeamKonsApi;
   /** kon-traces: The glass box: one trace per request, in Postgres (administrators only). */
   readonly traces: TracesApi;
 }
@@ -157,5 +161,6 @@ export const KONS = {
   recordHistory: recordHistoryOps,
   reports: reportsOps,
   secretAccess: secretAccessOps,
+  teamKons: teamKonsOps,
   traces: tracesOps,
 } as const satisfies Record<string, Record<string, OperationInfo>>;

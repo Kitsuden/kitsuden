@@ -33,6 +33,7 @@ if TYPE_CHECKING:  # the kon modules are imported lazily, on first use of the at
     from .kons.record_history import AsyncRecordHistoryApi, RecordHistoryApi
     from .kons.reports import AsyncReportsApi, ReportsApi
     from .kons.secret_access import AsyncSecretAccessApi, SecretAccessApi
+    from .kons.team_kons import AsyncTeamKonsApi, TeamKonsApi
     from .kons.traces import AsyncTracesApi, TracesApi
 
 API_VERSION = "0.9.5-beta"
@@ -126,6 +127,7 @@ KONS: Tuple[Tuple[str, str, str, str], ...] = (
     ("record_history", "kon-record-history", "kitsuden._generated.kons.record_history", "RecordHistoryApi"),
     ("reports", "kon-reports", "kitsuden._generated.kons.reports", "ReportsApi"),
     ("secret_access", "kon-secret-access", "kitsuden._generated.kons.secret_access", "SecretAccessApi"),
+    ("team_kons", "kon-team-kons", "kitsuden._generated.kons.team_kons", "TeamKonsApi"),
     ("traces", "kon-traces", "kitsuden._generated.kons.traces", "TracesApi"),
 )
 """(attribute, kon id, module, sync class) of every kon; the async class is `Async` + the sync one."""
@@ -161,6 +163,7 @@ class GeneratedKons:
     record_history: RecordHistoryApi
     reports: ReportsApi
     secret_access: SecretAccessApi
+    team_kons: TeamKonsApi
     traces: TracesApi
 
 
@@ -194,4 +197,5 @@ class AsyncGeneratedKons:
     record_history: AsyncRecordHistoryApi
     reports: AsyncReportsApi
     secret_access: AsyncSecretAccessApi
+    team_kons: AsyncTeamKonsApi
     traces: AsyncTracesApi

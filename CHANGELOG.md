@@ -169,6 +169,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Two advisories in development dependencies.** `parse5` (through jsdom, the panel's test DOM) goes to 8.1.1 (GHSA-wp8c-jm64-5g84), and `mysql2`, an optional peer of drizzle-orm and better-auth that Kitsuden never uses (it runs on Postgres), to 3.25.0 or later (GHSA-f763-mv98-7rv9); with the override pnpm no longer installs it at all.
+
 - **`GET /api/version` said 0.9.0-beta in 0.9.5-beta.** `KITSUDEN_VERSION` in `@kitsuden/shared`
   was not bumped with the packages (nor the Inti reference responses), so Inti and kon `sdk`
   checks saw the wrong core. A release test now compares it with the root and API `package.json`.

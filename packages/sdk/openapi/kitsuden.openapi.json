@@ -125,6 +125,10 @@
       "description": "Who opened which secret a kon sealed with ctx.secrets (for administrators)."
     },
     {
+      "name": "kon-team-kons",
+      "description": "The kons the team (administrators and editors) works in, for the panel."
+    },
+    {
       "name": "kon-traces",
       "description": "The glass box: one trace per request, in Postgres (administrators only)."
     }
@@ -39642,6 +39646,181 @@
             "lang": "python",
             "label": "kitsuden (Python)",
             "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.reports.update_report(id=\"<id>\", body={})\nif res.ok:\n    print(res.data)"
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Not an MCP tool",
+            "label": "Not an MCP tool",
+            "color": "#6b7280"
+          }
+        ]
+      }
+    },
+    "/team/kons": {
+      "get": {
+        "operationId": "team-kons.team-kons",
+        "summary": "The kons the team works in",
+        "description": "Installed kons that answer now and declare `admin.team` in kon.json: name, icon, the panel's jump key and the home page count they offer.",
+        "tags": [
+          "kon-team-kons",
+          "kons"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kons": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "icon": {
+                            "type": "string"
+                          },
+                          "jump": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "label"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "name",
+                          "icon"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "kons"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`KITSUDEN_E_UNAUTHENTICATED`: Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`KITSUDEN_E_FORBIDDEN`: Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`KITSUDEN_E_RATE_LIMITED`: Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`KITSUDEN_E_INTERNAL`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-kitsuden-operation": {
+          "kon": "kon-team-kons",
+          "id": "team-kons",
+          "access": "session",
+          "scope": "kon:team-kons:team-kons",
+          "grantedBy": [
+            "kon:team-kons:team-kons",
+            "team-kons:*",
+            "admin"
+          ],
+          "roles": [
+            "admin",
+            "editor"
+          ],
+          "sensitive": false,
+          "readOnly": true,
+          "idempotent": true,
+          "errors": [
+            "KITSUDEN_E_UNAUTHENTICATED",
+            "KITSUDEN_E_FORBIDDEN",
+            "KITSUDEN_E_RATE_LIMITED",
+            "KITSUDEN_E_INTERNAL"
+          ],
+          "mcp": {
+            "excluded": "The panel's menu and home page: an agent finds the kons in GET /api/llms.txt and calls their own operations."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "@kitsuden/sdk",
+            "source": "import { createKitsuden } from \"@kitsuden/sdk\";\n\nconst kitsuden = createKitsuden(); // KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nconst res = await kitsuden.teamKons.teamKons();\nif (res.kind === \"ok\") console.log(res.data);"
+          },
+          {
+            "lang": "python",
+            "label": "kitsuden (Python)",
+            "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.team_kons.team_kons()\nif res.ok:\n    print(res.data)"
           }
         ],
         "x-badges": [
