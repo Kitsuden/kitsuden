@@ -4,6 +4,9 @@
   import { Castle, Plus } from "lucide-svelte";
   import { onMount } from "svelte";
 
+  import KonIcon from "$lib/components/KonIcon.svelte";
+  import { moduleStore } from "$lib/states/modules.svelte";
+
   const API_URL = import.meta.env.VITE_API_URL ?? "";
 
   interface Grimoire {
@@ -39,26 +42,11 @@
         activeGrimoire = settings.activeGrimoire || settings.activeTheme || null;
       }
     } catch (err) {
+      // No list made up here: the grimoires are whatever the API says, and an API that cannot
+      // say has none to show.
       console.error("Failed to fetch grimoires:", err);
-      grimoires = [
-        {
-          id: "grimoire-default",
-          name: "Default",
-          description: t("grimoiresView.basicCmsFunctionalityWithoutSpecialized"),
-          kons: { required: [], optional: [], installedCount: 0, enabledCount: 0 },
-        },
-        {
-          id: "grimoire-corporate",
-          name: "Corporate",
-          description: t("grimoiresView.enterpriseFeaturesWithCrmDocument"),
-          kons: {
-            required: ["kon-crm"],
-            optional: [],
-            installedCount: 0,
-            enabledCount: 0,
-          },
-        },
-      ];
+      grimoires = [];
+      toast.error(t("grimoiresView.failedToLoadGrimoires"));
     } finally {
       loading = false;
     }
@@ -104,27 +92,15 @@
 
   onMount(() => {
     fetchGrimoires();
+    // The kons' icons come from the module list (each kon's own, from its kon.json).
+    if (!moduleStore.loaded) void moduleStore.whenLoaded().catch(() => {});
   });
 
-  function getKonIcon(kon: string): string {
-    const icons: Record<string, string> = {
-      "kon-games": "🎮",
-      "kon-streamers": "📡",
-      "kon-platforms": "🖥️",
-      "kon-tags": "🏷️",
-      "kon-collections": "📚",
-      "kon-actions": "⚡",
-      "kon-academy-lms": "🎓",
-      "kon-booking": "📅",
-      "kon-directory": "👥",
-      "kon-dms": "📄",
-      "kon-blog": "📝",
-      "kon-crm": "💼",
-      "kon-media": "🖼️",
-      "kon-blocks": "🧱",
-      "kon-datasets": "🗂️",
-    };
-    return icons[kon] || "📦";
+  /** A kon's icon as the module list gives it; the generic one for a kon not installed. */
+  function konIcon(kon: string): string | undefined {
+    const bare = kon.replace(/^kon-/, "");
+    return moduleStore.modules.find((m) => m.key === kon || m.key.replace(/^kon-/, "") === bare)
+      ?.icon;
   }
 
   function getKonName(kon: string): string {
@@ -173,7 +149,7 @@
               <div class="grimoire-kons">
                 {#each kons.slice(0, 6) as kon}
                   <Badge>
-                    <span aria-hidden="true">{getKonIcon(kon)}</span>
+                    <span aria-hidden="true"><KonIcon name={konIcon(kon)} size={12} /></span>
                     {getKonName(kon)}
                   </Badge>
                 {/each}

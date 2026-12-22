@@ -9,6 +9,30 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **What a kon shares with others, declared in its kon.json.** Names that are not a kon's by its
+  id are now claimed by the kon instead of listed by the core (`lib/kon-declarations.ts`, read
+  from every installed kon at once before any loads):
+  - `"events": { "namespaces": ["shop"] }`: event namespaces beyond its short id.
+  - `"queues": { "formerNames": ["koe-*"], "coreQueues": ["kitsuden-embeddings"] }`: queue names
+    it used before the namespace rule, and the core queues it sends on among those the core opens
+    to kons.
+  - `"contracts": { "games": 2 }`: HTTP contracts `GET /api/version` announces while it is mounted.
+  - `"formerIds": ["kon-chat"]`: ids it had before a rename, so a kons file that still names the
+    old id loads it.
+  - `"schema": { "merge": false }`: its tables stay out of the core's merged schema.
+
+  A name two kons claim goes to neither, and no kon can claim the core's names or another
+  installed kon's id. `packages/schemas/kon-schema.json` documents each key.
+
+- **`GET /api/team/kons`** (administrators and editors): the installed kons that answer now and
+  declare `"admin": { "team": true }`, with their name, icon, jump key (`admin.jump`) and home page
+  count (`admin.count`, a GET under the kon's own mount). The panel's menu and home page read it,
+  so an editor sees those kons without reading `/api/modules`.
+
+- **`ctx.site.social()` for kons.** The site's social links as saved in the panel (network →
+  handle or address, as stored), read live with the same 30 s cache as `ctx.site.publicUrl()`.
+  The core gives the links no meaning; a kon that knows a network reads its key.
+
 - **Block fallback links and three more block types in the shared renderer.** A block may carry
   `data.fallback = { label, url | null }`: a type the renderer does not draw now renders it as
   `<p class="ks-fallback">` with a link (http(s) or relative only; the label alone otherwise)
@@ -76,12 +100,58 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `auth:user.deleted` with `{ userId }`, emitted once an account is deleted, so kons erase what
   they keep about the person (docs/kons/events.md).
 
+### Removed
+
+- **The rules the core held for kons that declared none** (`lib/kon-legacy-declarations.ts`): the
+  gates and own body limits of thirteen kons, the event grants of five and kon-members' old
+  sign-in limit, applied when a kon's kon.json said nothing. Every kon declares its own since
+  Kitsuden/kitsuden-kons#35 (2026-12-09). **Breaking with older kons:** a kon from before that
+  release gets no gate and shares no event; update the kons with the core. kon-academy-lms, which
+  dropped its own body limit, now gets the API-wide one, as its kon.json says.
+- **`COMMENTABLE_SUBJECTS`, `SUBJECT_TYPES`, `isSubjectType` and `commentableSubject` from
+  `@kitsuden/shared`.** What can be commented on is kon-comments' own vocabulary and lives in the
+  kon (`comments.subjects.ts`). **Breaking** for a kon-comments that still imports it from the core.
+- **`games` and `games-editorial` from `CONTRACTS` in `@kitsuden/shared`.** kon-games announces
+  them in its kon.json; `GET /api/version` answers the same as before while kon-games is mounted.
+
+- **The game-database and video clients in the core.** `services/igdb.ts`, `services/youtube.ts`
+  and the routes `POST /api/sync/igdb/search`, `POST /api/sync/igdb/import/:igdbId` (it only
+  answered 501) and `POST /api/sync/twitch/status` are removed, and with them the `sync` area of
+  agent permissions. Nothing in the core, the panel, the SDKs or the official kons called them.
+- **`GET /api/settings/social-live` and the Twitch client (`services/twitch.ts`).** Whether the
+  site's channel is live is answered by kon-streamers, at `GET /api/streamers/site-live`, with the
+  same body. **Breaking for a site that reads the old address:** point it at the new one and enable
+  kon-streamers; `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET` and the channel saved in General
+  settings stay as they are.
+
 ### Changed
 
-- **No legacy sign-in limit for kon-members 2.0.0 and later.** The core kept kon-members' old
-  `/signin` limit for kons that did not declare it. kon-members 2.0.0 has no such route (its readers
-  sign in with the core's magic link), so the core no longer limits a path that answers 404 nor
-  warns at every start that it applies the kon's former rules. Older kon-members keep the brake.
+- **The core names no kon from outside the core.** Three things that knew kons by name now read
+  them from each kon's `kon.json`:
+  - The kon registry (`services/module-registry.ts`) writes only the three kons the core ships
+    (media, datasets, blocks). The ten hand-written cards of outside kons are gone; an installed
+    kon's name, icon, tables and dependencies come from its manifest, as they already did for
+    every kon that had no card.
+  - The seed table of `kitsuden.config.ts` is gone. Whether an installed kon comes enabled the
+    first time is its manifest's `tier`: `essential` and `common` on, `specialized` off, no tier
+    falls through to `defaultEnabled`. **Behaviour change on a first install:** a `common` kon the
+    table did not list (kon-site, kon-comments, kon-ecommerce) now comes enabled. Kons the
+    `modules` table already knows keep what the panel says.
+  - "Can this kon be disabled?" (`GET /api/modules/:key/check`) finds the columns of other
+    enabled kons that point at it from the database's foreign keys, instead of a list of five
+    references typed by hand.
+
+  - Event namespaces, legacy queue names, the core queue kon-ingest sends on, the contracts of
+    `/api/version`, the kon-chat → kon-assistant rename and the kons that migrate themselves come
+    from each kon's kon.json (see Added).
+  - The panel's menu has no fixed Blog entry and its home page no fixed Posts count: a kon that
+    declares `admin.team` is in the menu (an editor's too) with its jump key, and its
+    `admin.count` is a tile. The grimoires page shows each kon's own icon and no made-up list of
+    grimoires when the API fails.
+  - The examples in the MCP tools and the authorization matrix's placeholder name core kons.
+
+  `tests/unit/core-is-agnostic.test.ts` keeps it that way: no file of the core names a kon from
+  outside it, and there is no list of exceptions.
 
 - **hono 5.** The API, the engine and the server package run on hono 5.0.3. What changed for
   kons: their router must be on the server's hono major, so `@kitsuden/kon-sdk` asks for `hono ^5`
@@ -98,6 +168,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `--rollback` and `--fake` are gone: the runner has no down migrations.
 
 ### Fixed
+
+- **Two advisories in development dependencies.** `parse5` (through jsdom, the panel's test DOM) goes to 8.1.1 (GHSA-wp8c-jm64-5g84), and `mysql2`, an optional peer of drizzle-orm and better-auth that Kitsuden never uses (it runs on Postgres), to 3.25.0 or later (GHSA-f763-mv98-7rv9); with the override pnpm no longer installs it at all.
 
 - **`GET /api/version` said 0.9.0-beta in 0.9.5-beta.** `KITSUDEN_VERSION` in `@kitsuden/shared`
   was not bumped with the packages (nor the Inti reference responses), so Inti and kon `sdk`

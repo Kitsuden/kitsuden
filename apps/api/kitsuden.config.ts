@@ -19,7 +19,7 @@
  *      lists come on and every other installed kon comes off (`*` = all of them). It is how a
  *      product compose (a CMS, a bot builder, an inbox) says what it is, with the same image.
  *   1. `enabled` of its entry in kitsuden.kons.json (`kitsuden kon add --enable`)
- *   2. the table below (BASE_FEATURE_KONS)
+ *   2. the `tier` of its manifest (see `seedFromTier`)
  *   3. `defaultEnabled` of its manifest
  *   4. off
  *
@@ -53,47 +53,32 @@ const CORE_KONS = [
  * Factory seed by TIER — only for kons that are INSTALLED.
  * ═══════════════════════════════════════════════════════════════
  *
- * The criterion is: does this serve anyone who installs the kon without knowing
- * anything about your use case? NOT "is it what I am building today?".
+ * The kon says which tier it is, in its own kon.json. This file names no kon from outside the
+ * core: a list of them here meant a core release for every new kon, and a core that knew about
+ * blogs, shops and tournaments (`tests/unit/core-is-agnostic.test.ts` keeps it that way).
  *
  * - essential  → on. Serves almost any project.
- * - common     → on. Not universal, but most real businesses want it
- *                (sales, shipping, payments).
+ * - common     → on. Not universal, but most real businesses want it.
  * - specialized → OFF. Specific vertical; enabled on purpose,
  *                never by surprise on first startup.
- *
- * A kon in this list that is not installed is not seeded.
+ * - no tier    → nothing to say: the manifest's `defaultEnabled` decides.
  */
-const BASE_FEATURE_KONS = [
-  { id: "kon-blocks", enabled: true }, // Content blocks (core) — used by the blog and any composed page.
-  // ── essential (ON) ──
-  { id: "kon-blog", enabled: true }, // Content + SEO/GEO. Almost every product wants a content layer.
-  { id: "kon-members", enabled: true }, // Reader/customer identity without a CMS account. Base for any paywall or audience.
-  // ── common (ON) ──
-  { id: "kon-newsletter", enabled: true }, // As soon as there is an audience, there are submissions. Composes with members.
-  { id: "kon-crm", enabled: true }, // Contacts and sales — a very widespread business need.
-  { id: "kon-payments", enabled: true }, // Monetization. Composes with members for paid memberships.
-  { id: "kon-analytics", enabled: true }, // Views per subject and day, without cookies: who reads what.
-  // ── specialized (OFF) ──
-  { id: "kon-booking", enabled: false },
-  { id: "kon-academy-lms", enabled: false },
-  { id: "kon-agile", enabled: false },
-  { id: "kon-conta", enabled: false },
-  { id: "kon-dms", enabled: false },
-  { id: "kon-directory", enabled: false },
-  { id: "kon-vlkr", enabled: false }, // Documents and OCR through vlkr (VLKR Studio, training).
-  { id: "kon-games", enabled: false },
-  { id: "kon-streamers", enabled: false },
-  { id: "kon-esports", enabled: false },
-  { id: "kon-broadcast", enabled: false },
-  { id: "kon-formulas", enabled: false },
-  { id: "kon-character-builder", enabled: false },
-  { id: "kon-wiki", enabled: false },
-  { id: "kon-maps", enabled: false },
-  { id: "kon-cardsim", enabled: false },
-  { id: "kon-tierlist", enabled: false },
-  { id: "kon-autobattler", enabled: false },
-];
+export function seedFromTier(tier: unknown): boolean | undefined {
+  if (tier === "essential" || tier === "common") return true;
+  if (tier === "specialized") return false;
+  return undefined;
+}
+
+const TIER_ORDER = ["essential", "common", "specialized"];
+
+/** The kons a manifest says it needs, as canonical ids. */
+function dependsOn(manifest: { dependencies?: unknown } | undefined): string[] {
+  const kons = (manifest?.dependencies as { kons?: unknown } | undefined)?.kons;
+  if (!Array.isArray(kons)) return [];
+  return kons
+    .filter((k): k is string => typeof k === "string")
+    .map((k) => (k.startsWith("kon-") ? k : `kon-${k}`));
+}
 
 // ═══════════════════════════════════════════════════════════════
 // INTERFACES
@@ -148,10 +133,11 @@ export function seedOf(
 
 function buildConfig(): KitsudenConfig {
   const profile = enabledKonsProfile();
-  const base = new Map(BASE_FEATURE_KONS.map((k) => [k.id, k.enabled]));
   const coreIds = new Set(CORE_KONS.map((k) => k.id));
 
   const features: KonRef[] = [];
+  const tierOf = new Map<string, string>();
+  const needs = new Map<string, string[]>();
   for (const kon of listInstalledKons()) {
     if (coreIds.has(kon.id)) continue;
     // Declared but not found on disk: not seeded (the loader
@@ -161,18 +147,36 @@ function buildConfig(): KitsudenConfig {
       kon.id,
       {
         declared: kon.declaredOne.enabled,
-        base: base.get(kon.id),
+        base: seedFromTier(kon.manifest?.tier),
         manifestDefault: kon.manifest?.defaultEnabled === true,
       },
       profile
     );
     features.push({ id: kon.id, enabled });
+    tierOf.set(kon.id, String(kon.manifest?.tier ?? ""));
+    needs.set(kon.id, dependsOn(kon.manifest));
   }
-  // The table's order first (it is the order in which the schemas are merged,
-  // and the one there was before), then the rest alphabetically.
-  const order = BASE_FEATURE_KONS.map((k) => k.id);
-  const position = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
-  features.sort((a, b) => position(a.id) - position(b.id) || a.id.localeCompare(b.id));
+  // This is the order in which the schemas are merged: a kon after the kons it depends on,
+  // and within that by tier, then alphabetically, so the order does not change between startups.
+  const rank = (id: string) => {
+    const at = TIER_ORDER.indexOf(tierOf.get(id) ?? "");
+    return at < 0 ? TIER_ORDER.length : at;
+  };
+  features.sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id));
+  const placed = new Set<string>();
+  const ordered: KonRef[] = [];
+  const place = (ref: KonRef, trail: Set<string>) => {
+    if (placed.has(ref.id) || trail.has(ref.id)) return; // already there, or a cycle
+    trail.add(ref.id);
+    for (const dep of needs.get(ref.id) ?? []) {
+      const other = features.find((f) => f.id === dep);
+      if (other) place(other, trail);
+    }
+    placed.add(ref.id);
+    ordered.push(ref);
+  };
+  for (const ref of features) place(ref, new Set());
+  features.splice(0, features.length, ...ordered);
 
   const allEnabled = [
     ...CORE_KONS.filter((g) => g.enabled).map((g) => g.id),
@@ -224,8 +228,5 @@ export function isKonEnabled(id: string): boolean {
 export function getKonConfig(id: string): KonRef | undefined {
   return config.core.find((g) => g.id === id) || config.features.find((g) => g.id === id);
 }
-
-/** The seed table, for whoever wants to show it (CLI, docs). */
-export const FACTORY_SEEDS = BASE_FEATURE_KONS;
 
 export default config;

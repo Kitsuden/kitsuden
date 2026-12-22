@@ -66,7 +66,11 @@ describe("core and grimoire are mutually exclusive", () => {
       categories.size,
       "no category was extracted from `module-registry.ts`. If the " +
         "format changed, this test would pass empty and guard nothing."
-    ).toBeGreaterThan(5);
+    ).toBeGreaterThanOrEqual(3);
+
+    // The registry writes only the kons the core ships (see core-is-agnostic.test.ts); every
+    // other kon gets its category from the `tier` of its own kon.json.
+    expect([...categories.keys()].sort()).toEqual(["kon-blocks", "kon-datasets", "kon-media"]);
   });
 
   it("no grimoire claims a core kon", () => {
@@ -101,13 +105,15 @@ describe("core and grimoire are mutually exclusive", () => {
     expect(problems, problems.join("\n\n")).toEqual([]);
   });
 
-  it("`kon-blog` is still core and nobody else's", () => {
+  it("`kon-blog` is nobody's", () => {
     /**
      * The specific case that was fixed, written separately so that if someone
      * puts blog in a grimoire again the message says exactly that instead of
      * a generic failure.
+     *
+     * Its category is no longer written in the core: the kon declares `tier: "essential"`,
+     * which the registry reads as `core`. What is checked here is the grimoires' side.
      */
-    expect(["core", "core-den"]).toContain(categories.get("kon-blog"));
 
     for (const dir of readdirSync(GRIMOIRES, { withFileTypes: true })) {
       if (!dir.isDirectory() || !dir.name.startsWith("grimoire-")) continue;

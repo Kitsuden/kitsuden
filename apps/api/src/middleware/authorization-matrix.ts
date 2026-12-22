@@ -349,7 +349,6 @@ export const DO_NOT_RUN_WITH_PERMISSION: string[] = [
   "DELETE /api/system",
   "POST /api/functions",
   "POST /api/actions",
-  "POST /api/sync",
   "POST /api/search/init",
   "POST /api/search/index",
   "POST /api/admin/vault",
@@ -361,9 +360,9 @@ export const DO_NOT_RUN_WITH_PERMISSION: string[] = [
 /** Placeholder value for each `:param` (same criterion as `scripts/smoke-routes.ts`). */
 const FILLER: Record<string, string> = {
   id: "00000000-0000-0000-0000-000000000000",
-  konId: "kon-blog",
-  kon: "kon-blog",
-  key: "kon-blog",
+  konId: "kon-media",
+  kon: "kon-media",
+  key: "kon-media",
   table: "media",
   tableName: "media",
   collection: "media",
@@ -536,7 +535,6 @@ const CORE_MATRIX: Record<string, Level> = {
 
   "GET /api/search/suggestions": "public",
   "GET /api/settings": "public",
-  "GET /api/settings/social-live": "public",
 
   "GET /api/swagger": "public",
   "GET /api/system/active-theme-config": "public",
@@ -736,6 +734,7 @@ const CORE_MATRIX: Record<string, Level> = {
   "GET /api/admin/agents/:id/chat/history": "admin",
   "GET /api/admin/agents/:id/logs": "admin",
   "GET /api/admin/agents/:id/notify": "admin",
+  "GET /api/team/kons": "staff",
   "GET /api/admin/agents/:id/scores": "admin",
   "GET /api/admin/agents/:id/stats": "admin",
   "GET /api/admin/agents/:id/traces": "admin",
@@ -979,9 +978,6 @@ const CORE_MATRIX: Record<string, Level> = {
   "POST /api/schema/refresh": "admin",
   "POST /api/search/index": "admin",
   "POST /api/search/init": "admin",
-  "POST /api/sync/igdb/import/:igdbId": "admin",
-  "POST /api/sync/igdb/search": "admin",
-  "POST /api/sync/twitch/status": "admin",
   "POST /api/system/grimoire-state": "admin",
   "POST /api/system/setup": "restricted", // public, but with users already created it answers 403
   "POST /api/v1/agents": "admin",

@@ -8,8 +8,9 @@
  *   - the rules apply at every mount given (current and former paths);
  *   - a mount that is not `/api/<segment>…` is refused, and a kon that is off is reserved only at
  *     mounts nobody serves, so its gates and own body limits cannot reach `/api` or a core route;
- *   - a kon with no `http` (published before kons declared it) gets the core's former rules, and
- *     kon-members its former magic-link limit (lib/kon-legacy-declarations.ts).
+ *   - a kon with no `http` gets no gate and the API-wide body limit. Until 2026-12-21 the core held
+ *     the rules of the kons published before they declared them (lib/kon-legacy-declarations.ts);
+ *     every kon declares its own since kitsuden-kons#35, and the core names no kon.
  */
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,10 +18,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { hasOwnLimit } from "../../apps/api/src/lib/body-limit";
 import { reservableMountRoutes } from "../../apps/api/src/lib/deferred-kons";
 import { forgetKonHttp, konHttpProblem, registerKonHttp } from "../../apps/api/src/lib/kon-http";
-import {
-  konRateLimitsWithLegacy,
-  legacyRateLimitsFor,
-} from "../../apps/api/src/lib/kon-legacy-declarations";
 import { ADMIN_ONLY_ROUTES, ruleFor } from "../../apps/api/src/middleware/auth-guard";
 
 afterEach(() => {
@@ -136,39 +133,19 @@ describe("mounts", () => {
   });
 });
 
-describe("kons published before they declared it", () => {
-  it("a kon with no http gets the gates the core held for it", () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+describe("a kon that declares no http", () => {
+  it("gets no gate and keeps the API-wide body limit: the core holds no rules by kon name", () => {
     registerKonHttp("kon-crm", ["/api/crm"], undefined);
+    expect(ruleFor(ADMIN_ONLY_ROUTES, "GET", "/api/crm/contacts")).toBeNull();
+    expect(hasOwnLimit("/api/crm/contacts")).toBe(false);
+  });
+
+  it("declares its gates itself, and they apply", () => {
+    registerKonHttp("kon-crm", ["/api/crm"], {
+      gates: [{ path: "/", role: "staff", pattern: "^/(?!public(/|$))" }],
+    });
     const rule = (m: string, p: string) => ruleFor(ADMIN_ONLY_ROUTES, m, p);
     expect(rule("GET", "/api/crm/contacts")?.role).toBe("staff");
     expect(rule("POST", "/api/crm/public/form")).toBeNull();
-  });
-
-  it("what a kon declares replaces them, even when it declares no gates", () => {
-    registerKonHttp("kon-crm", ["/api/crm"], {});
-    expect(ruleFor(ADMIN_ONLY_ROUTES, "GET", "/api/crm/contacts")).toBeNull();
-  });
-
-  it("kon-members keeps its magic-link limit unless it limits /signin itself", () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const own = { path: "/signin", limit: 3, window: 600 };
-    expect(konRateLimitsWithLegacy("kon-members", undefined)).toEqual([
-      expect.objectContaining({ path: "/signin", limit: 5, window: 3600, failClosed: true }),
-    ]);
-    expect(konRateLimitsWithLegacy("kon-members", [own])).toEqual([own]);
-    expect(konRateLimitsWithLegacy("kon-demo", undefined)).toEqual([]);
-  });
-
-  it("from kon-members 2.0.0 (no sign-in of its own) the core adds no limit to a route that is gone", () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(konRateLimitsWithLegacy("kon-members", undefined, "1.0.4")).toHaveLength(1);
-    expect(konRateLimitsWithLegacy("kon-members", undefined, "2.0.0")).toEqual([]);
-    expect(konRateLimitsWithLegacy("kon-members", undefined, "2.1.0-beta.1")).toEqual([]);
-    expect(konRateLimitsWithLegacy("kon-members", undefined, "10.0.0")).toEqual([]);
-    // A version it cannot read keeps the brake.
-    expect(konRateLimitsWithLegacy("kon-members", undefined, "next")).toHaveLength(1);
-    expect(legacyRateLimitsFor("kon-members", "1.9.9")).toHaveLength(1);
-    expect(legacyRateLimitsFor("kon-members", "2.0.0")).toEqual([]);
   });
 });

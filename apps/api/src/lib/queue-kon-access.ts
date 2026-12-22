@@ -9,9 +9,9 @@
  * scoped per kon, as events are (lib/kon-event-access.ts):
  *
  *   A KON'S NAMESPACE   `<short id>:` (`kon-crm` → `crm:sync`), `<kon id>:`
- *                       (`kon-crm:sync`), the event aliases
- *                       (`KON_EVENT_NAMESPACE_ALIASES`: `kon-ecommerce` → `shop:`)
- *                       and the legacy names in `KON_QUEUE_LEGACY_NAMES`.
+ *                       (`kon-crm:sync`), the event namespaces it claims
+ *                       (kon.json `events.namespaces`: `kon-ecommerce` → `shop:`)
+ *                       and the former names it claims (kon.json `queues.formerNames`).
  *   A PLAIN NAME        (`sync`, no namespace, owned by nobody) is MAPPED into
  *                       the kon's namespace: `handle("sync")` and
  *                       `dispatch("sync")` both use `crm:sync`. Jobs already
@@ -20,10 +20,10 @@
  *   HANDLE              only inside its namespace, and never a name the core or
  *                       another kon already handles.
  *   DISPATCH            inside its namespace; on another kon's queue only when
- *                       that kon opened it (`senders` in `handle`) or the core's
- *                       `LEGACY_QUEUE_GRANTS` list says so; never on a core queue
- *                       (`kitsuden-*`, `core:`, a queue the core handles) unless
- *                       `LEGACY_QUEUE_GRANTS` says so.
+ *                       that kon opened it (`senders` in `handle`); never on a core
+ *                       queue (`kitsuden-*`, `core:`, a queue the core handles),
+ *                       except one the core opens to kons (`KON_OPEN_CORE_QUEUES`)
+ *                       and the kon asks for in kon.json (`queues.coreQueues`).
  *
  * Refusals throw: a job that silently went nowhere would be lost work.
  *
@@ -54,7 +54,7 @@ import {
   type QueueHandler,
 } from "../../../../packages/engine/src/queue";
 
-import { KON_EVENT_NAMESPACE_ALIASES, konEventNamespaces } from "./kon-event-access";
+import { konEventNamespaceAliases, konEventNamespaces } from "./kon-event-access";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The kon scope: which kon's code is running
@@ -98,30 +98,105 @@ const RESERVED_QUEUE_NAMESPACES = new Set([
 ]);
 
 /**
- * Queue names the published kons used before the rule "namespace = short id"
- * (Kitsuden/kitsuden-kons). They keep their names, so jobs already queued
- * under them keep running, and the name belongs to that kon. `*` at the end is
- * a prefix. New queues go in `<short id>:`.
+ * Core queues that a kon took over when a feature left the core. A kon may claim one as a former
+ * name (`queues.formerNames`); no other `kitsuden-*` name can be claimed.
  */
-export const KON_QUEUE_LEGACY_NAMES: Readonly<Record<string, readonly string[]>> = {
-  // kon-chat's channel turns; kon-assistant (its new id, 2.0) takes them on `assistant:channel-turns`
-  // and keeps draining the old name for one version. Remove in kon-assistant 3.0.
-  "kon-assistant": ["chat-channel-turns"],
-  "kon-ingest": ["kitsuden-ingest"],
-  "kon-koe": ["koe-*"],
-};
+export const HANDED_OVER_CORE_QUEUES: readonly string[] = ["kitsuden-ingest"];
 
 /**
- * Queues a published kon queues jobs on without owning them, by kon. The core
- * allows these so the kons keep working; an entry can go once the owner opens
- * the queue with `senders` (or, for a core queue, the core offers an API).
+ * Core queues a kon may queue jobs on when its kon.json asks for them (`queues.coreQueues`):
+ * `kitsuden-embeddings` embeds the columns of a row, as `defineModel` queues it.
  */
-export const LEGACY_QUEUE_GRANTS: Readonly<Record<string, readonly string[]>> = {
-  // The embedding of each chunk, as defineModel queues it, on a core queue: it goes when the core
-  // offers kons an API for it. (kon-koe and kon-assistant were here until 2026-12-07: each opens
-  // its queue to the other with `senders`.)
-  "kon-ingest": ["kitsuden-embeddings"],
-};
+export const KON_OPEN_CORE_QUEUES: readonly string[] = ["kitsuden-embeddings"];
+
+/**
+ * What each installed kon claims in kon.json `queues`, as accepted by
+ * `setKonQueueClaims`:
+ *
+ *   formerNames  names it used before the rule "namespace = short id" (`koe-*`, `*` at the end is
+ *                a prefix). They keep their names, so jobs already queued under them keep
+ *                running, and the name belongs to that kon. New queues go in `<short id>:`.
+ *   coreQueues   core queues from `KON_OPEN_CORE_QUEUES` it queues jobs on.
+ *
+ * Until 2026-12-21 the core held both lists itself, by kon id.
+ */
+const claimedFormerNames = new Map<string, readonly string[]>();
+const claimedCoreQueues = new Map<string, readonly string[]>();
+
+const FORMER_NAME = /^[a-z][a-z0-9_.-]{1,80}\*?$/;
+
+/** `a` and `b` (each a name or a prefix ending in `*`) can name the same queue. */
+function overlap(a: string, b: string): boolean {
+  const base = (p: string) => (p.endsWith("*") ? p.slice(0, -1) : p);
+  if (a.endsWith("*") && b.startsWith(base(a))) return true;
+  if (b.endsWith("*") && a.startsWith(base(b))) return true;
+  return a === b;
+}
+
+/**
+ * Takes the `queues` section of every installed kon at once and says what it refused. A former
+ * name is refused, for every claimant, when two kons claim names that overlap, when it has a
+ * namespace (`x:`), or when it is a core name (`kitsuden-*`) the core did not hand over.
+ */
+export function setKonQueueClaims(claims: ReadonlyMap<string, unknown>): string[] {
+  claimedFormerNames.clear();
+  claimedCoreQueues.clear();
+  const problems: string[] = [];
+  const candidates: Array<{ konId: string; name: string }> = [];
+  for (const [konId, raw] of claims) {
+    if (raw === undefined) continue;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      problems.push(`${konId}: queues must be an object; ignored`);
+      continue;
+    }
+    const { formerNames, coreQueues, ...rest } = raw as Record<string, unknown>;
+    if (Object.keys(rest).length) {
+      problems.push(`${konId}: queues has unknown keys: ${Object.keys(rest).join(", ")}`);
+    }
+    for (const name of Array.isArray(formerNames)
+      ? formerNames
+      : formerNames
+        ? [formerNames]
+        : []) {
+      if (typeof name !== "string" || !FORMER_NAME.test(name)) {
+        problems.push(
+          `${konId}: queues.formerNames "${String(name)}" is not a queue name; ignored`
+        );
+      } else if (name.startsWith("kitsuden") && !HANDED_OVER_CORE_QUEUES.includes(name)) {
+        problems.push(
+          `${konId}: queues.formerNames "${name}" is one of the core's queues; ignored`
+        );
+      } else {
+        candidates.push({ konId, name });
+      }
+    }
+    for (const name of Array.isArray(coreQueues) ? coreQueues : coreQueues ? [coreQueues] : []) {
+      if (typeof name !== "string" || !KON_OPEN_CORE_QUEUES.includes(name)) {
+        problems.push(
+          `${konId}: queues.coreQueues "${String(name)}" is not a core queue open to kons; ignored`
+        );
+        continue;
+      }
+      claimedCoreQueues.set(konId, [...(claimedCoreQueues.get(konId) ?? []), name]);
+    }
+  }
+  for (const { konId, name } of candidates) {
+    const rivals = candidates.filter((c) => c.konId !== konId && overlap(c.name, name));
+    if (rivals.length) {
+      problems.push(
+        `${konId}: queues.formerNames "${name}" overlaps ${rivals.map((r) => `${r.konId}'s "${r.name}"`).join(", ")}: none of them gets it`
+      );
+      continue;
+    }
+    claimedFormerNames.set(konId, [...(claimedFormerNames.get(konId) ?? []), name]);
+  }
+  return problems;
+}
+
+/** The former names a kon holds. */
+function formerNamesOf(konId: string): readonly string[] {
+  return claimedFormerNames.get(konId) ?? [];
+}
 const VALID_NAME = /^[A-Za-z0-9_.:-]{1,120}$/;
 
 function shortId(konId: string): string {
@@ -147,7 +222,7 @@ function namespaceOf(name: string): string | null {
 }
 
 function legacyOwner(name: string): string | null {
-  for (const [konId, list] of Object.entries(KON_QUEUE_LEGACY_NAMES)) {
+  for (const [konId, list] of claimedFormerNames) {
     if (matches(list, name)) return konId;
   }
   return null;
@@ -156,7 +231,7 @@ function legacyOwner(name: string): string | null {
 /** The kon a `<ns>:` namespace belongs to: `kon-<id>:`, an event alias, else `kon-<ns>`. */
 function namespaceOwner(ns: string): string {
   if (ns.startsWith("kon-")) return ns;
-  for (const [konId, list] of Object.entries(KON_EVENT_NAMESPACE_ALIASES)) {
+  for (const [konId, list] of konEventNamespaceAliases()) {
     if (list.includes(ns)) return konId;
   }
   return `kon-${ns}`;
@@ -250,7 +325,7 @@ function reportOnce(key: string, message: string): void {
 function namespacesText(konId: string): string {
   return konQueueNamespaces(konId)
     .map((ns) => `${ns}:`)
-    .concat(KON_QUEUE_LEGACY_NAMES[konId] ?? [])
+    .concat(formerNamesOf(konId))
     .join(", ");
 }
 
@@ -354,7 +429,7 @@ export function checkKonDispatch(konId: string | undefined, name: string): strin
   }
   const verdict = classify(konId, name);
   if (verdict.kind === "own") return verdict.queue;
-  if (matches(LEGACY_QUEUE_GRANTS[konId], verdict.queue)) return verdict.queue;
+  if (matches(claimedCoreQueues.get(konId), verdict.queue)) return verdict.queue;
   if (verdict.kind === "kon") {
     const holder = owners.get(verdict.queue);
     if (holder?.konId === verdict.owner && senderMatches(holder.senders, konId)) {
@@ -413,5 +488,7 @@ export function installKonQueueGuard(): void {
 /** For tests: forget who handles what and every logged notice. */
 export function resetKonQueueAccessForTests(): void {
   owners.clear();
+  claimedFormerNames.clear();
+  claimedCoreQueues.clear();
   reported.clear();
 }

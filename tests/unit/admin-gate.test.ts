@@ -74,7 +74,6 @@ describe("ruleFor", () => {
   it("does not touch what the public site uses", () => {
     for (const [m, p] of [
       ["GET", "/api/settings"],
-      ["GET", "/api/settings/social-live"],
       ["GET", "/api/data-sets/slug/x"],
       ["GET", "/api/blog"],
       ["GET", "/api/blog/my-post"],

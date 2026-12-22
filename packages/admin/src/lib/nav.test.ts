@@ -42,7 +42,7 @@ describe("sidebar groups", () => {
     expect(groups.map((g) => g.id)).toEqual(["home", "data", "agents", "platform", "settings"]);
     expect(ids(admin())).toEqual({
       home: ["home"],
-      data: ["datasets", "models", "media", "pages", "blog"],
+      data: ["datasets", "models", "media", "pages"],
       agents: ["approvals", "agents", "activity", "connections"],
       platform: ["kons", "actions", "brain", "vault", "health"],
       settings: ["settings"],
@@ -62,8 +62,8 @@ describe("sidebar groups", () => {
   });
 
   it("a disabled kon has no entry", () => {
-    const off = admin({ activeKon: (key) => key !== "kon-blog" && key !== "kon-datasets" });
-    expect(ids(off).data).toEqual(["models", "media", "pages"]);
+    const off = admin({ activeKon: (key) => key !== "kon-media" && key !== "kon-datasets" });
+    expect(ids(off).data).toEqual(["models", "pages"]);
   });
 
   it("every installed kon that is not core goes under Apps, generic or with its own screens", () => {
@@ -73,7 +73,6 @@ describe("sidebar groups", () => {
         { key: "kon-directory", name: "Employee Directory", category: "grimoire" },
         { key: "kon-tierlist", name: "Tier lists", icon: "Trophy", category: "optional" },
         { key: "kon-webhooks", name: "Webhooks", category: "core" },
-        { key: "kon-blog", name: "Blog", category: "core" },
         { key: "kon-search", name: "Search", category: "core" },
         { key: "kon-themes", name: "Themes", category: "grimoire-core" },
         { key: "kon-off", name: "Off" },
@@ -91,14 +90,7 @@ describe("sidebar groups", () => {
       "settings",
     ]);
     // A core kon stays where it was: Data when the panel draws it, Apps when it has screens.
-    expect(ids(ctx).data).toEqual([
-      "datasets",
-      "models",
-      "media",
-      "pages",
-      "blog",
-      "kon:kon-search",
-    ]);
+    expect(ids(ctx).data).toEqual(["datasets", "models", "media", "pages", "kon:kon-search"]);
     expect(ids(ctx).apps).toEqual([
       "kon:kon-directory",
       "kon:kon-roastery",
@@ -120,15 +112,57 @@ describe("sidebar groups", () => {
     const editor = admin({ isAdmin: false, isStaff: true, activeKon: () => false });
     expect(ids(editor)).toEqual({
       home: ["home"],
-      data: ["models", "media", "pages", "blog"],
+      data: ["models", "media", "pages"],
       agents: ["approvals", "connections"],
     });
+  });
+
+  it("an editor's apps are the kons that declare the team works in them", () => {
+    const editor = admin({
+      isAdmin: false,
+      isStaff: true,
+      activeKon: () => false,
+      team: [
+        { key: "kon-roastery", name: "Roastery", icon: "Coffee", jump: "r" },
+        { key: "kon-media", name: "Media", icon: "ImageIcon" },
+      ],
+    });
+    expect(ids(editor).apps).toEqual(["kon:kon-roastery"]);
+    const entry = buildNav(editor).find((g) => g.id === "apps")!.entries[0]!;
+    expect(entry).toMatchObject({ path: "/g/kon-roastery", label: "Roastery", staff: true });
+    // A visitor's account (no team) gets no kon from the list.
+    expect(buildNav({ ...editor, isStaff: false }).some((g) => g.id === "apps")).toBe(false);
+  });
+
+  it("a kon's jump key comes from its kon.json, and gives way to the panel's own letters", () => {
+    const ctx = admin({
+      kons: [
+        { key: "kon-roastery", name: "Roastery" },
+        { key: "kon-tasting", name: "Tasting" },
+        { key: "kon-cups", name: "Cups" },
+      ],
+      team: [
+        { key: "kon-roastery", name: "Roastery", icon: "Coffee", jump: "q" },
+        // "d" is Datasets'; "q" is taken by the kon listed before it
+        { key: "kon-tasting", name: "Tasting", icon: "Coffee", jump: "d" },
+        { key: "kon-cups", name: "Cups", icon: "Coffee", jump: "q" },
+      ],
+    });
+    const targets = jumpTargets(buildNav(ctx));
+    expect(targets.get("q")?.path).toBe("/g/kon-cups");
+    expect(targets.get("d")?.path).toBe("/datasets");
+    const apps = buildNav(ctx).find((g) => g.id === "apps")!.entries;
+    expect(apps.map((e) => [e.id, e.jump ?? null])).toEqual([
+      ["kon:kon-cups", "q"],
+      ["kon:kon-roastery", null],
+      ["kon:kon-tasting", null],
+    ]);
   });
 
   it("the entry of a sub-page is the longest match", () => {
     const groups = buildNav(admin());
     expect(currentEntry(groups, "/datasets/abc/entries/1")?.id).toBe("datasets");
-    expect(currentEntry(groups, "/g/kon-blog/posts")?.id).toBe("blog");
+    expect(currentEntry(groups, "/g/kon-blocks/pages/1")?.id).toBe("pages");
     expect(currentEntry(groups, "/agents/42")?.id).toBe("agents");
     expect(currentEntry(groups, "/")?.id).toBe("home");
     expect(currentEntry(groups, "/nowhere")).toBeUndefined();
@@ -220,7 +254,7 @@ describe("command palette", () => {
       shortcut: "g d",
       description: "shell.groupData",
     });
-    expect(items).toHaveLength(16);
+    expect(items).toHaveLength(15);
   });
 
   it("New … for a dataset, an entry per dataset, a record per model and an agent", () => {

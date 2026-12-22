@@ -122,7 +122,7 @@ export const DOMAIN_TOOL_DEFINITIONS: ToolDefinition[] = [
       type: "object",
       properties: {
         kon: string(
-          "Optional. Kon id from the index (`blog` or `kon-blog`; several: `blog,esports`): returns only its routes."
+          "Optional. Kon id from the index (`media` or `kon-media`; several: `media,datasets`): returns only its routes."
         ),
       },
       additionalProperties: false,

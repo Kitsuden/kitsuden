@@ -16,8 +16,8 @@ A kon's queue names start with one of:
 | -------------- | ------------------- | -------------------------------------------------------------------- |
 | `<short id>:`  | `crm:sync`          | The recommended form.                                                |
 | `<kon id>:`    | `kon-crm:sync`      | The form older docs showed; still the kon's own.                     |
-| An event alias | `shop:` (ecommerce) | The kons in `KON_EVENT_NAMESPACE_ALIASES` keep their alias here too. |
-| A legacy name  | `koe-inbound`       | Only the names in `KON_QUEUE_LEGACY_NAMES` (see below).              |
+| An event alias | `shop:` (ecommerce) | What the kon claims in kon.json `events.namespaces` is its here too. |
+| A legacy name  | `koe-inbound`       | What the kon claims in kon.json `queues.formerNames` (see below).    |
 
 `core:`, `kitsuden:`, `system:`, `kon:`, `agent:`, `email:`, `mail:` and
 `auth:`, and every `kitsuden-*` name, belong to the core.
@@ -97,16 +97,21 @@ What they handle, and where they queue jobs that are not theirs:
 | `kon-assistant` | `assistant:channel-turns` (open to `"*"`), `chat-channel-turns` (kon-chat's legacy name, drained until 3.0), `assistant:resumed`, `assistant:knowledge-move` | `koe-bot-replies`, the `replyQueue` koe names in a turn                             |
 | `kon-ingest`    | `kitsuden-ingest` (legacy, though it looks core)                                                                                                             | `kitsuden-embeddings` (core)                                                        |
 
-The legacy names are in `KON_QUEUE_LEGACY_NAMES` (`apps/api/src/lib/queue-kon-access.ts`):
-a name is ownership, so the core keeps that list and no kon can claim one by itself. The
-cross-kon jobs pass because the owner opens its queue: kon-assistant opens
+Each kon claims its legacy names in its kon.json, `"queues": { "formerNames": ["koe-*"] }`
+(a trailing `*` is a prefix). A name is ownership, so the core settles every installed kon's
+claims at once (`setKonQueueClaims`, `apps/api/src/lib/queue-kon-access.ts`): names that
+overlap between two kons go to neither, a name with a namespace (`x:`) is refused, and a core
+name (`kitsuden-*`) only goes to a kon when the core handed it over (`HANDED_OVER_CORE_QUEUES`:
+`kitsuden-ingest`). A kon queues on a core queue only when the core opens it to kons
+(`KON_OPEN_CORE_QUEUES`: `kitsuden-embeddings`) and its kon.json asks for it
+(`"coreQueues": ["kitsuden-embeddings"]`). Until 2026-12-21 the core held both lists by kon id.
+The cross-kon jobs pass because the owner opens its queue: kon-assistant opens
 `assistant:channel-turns` and kon-chat's `chat-channel-turns` with `senders: ["*"]`, and kon-koe
-opens `koe-bot-replies` with `senders: ["kon-assistant", "kon-chat"]`. Until 2026-12-07 the
-core's `LEGACY_QUEUE_GRANTS` also granted those two; it keeps only kon-ingest's, a core queue.
+opens `koe-bot-replies` with `senders: ["kon-assistant", "kon-chat"]`.
 No other published kon uses the queue. What is left:
 
-- once no kon-koe older than 0.1.1 is left, `chat-channel-turns` goes from
-  `KON_QUEUE_LEGACY_NAMES`. A kon other than koe that wants channel bots opens its reply queue
+- once no kon-koe older than 0.1.1 is left, kon-assistant drops `chat-channel-turns` from its
+  `queues.formerNames`. A kon other than koe that wants channel bots opens its reply queue
   with `senders: ["kon-assistant"]`.
 - kon-ingest: queue embeddings through a core API instead of
   `kitsuden-embeddings`, and move to `ingest:documents`. Until then, its jobs

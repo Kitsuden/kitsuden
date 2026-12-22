@@ -316,7 +316,6 @@ export const ADMIN_ONLY_ROUTES: GateRule[] = [
   // administrator's; an agent, only with the scopes of each operation (reports:read / reports:write).
   { prefix: "/api/reports" },
   { prefix: "/api/brain" },
-  { prefix: "/api/sync" },
   { prefix: "/api/graphql" },
   { prefix: "/api/datasets/batch" },
   { prefix: "/api/settings", methods: WRITE },

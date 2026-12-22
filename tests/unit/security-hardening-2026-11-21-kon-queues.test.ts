@@ -26,6 +26,7 @@ import {
   outsideKonScope,
   resetKonQueueAccessForTests,
   runAsKon,
+  setKonQueueClaims,
 } from "../../apps/api/src/lib/queue-kon-access";
 import {
   configureQueue,
@@ -67,6 +68,15 @@ beforeAll(() => {
 beforeEach(() => {
   dispatched.length = 0;
   resetKonQueueAccessForTests();
+  // What kon-koe, kon-assistant and kon-ingest declare in their kon.json (`queues`): the core holds
+  // no list of them since 2026-12-21.
+  setKonQueueClaims(
+    new Map([
+      ["kon-koe", { formerNames: ["koe-*"] }],
+      ["kon-assistant", { formerNames: ["chat-channel-turns"] }],
+      ["kon-ingest", { formerNames: ["kitsuden-ingest"], coreQueues: ["kitsuden-embeddings"] }],
+    ])
+  );
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 

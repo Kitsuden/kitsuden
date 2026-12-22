@@ -15,6 +15,9 @@ function createMockFn(defaultImpl?: (...args: any[]) => any) {
   (fn as any).mockResolvedValue = (v: any) => {
     impl = () => Promise.resolve(v);
   };
+  (fn as any).mockImplementation = (next: (...args: any[]) => any) => {
+    impl = next;
+  };
   return fn as any;
 }
 
@@ -28,6 +31,7 @@ mock.module("../db", () => ({
 mock.module("drizzle-orm", () => ({
   sql: Object.assign((strings: TemplateStringsArray, ...values: any[]) => ({ strings, values }), {
     raw: (s: string) => ({ raw: s }),
+    join: (parts: any[]) => ({ joined: parts }),
   }),
 }));
 
@@ -100,35 +104,56 @@ describe("checkCanDisable", () => {
     expect(result.canDisable).toBe(true);
   });
 
-  it("blocks disabling when a referenced-by kon is enabled and has data", async () => {
-    // Find a kon that is referenced by another
-    const referenced = KON_REGISTRY.find((g) => g.referencedBy.length > 0);
-    if (!referenced) {
-      console.warn("No referenced kon found, skipping");
-      return;
-    }
-    const ref = referenced.referencedBy[0];
-    dbExecute.mockResolvedValue({ rows: [{ cnt: 5 }] });
+  /**
+   * The references are no longer a hand-written list of kons: they are the foreign keys the
+   * database reports. The catalog query is the tagged `sql`; the row counts are `sql.raw`.
+   */
+  function databaseWith(foreignKeys: any[], count: number) {
+    dbExecute.mockImplementation((query: any) =>
+      Promise.resolve({ rows: "raw" in query ? [{ cnt: count }] : foreignKeys })
+    );
+  }
+  const pointsAtMedia = [
+    { source_table: "pages", source_column: "cover_id", target_table: "media" },
+  ];
 
-    const enabled = new Set([ref.kon]);
-    const result = await checkCanDisable(referenced.key, enabled);
+  it("blocks disabling when a foreign key of an enabled kon points here and has data", async () => {
+    databaseWith(pointsAtMedia, 5);
+    const result = await checkCanDisable("kon-media", new Set(["kon-blocks"]));
     expect(result.canDisable).toBe(false);
-    expect(result.blockers.length).toBeGreaterThan(0);
-    expect(result.blockers[0].kon).toBe(ref.kon);
+    expect(result.blockers[0]).toMatchObject({
+      kon: "kon-blocks",
+      table: "pages",
+      column: "cover_id",
+      rowCount: 5,
+    });
   });
 
-  it("allows disabling when referenced-by table has no data", async () => {
-    const referenced = KON_REGISTRY.find((g) => g.referencedBy.length > 0);
-    if (!referenced) {
-      console.warn("No referenced kon found, skipping");
-      return;
-    }
-    const ref = referenced.referencedBy[0];
-    dbExecute.mockResolvedValue({ rows: [{ cnt: 0 }] });
-
-    const enabled = new Set([ref.kon]);
-    const result = await checkCanDisable(referenced.key, enabled);
+  it("allows disabling when the referencing column has no data", async () => {
+    databaseWith(pointsAtMedia, 0);
+    const result = await checkCanDisable("kon-media", new Set(["kon-blocks"]));
     expect(result.canDisable).toBe(true);
+  });
+
+  it("ignores a foreign key whose kon is not enabled", async () => {
+    databaseWith(pointsAtMedia, 5);
+    const result = await checkCanDisable("kon-media", new Set());
+    expect(result.canDisable).toBe(true);
+  });
+
+  it("ignores a foreign key from a table no enabled kon owns", async () => {
+    databaseWith([{ source_table: "elsewhere", source_column: "x", target_table: "media" }], 5);
+    const result = await checkCanDisable("kon-media", new Set(["kon-blocks"]));
+    expect(result.blockers.filter((b) => b.table === "elsewhere")).toEqual([]);
+  });
+
+  it("warns, and does not block, when the catalog cannot be read", async () => {
+    dbExecute.mockImplementation((query: any) =>
+      "raw" in query ? Promise.resolve({ rows: [{ cnt: 0 }] }) : Promise.reject(new Error("no"))
+    );
+    const result = await checkCanDisable("kon-media", new Set(["kon-blocks"]));
+    expect(result.canDisable).toBe(true);
+    expect(result.warnings.join(" ")).toContain("foreign keys");
   });
 
   it("blocks disabling when a dependency kon is enabled and has data", async () => {

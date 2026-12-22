@@ -32,12 +32,14 @@ Public, no session, no deployment details:
 - `version`: semver of the API (the version constant in
   `packages/shared/src/contracts.ts`; keep it equal to `version` in
   `apps/api/package.json` and in the root `package.json`).
-- `contracts`: **major** version (an integer) of each contract, from
-  `CONTRACTS` in the same file. Only the contracts this installation actually
-  **serves** appear: with `kon-blocks` disabled there is no `page-builder`,
-  and with `kon-games` disabled there is no `games` or `games-editorial` (the
-  contract → kon map is `CONTRACT_KON` in `apps/api/src/routes/version.ts`;
-  the Inti adapter keeps a copy to say which kon to enable).
+- `contracts`: **major** version (an integer) of each contract: the core's from
+  `CONTRACTS` in the same file, a kon's from its kon.json (`"contracts": { "games": 2 }`).
+  Only the contracts this installation actually **serves** appear: with `kon-blocks`
+  disabled there is no `page-builder`, and with `kon-games` disabled there is no `games` or
+  `games-editorial` (the core's contract → kon map is `CONTRACT_KON` in
+  `apps/api/src/routes/version.ts`; a kon's contracts are its own; the Inti adapter keeps a
+  copy to say which kon to enable). A contract name two kons announce, or one the core
+  announces, is not announced for a kon.
 - `sdk`: the version of the code contracts, currently `{ "kons": 1 }`: the kon
   SDK, which a kon declares in its `sdk` field.
 

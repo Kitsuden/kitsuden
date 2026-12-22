@@ -274,16 +274,8 @@ export type {
   DatasetReader,
 } from "./dataset-catalog";
 
-// ═══════════════════════════════════════════════════════════════════════════
-// COMMENTS - what can be commented on, declared in one place
-// ═══════════════════════════════════════════════════════════════════════════
-export {
-  COMMENTABLE_SUBJECTS,
-  SUBJECT_TYPES,
-  isSubjectType,
-  commentableSubject,
-} from "./comment-subjects";
-export type { CommentableSubject, SubjectType } from "./comment-subjects";
+// What can be commented on is kon-comments' own vocabulary (kons/kon-comments/comments.subjects.ts):
+// the core held it until 2026-12-21 and named the blog's and the wiki's tables.
 
 // Public site addresses: everything path-based, games at /<game>/ and their wiki at /<game>/wiki/
 export {

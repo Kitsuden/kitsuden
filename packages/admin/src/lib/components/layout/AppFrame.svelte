@@ -19,6 +19,7 @@
   import { fetchAdminRegistry, hasCustomView } from "$lib/grimoire-loader";
   import { localeFormat, t } from "$lib/i18n";
   import { buildNav, currentEntry, trailFor, type NavEntry } from "$lib/nav";
+  import { teamKons } from "$lib/states/team-kons.svelte";
   import { pageTitle } from "$lib/page";
   import { pageMeta } from "$lib/page-meta.svelte";
   import { recentStore, type RecentItem } from "$lib/recent";
@@ -131,6 +132,7 @@
       activeKon: (key) => moduleStore.activeKon(key),
       kons: moduleStore.modules,
       hasOwnScreens: (key) => ownScreens.has(bare(key)) || hasCustomView(key),
+      team: teamKons.list,
     })
   );
 
@@ -192,6 +194,8 @@
   });
 
   onMount(() => (staff ? approvals.watch() : undefined));
+  // The kons the team works in: an editor's apps, and every kon's jump key.
+  onMount(() => void (staff ? teamKons.load() : undefined));
 
   onMount(async () => {
     if (!currentUserIsAdmin()) return;

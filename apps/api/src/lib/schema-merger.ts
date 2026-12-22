@@ -32,13 +32,18 @@ import * as coreSchema from "../db/schema-core";
 import { installedKons } from "../db/schema-core";
 
 import { readGrimoireKons } from "./grimoire-manifest";
-import { grimoireDir, konRoute, projectRoot } from "./installed-kons";
+import { grimoireDir, konRoute, projectRoot, readManifestSync } from "./installed-kons";
 
 /**
- * Kons that handle their own migrations (SQL files)
- * These are excluded from schema merging to avoid conflicts
+ * Whether a kon keeps its tables out of the merged schema: kon.json `"schema": { "merge": false }`.
+ * Such a kon handles its own migrations (SQL files) and its Drizzle definitions would clash with
+ * the merge. Until 2026-12-21 the core listed those kons by name (academy, booking).
  */
-const SELF_MIGRATING_KONS = new Set(["kon-academy-lms", "kon-booking", "academy", "booking"]);
+function keepsOutOfMerge(name: string): boolean {
+  const route = konRoute(name);
+  const schema = route ? readManifestSync(route)?.schema : undefined;
+  return !!schema && typeof schema === "object" && (schema as { merge?: unknown }).merge === false;
+}
 
 /**
  * Get the currently active grimoire from environment (sync version for startup).
@@ -130,15 +135,9 @@ export async function buildMergedSchema(queries?: Database): Promise<Record<stri
   const konsPath = join(workspaceRoot, "packages/kons");
   const legacyModulesPath = join(process.cwd(), "src/modules");
 
-  const KON_DIR_MAP: Record<string, string> = {
-    academy: "kon-academy-lms",
-    "kitsuden-crm": "kon-crm",
-    "ai-memories": "ai-memories",
-  };
-
   for (const name of allKons) {
     // Skip kons that handle their own migrations
-    if (SELF_MIGRATING_KONS.has(name)) {
+    if (keepsOutOfMerge(name)) {
       console.log(`  ⏩ ${name} → self-managing (skipped)`);
       continue;
     }
@@ -148,7 +147,7 @@ export async function buildMergedSchema(queries?: Database): Promise<Record<stri
     // Try kons path first (new location)
     try {
       const cleanName = name.replace(/^kon-/, "");
-      const dirName = KON_DIR_MAP[name] || KON_DIR_MAP[cleanName] || `kon-${cleanName}`;
+      const dirName = `kon-${cleanName}`;
 
       // First the folder of the INSTALLED kon (installed-kons.ts): it may not
       // be in packages/kons (linked from kitsuden-kons, node_modules…).

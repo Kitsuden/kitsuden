@@ -1465,11 +1465,7 @@ const es = {
     loadFailed: "No se pudieron cargar los datasets",
   },
   grimoiresView: {
-    basicCmsFunctionalityWithoutSpecialized: "El panel básico, sin funciones especializadas",
-    completeEsportsAndGamingEcosystem:
-      "Ecosistema completo de esports y videojuegos con juegos, streamers y torneos",
-    enterpriseFeaturesWithCrmDocument:
-      "Funciones empresariales con CRM, gestión documental y directorios de empleados",
+    failedToLoadGrimoires: "No se pudieron cargar los grimorios.",
     failedToActivateGrimoirePlease: "No se pudo activar el grimoire. Inténtalo de nuevo.",
     failedToDeactivateGrimoirePlease: "No se pudo desactivar el grimoire. Inténtalo de nuevo.",
     grimoires: "Grimoires",

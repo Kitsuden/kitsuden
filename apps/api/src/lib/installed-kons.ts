@@ -356,17 +356,59 @@ export function coreKons(root: string = serverRoot()): InstalledKon[] {
 let cache: { key: string; kons: InstalledKon[] } | null = null;
 
 /**
- * Kons that changed id (old → new). An installation whose `kitsuden.kons.json` or `KITSUDEN_KONS`
- * still names the old id gets the new kon, as long as the old folder no longer holds the old kon:
- * a `path` ending in the old folder name is tried with the new one (`…/kons/kon-chat` →
- * `…/kons/kon-assistant`). The database side of a rename is a core migration
- * (0101_kon_chat_renamed_to_assistant.sql).
+ * A kon that changed id says so in kon.json: `"formerIds": ["kon-chat"]` (kon-assistant). An
+ * installation whose `kitsuden.kons.json` or `KITSUDEN_KONS` still names the old id gets the new
+ * kon, as long as the old id no longer resolves to the old kon: the folders where the old one
+ * would sit (the parent of its `path`, `packages/kons`, `kons`, `node_modules/@kitsuden`) are
+ * searched for a kon.json that names it among its `formerIds`. The database side of a rename is
+ * a migration (0101_kon_chat_renamed_to_assistant.sql). Until 2026-12-21 the core held the list
+ * of renames itself.
  */
-export const RENAMED_KONS: Readonly<Record<string, string>> = {
-  "kon-chat": "kon-assistant",
-};
-
 const renameNotices = new Set<string>();
+
+/** Folders where a kon declared as `oldId` would be found. */
+function placesFor(oldId: string, input: KonInput, root: string): string[] {
+  const places = [join(root, "packages", "kons"), join(root, "kons")];
+  if (input.path) {
+    const route = isAbsolute(input.path) ? input.path : resolve(root, input.path);
+    places.unshift(dirname(route));
+  }
+  for (const nm of nodeModulesDirs(root)) places.push(join(nm, "@kitsuden"));
+  return places.filter((p, i, all) => all.indexOf(p) === i && isDir(p));
+}
+
+/** The installed kon that declares `oldId` among its `formerIds`, and its folder. */
+function successorOf(
+  oldId: string,
+  input: KonInput,
+  root: string
+): { id: string; route: string } | null {
+  const short = oldId.replace(/^kon-/, "");
+  for (const place of placesFor(oldId, input, root)) {
+    let names: string[];
+    try {
+      names = readdirSync(place);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      const route = join(place, name);
+      if (!isDir(route) || !existsSync(join(route, "kon.json"))) continue;
+      const manifest = readManifestSync(route);
+      const former = manifest?.formerIds;
+      if (!manifest || !Array.isArray(former)) continue;
+      if (
+        former.some(
+          (f) => typeof f === "string" && (f === oldId || f === short || konIdOf(f) === oldId)
+        )
+      ) {
+        const id = konIdOf(manifest.id);
+        if (id !== oldId) return { id, route };
+      }
+    }
+  }
+  return null;
+}
 
 /** The entry under its new id, when `oldId` names a renamed kon that is gone from its folder. */
 function renamedDeclaration(
@@ -374,24 +416,19 @@ function renamedDeclaration(
   input: KonInput,
   root: string
 ): { id: string; input: KonInput } | null {
-  const newId = RENAMED_KONS[oldId];
-  if (!newId) return null;
   const route = resolveKonRoute(oldId, input, root);
   // The old kon is still there (an installation that has not updated the kons): keep it.
   if (route && konIdOf(readManifestSync(route)?.id ?? oldId) === oldId) return null;
-  const moved: KonInput = { ...input };
-  if (moved.path) {
-    const segment = new RegExp(`([\\\\/]|^)(${oldId}|${oldId.replace(/^kon-/, "")})([\\\\/]?)$`);
-    moved.path = moved.path.replace(segment, `$1${newId}$3`);
-  }
-  if (moved.package) moved.package = moved.package.replace(oldId, newId);
+  const successor = successorOf(oldId, input, root);
+  if (!successor) return null;
+  const moved: KonInput = { ...input, path: successor.route, package: undefined };
   if (!renameNotices.has(oldId)) {
     renameNotices.add(oldId);
     console.warn(
-      `  ⚠️  ${oldId} is now ${newId}: loaded as ${newId}. Rename it in ${KONS_FILE} / KITSUDEN_KONS.`
+      `  ⚠️  ${oldId} is now ${successor.id}: loaded as ${successor.id}. Rename it in ${KONS_FILE} / KITSUDEN_KONS.`
     );
   }
-  return { id: newId, input: moved };
+  return { id: successor.id, input: moved };
 }
 
 /**

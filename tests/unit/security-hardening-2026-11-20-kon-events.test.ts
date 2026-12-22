@@ -21,6 +21,7 @@ import {
   mayEmitKonEvent,
   mayListenToKonEvent,
   resetKonEventAccessForTests,
+  setKonEventNamespaceClaims,
   setKonEventSharing,
 } from "../../apps/api/src/lib/kon-event-access";
 import { bindKonContext } from "../../apps/api/src/lib/kon-setup";
@@ -40,7 +41,17 @@ function bus(): KonEvents & { raw: EventEmitter } {
   };
 }
 
-beforeEach(() => resetKonEventAccessForTests());
+beforeEach(() => {
+  resetKonEventAccessForTests();
+  // What kon-ecommerce and kon-payments declare in their kon.json (`events.namespaces`): the core
+  // holds no list of them since 2026-12-21.
+  setKonEventNamespaceClaims(
+    new Map([
+      ["kon-ecommerce", ["shop"]],
+      ["kon-payments", ["payment"]],
+    ])
+  );
+});
 afterEach(() => vi.restoreAllMocks());
 
 describe("listening to another kon's events", () => {
@@ -105,16 +116,13 @@ describe("listening to another kon's events", () => {
     expect(mayListenToKonEvent("kon-ecommerce", "shop:order.paid")).toBe(true);
   });
 
-  it("the emitter declares its subscriptions (kon.json); the core's former grants only cover one that declares none", () => {
-    // An emitter published before 2026-12-07 shares nothing: the core keeps the grants it held for
-    // it (lib/kon-legacy-declarations.ts), or a new core would cut off kon-crm's listeners.
-    expect(mayListenToKonEvent("kon-crm", "shop:order.paid")).toBe(true);
-    expect(mayListenToKonEvent("kon-members", "payment:subscription.renewed")).toBe(true);
-    expect(mayListenToKonEvent("kon-newsletter", "blog:post:published")).toBe(true);
-    expect(mayListenToKonEvent("kon-dc", "shop:order.paid")).toBe(false);
-    expect(mayListenToKonEvent("kon-dc", "koe:message.received")).toBe(false);
-    // What kon-ecommerce, kon-payments and kon-blog declare in their kon.json now: what an emitter
-    // declares replaces the former grants, it does not add to them.
+  it("the emitter declares its subscriptions (kon.json); one that declares none shares nothing", () => {
+    // Until 2026-12-21 the core granted, for an emitter that declared nothing, what it granted
+    // before kons declared it (lib/kon-legacy-declarations.ts). Every kon declares its own now.
+    expect(mayListenToKonEvent("kon-crm", "shop:order.paid")).toBe(false);
+    expect(mayListenToKonEvent("kon-members", "payment:subscription.renewed")).toBe(false);
+    expect(mayListenToKonEvent("kon-newsletter", "blog:post:published")).toBe(false);
+    // What kon-ecommerce, kon-payments and kon-blog declare in their kon.json now.
     setKonEventSharing("kon-ecommerce", { subscribers: { "kon-newsletter": ["shop:order.paid"] } });
     setKonEventSharing("kon-payments", {
       subscribers: { "kon-members": ["payment:subscription.*", "payment:payment.failed"] },

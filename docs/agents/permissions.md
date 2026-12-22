@@ -276,7 +276,6 @@ deny nor a kon deny reaches them. Each one has a name of the form
 | `search`          | `/api/search`                                                                             |
 | `secrets`         | `/api/admin/secrets`                                                                      |
 | `settings`        | `/api/settings`                                                                           |
-| `sync`            | `/api/sync`                                                                               |
 | `system`          | `/api/system`                                                                             |
 | `traces`          | `/admin/traces`, `/api/v1/traces`                                                         |
 | `users`           | `/api/admin/system`, `/api/users`                                                         |

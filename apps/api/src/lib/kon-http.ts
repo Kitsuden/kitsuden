@@ -40,7 +40,6 @@ import { ADMIN_ONLY_ROUTES, SCOPE_CONTENT, type GateRule } from "../middleware/a
 
 import { registerOwnLimit } from "./body-limit";
 import { konMountPathProblem } from "./installed-kons";
-import { LEGACY_KON_HTTP, warnLegacyKonDeclaration } from "./kon-legacy-declarations";
 
 export interface KonGateDeclaration {
   /** Relative to the kon's mount: `/` is the whole kon, `/source` covers `/source` and below. */
@@ -164,17 +163,14 @@ export function konGateRules(
  * (`konMountPathProblem`): `/api` with `ownBodyLimit: ["/"]` would lift the body limit of the
  * whole API, and a gate there would close the core's routes. The caller does not mount the kon.
  *
- * A kon whose kon.json has no `http` gets what the core held for it before kons declared it
- * (lib/kon-legacy-declarations.ts), so a new core with an old kon does not open its routes.
+ * A kon whose kon.json has no `http` gets no gate and the API-wide body limit. Until 2026-12-21
+ * the core held the gates of the kons published before they declared them (kitsuden-kons#35);
+ * every kon has declared its own since.
  */
 export function registerKonHttp(konId: string, mounts: readonly string[], http: unknown): void {
   for (const mount of mounts) {
     const mountProblem = konMountPathProblem(konId, mount);
     if (mountProblem) throw new Error(mountProblem);
-  }
-  if (http === undefined && LEGACY_KON_HTTP[konId]) {
-    warnLegacyKonDeclaration(konId, "http in its kon.json");
-    http = LEGACY_KON_HTTP[konId];
   }
   const problem = konHttpProblem(konId, http);
   if (problem) throw new Error(problem);

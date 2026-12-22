@@ -428,6 +428,12 @@ export interface KonContext<TDb = any> {
    */
   site?: {
     publicUrl(): Promise<string>;
+    /**
+     * The site's social links as saved in the panel: network → handle or address, as stored
+     * (`{ twitch: "channel", discord: "https://…" }`). The core gives them no meaning.
+     * Optional: an older host does not have it, and then the kon has no link to read.
+     */
+    social?(): Promise<Record<string, unknown>>;
   };
 
   /**

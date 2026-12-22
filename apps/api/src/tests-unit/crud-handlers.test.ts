@@ -42,21 +42,7 @@ mock.module("../db", () => ({
   },
 }));
 
-mock.module("../services/igdb", () => ({
-  searchGames: async (_query: string, _limit?: number) => [{ id: 1, name: "Game" }],
-}));
-
-mock.module("../services/twitch", () => ({
-  getStreamStatus: async (_channels: string[]) => new Map([["channel1", { live: true }]]),
-}));
-
-import {
-  getSettingsHandler,
-  patchSettingsHandler,
-  igdbSearchHandler,
-  igdbImportHandler,
-  twitchStatusHandler,
-} from "../routes/crud";
+import { getSettingsHandler, patchSettingsHandler } from "../routes/crud";
 
 afterAll(() => {
   mock.restore();
@@ -121,27 +107,5 @@ describe("crud handlers", () => {
     await patchSettingsHandler(c);
     const last = c._jsonResponses[c._jsonResponses.length - 1];
     expect(last.data.siteName).toBe("Updated");
-  });
-
-  it("igdbSearchHandler returns results", async () => {
-    const c = createMockContext({ query: "Zelda", limit: 5 });
-    const result = await igdbSearchHandler(c);
-    const data = (result as any).data;
-    expect(Array.isArray(data)).toBe(true);
-    expect(data[0].name).toBe("Game");
-  });
-
-  it("igdbImportHandler returns 501", async () => {
-    const c = createMockContext();
-    const result = await igdbImportHandler(c);
-    expect((result as any).status).toBe(501);
-    expect((result as any).data.error).toContain("kon-games");
-  });
-
-  it("twitchStatusHandler returns statuses", async () => {
-    const c = createMockContext({ channelIds: ["channel1"] });
-    const result = await twitchStatusHandler(c);
-    const data = (result as any).data;
-    expect(data.channel1).toBeDefined();
   });
 });

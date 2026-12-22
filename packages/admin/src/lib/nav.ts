@@ -4,9 +4,13 @@
  * shortcuts sheet all read it from here, so an entry is declared once.
  *
  *   Home
- *   DATA      Datasets, Models, Media, Pages, Blog (+ any other core kon the panel draws)
+ *   DATA      Datasets, Models, Media, Pages (+ any other core kon the panel draws)
  *   APPS      every installed kon that is not a core kon, whether it brings its own screens
- *             or is drawn by the panel's generic list screen (only when there are any)
+ *             or is drawn by the panel's generic list screen (only when there are any); an
+ *             editor sees the kons that declare the team works in them (`admin.team`)
+ *
+ * The panel names no kon from outside the core: a kon's jump key comes from its kon.json
+ * (`admin.jump`, through GET /api/team/kons).
  *   AGENTS    Approvals, Agents, Activity, Connections
  *   PLATFORM  Kons, Actions, Brain, Vault
  *   Settings
@@ -64,6 +68,16 @@ export interface NavContext {
    * other kon is an app.
    */
   hasOwnScreens: (key: string) => boolean;
+  /** The kons the team works in (GET /api/team/kons): an editor's apps, and every jump key. */
+  team?: NavTeamKon[];
+}
+
+/** A kon of GET /api/team/kons, the part the menu needs. */
+export interface NavTeamKon {
+  key: string;
+  name: string;
+  icon: string;
+  jump?: string;
 }
 
 const HOME: NavEntry = {
@@ -112,16 +126,6 @@ const DATA: NavEntry[] = [
     moduleKey: "kon-blocks",
     staff: true,
     jump: "p",
-  },
-  {
-    id: "blog",
-    path: "/g/kon-blog",
-    labelKey: "shell.blog",
-    icon: "FileText",
-    aliases: ["/content"],
-    moduleKey: "kon-blog",
-    staff: true,
-    jump: "b",
   },
 ];
 
@@ -218,6 +222,9 @@ export function buildNav(ctx: NavContext): NavGroup[] {
     return !e.moduleKey || ctx.activeKon(e.moduleKey);
   };
 
+  const team = ctx.team ?? [];
+  const jumpOf = new Map(team.filter((k) => k.jump).map((k) => [bare(k.key), k.jump!]));
+
   const konEntries: Array<{ entry: NavEntry; app: boolean }> = ctx.isAdmin
     ? ctx.kons
         .filter(
@@ -234,12 +241,39 @@ export function buildNav(ctx: NavContext): NavGroup[] {
             label: k.name || bare(k.key),
             icon: k.icon ?? "PackageOpen",
             moduleKey: k.key,
+            jump: jumpOf.get(bare(k.key)),
           } as NavEntry,
           // A core kon keeps its old place: Data when the panel draws it, Apps otherwise.
           app: !isCoreCategory(k.category) || ctx.hasOwnScreens(k.key),
         }))
         .sort((a, b) => a.entry.label!.localeCompare(b.entry.label!))
-    : [];
+    : ctx.isStaff
+      ? team
+          .filter((k) => !curated.has(bare(k.key)) && !INFRA_KONS.has(bare(k.key)))
+          .map((k) => ({
+            entry: {
+              id: `kon:${k.key}`,
+              path: `/g/${k.key}`,
+              label: k.name,
+              icon: k.icon,
+              moduleKey: k.key,
+              staff: true,
+              jump: k.jump,
+            } as NavEntry,
+            app: true,
+          }))
+          .sort((a, b) => a.entry.label!.localeCompare(b.entry.label!))
+      : [];
+
+  // A kon's jump key gives way to the panel's own letters and to a kon listed before it.
+  const taken = new Set(
+    [HOME, ...DATA, ...AGENTS, ...PLATFORM, SETTINGS].map((e) => e.jump).filter(Boolean)
+  );
+  for (const { entry } of konEntries) {
+    if (!entry.jump) continue;
+    if (taken.has(entry.jump)) delete entry.jump;
+    else taken.add(entry.jump);
+  }
 
   const groups: NavGroup[] = [
     { id: "home", entries: [HOME] },
