@@ -28,35 +28,27 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { blockSpec, renderBlocks } from "@kitsuden/shared";
 import { describe, expect, it } from "vitest";
-
-import { renderBlocks } from "@kitsuden/shared";
 
 const ROOT = join(__dirname, "..", "..");
 const ADMIN = join(ROOT, "packages", "admin", "src");
-const BLOCKS = join(ADMIN, "types", "blocks.ts");
 const EDITOR = join(ADMIN, "lib", "components", "builder", "BlockEditor.svelte");
 const PICKER = join(ADMIN, "lib", "components", "media", "MediaPicker.svelte");
 
 describe("the gallery field", () => {
-  const blocks = readFileSync(BLOCKS, "utf-8");
   const editor = readFileSync(EDITOR, "utf-8");
 
   it("no longer asks for hand-written JSON", () => {
-    const gallery = blocks.slice(
-      blocks.indexOf('type: "image-gallery"'),
-      blocks.indexOf('type: "tier-list"')
-    );
+    // The fields are declared in `@kitsuden/shared` (block-fields.ts); the admin builds from them.
+    const images = blockSpec("image-gallery")?.fields.find((f) => f.key === "images");
 
-    expect(gallery.length, "the `image-gallery` block was not found").toBeGreaterThan(0);
-
+    expect(images, "the `image-gallery` block has no `images` field").toBeDefined();
     expect(
-      /key: "images",[\s\S]{0,120}type: "json"/.test(gallery),
+      images!.input,
       "the `images` field cannot be `json`: it forces composing the array by hand " +
         "with the media library right next to it."
-    ).toBe(false);
-
-    expect(gallery).toContain('type: "gallery"');
+    ).toBe("gallery");
   });
 
   it("the editor renders it and opens the media picker", () => {

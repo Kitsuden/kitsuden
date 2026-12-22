@@ -9,6 +9,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The fields of each block type, declared once, in `@kitsuden/shared`** (`block-fields.ts`,
+  `BLOCK_SPECS` and `blockSpec()`). For each type: the keys of its data (the 0.9 English contract),
+  how each one is filled in (`text`, `textarea`, `url`, `select`, `number`, `boolean`, `json`,
+  `image`, `gallery`, `remote-select` with the API list its options come from), its label and help
+  in English and Spanish, and what a new block starts with. 30 types: the 26 the admin offers plus
+  the article blocks `spoiler`, `bracket`, `build` and `paywall`.
+  - The admin builds its `BLOCK_REGISTRY` from it and keeps only each type's icon and colour; the
+    forms it paints are the same as before, field by field.
+  - `GET /api/page-builder/block-types` adds `label` and `fields` to every type that has a
+    declaration, so `richtext`, `tier-list`, `callout` and the other types that answered
+    `schema: {}` and `described: false` are now described. `schema` is unchanged, for older
+    clients; for `hero` it still describes the first page builder's shape, and `fields` is what the
+    admin writes and the shared renderer reads.
+  - Any other editor (KTG Web CMS, an agent filling a block) can paint a block's form from this
+    list instead of guessing its keys.
+
 - **What a kon shares with others, declared in its kon.json.** Names that are not a kon's by its
   id are now claimed by the kon instead of listed by the core (`lib/kon-declarations.ts`, read
   from every installed kon at once before any loads):

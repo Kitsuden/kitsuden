@@ -276,6 +276,42 @@ export const Template = z
 
 export const TemplatesList = z.object({ docs: z.array(Template) });
 
+const ServedText = z.object({ en: z.string(), es: z.string() });
+
+const BlockField = z
+  .object({
+    key: z.string().describe("The key in the block's data"),
+    input: z
+      .enum([
+        "text",
+        "textarea",
+        "url",
+        "select",
+        "number",
+        "boolean",
+        "json",
+        "image",
+        "gallery",
+        "remote-select",
+      ])
+      .describe("How it is filled in; image opens the media library, gallery is a list of images"),
+    label: ServedText,
+    required: z.boolean().optional(),
+    placeholder: z.union([ServedText, z.string()]).optional(),
+    help: ServedText.optional(),
+    options: z.array(z.object({ value: z.string(), label: ServedText })).optional(),
+    source: z
+      .object({
+        endpoint: z.string().describe("Path relative to the API, e.g. /tierlist/templates"),
+        listKey: z.string(),
+        valueKey: z.string().describe("Field of each row stored in the block"),
+        labelKey: z.string().describe("Field of each row shown"),
+      })
+      .optional()
+      .describe("Only remote-select: the API list its options come from"),
+  })
+  .passthrough();
+
 export const BlockTypes = z.object({
   blockTypes: z.array(
     z
@@ -287,7 +323,12 @@ export const BlockTypes = z.object({
         description: z.string(),
         schema: z
           .record(z.string(), z.unknown())
-          .describe("Field descriptors of the block content"),
+          .describe("Field descriptors of the first page builder, kept for older clients"),
+        label: ServedText.optional().describe("The type's name in English and Spanish"),
+        fields: z
+          .array(BlockField)
+          .optional()
+          .describe("How to fill the block in, from the shared declaration (@kitsuden/shared)"),
       })
       .passthrough()
   ),

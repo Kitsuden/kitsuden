@@ -122,6 +122,17 @@ export {
   type RenderResult,
 } from "./render-blocks";
 
+// The fields of each block type, declared once: the admin, `/block-types` and any other editor
+// paint their forms from it.
+export { BLOCK_SPECS, blockSpec } from "./block-fields";
+export type {
+  BlockSpec,
+  BlockFieldSpec,
+  BlockFieldInput,
+  BlockLabel,
+  BlockCategory,
+} from "./block-fields";
+
 // ═══════════════════════════════════════════════════════════════════════════
 // DECK ANALYSIS - The vocabulary, shared between the loader and the web
 // ═══════════════════════════════════════════════════════════════════════════

@@ -23,9 +23,12 @@ import {
   type AnyOperation,
 } from "@kitsuden/engine";
 import {
+  blockSpec,
   findSpanishBlockKeys,
   readBlockData,
   spanishKeysError,
+  type BlockFieldSpec,
+  type BlockLabel,
   type KonContext,
 } from "@kitsuden/shared";
 import { eq, and, asc, desc, sql } from "drizzle-orm";
@@ -299,6 +302,49 @@ const UNDESCRIBED_TYPE_CATEGORY: Record<string, string> = {
   "smart-grid": "layout",
   "smart-filter": "layout",
 };
+
+/** Texts for an API client: the admin's i18n key stays in the admin. */
+function servedLabel(text: BlockLabel) {
+  return { en: text.en, es: text.es };
+}
+
+function servedField(field: BlockFieldSpec) {
+  return {
+    key: field.key,
+    input: field.input,
+    label: servedLabel(field.label),
+    ...(field.required ? { required: true } : {}),
+    ...(field.placeholder !== undefined
+      ? {
+          placeholder:
+            typeof field.placeholder === "string"
+              ? field.placeholder
+              : servedLabel(field.placeholder),
+        }
+      : {}),
+    ...(field.help ? { help: servedLabel(field.help) } : {}),
+    ...(field.options
+      ? { options: field.options.map((o) => ({ value: o.value, label: servedLabel(o.label) })) }
+      : {}),
+    ...(field.source ? { source: { ...field.source } } : {}),
+  };
+}
+
+/**
+ * The shared declaration of a type's fields (`@kitsuden/shared` `block-fields.ts`), when it has
+ * one: the same list the admin paints its forms from. A type that only had `schema: {}` is now
+ * described by its `fields`.
+ */
+function withFields<T extends { type: string; described: boolean }>(entry: T) {
+  const spec = blockSpec(entry.type);
+  if (!spec) return entry;
+  return {
+    ...entry,
+    described: true,
+    label: servedLabel(spec.label),
+    fields: spec.fields.map(servedField),
+  };
+}
 
 function undescribedType(type: string) {
   const name = type
@@ -1725,7 +1771,7 @@ export function blockOperations(ctx: KonContext): AnyOperation[] {
       route: "/block-types",
       summary: "List block types",
       description:
-        "The block types a page can hold, each with the descriptor of its content fields.",
+        "The block types a page can hold. `fields` is how to fill each one in: the key in the block's data, the input (text, textarea, url, select, number, boolean, json, image, gallery, remote-select), the label in English and Spanish, whether it is required, the options of a select and, for a remote-select, the API list its options come from. `schema` is the first page builder's descriptor, kept for older clients; where the two disagree (hero), `fields` is what the admin writes and the shared renderer reads.",
       access: "public",
       output: { schema: BlockTypes },
       handle: async (_input, { c }) => {
@@ -1960,7 +2006,7 @@ export function blockOperations(ctx: KonContext): AnyOperation[] {
         const all = [
           ...blockTypes.map((t) => ({ ...t, described: true })),
           ...BLOCK_TYPES.filter((t) => !described.has(t)).map(undescribedType),
-        ];
+        ].map(withFields);
 
         return c.json({ blockTypes: all });
       },
