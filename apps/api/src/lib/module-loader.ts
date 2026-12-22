@@ -1163,10 +1163,6 @@ export async function loadKons(app: Hono<any>, existingContext?: KonContext): Pr
   console.log(`  📁 Workspace root: ${workspaceRoot}`);
   console.log(`  📦 Node modules paths: ${nodeModulesPaths.length}`);
 
-  // The names the kons share out (event namespaces, former queue names, contracts), from every
-  // installed kon at once, before any of them loads (lib/kon-declarations.ts).
-  registerKonDeclarations(listInstalledKons());
-
   const activeGrimoire = await getActiveGrimoire();
   const grimoireKons = activeGrimoire ? await getGrimoireKons(activeGrimoire, workspaceRoot) : [];
 
@@ -1317,6 +1313,21 @@ export async function loadKons(app: Hono<any>, existingContext?: KonContext): Pr
   // DEPENDENCY RESOLUTION: Topological sort
   // ═══════════════════════════════════════════════════════════════════════════
   const sortedKons = sortKonsByDependencies(resolvedKons);
+
+  // The names the kons share out (event namespaces, former queue names, contracts), from every
+  // installed kon at once, before any of them loads (lib/kon-declarations.ts): those the kons
+  // file declares (enabled or not) and those about to load from elsewhere (the installed_kons
+  // table, a grimoire), so each takes part in the disputes and none is left without its claims.
+  {
+    const installed = listInstalledKons();
+    const known = new Set(installed.map((k) => k.id));
+    registerKonDeclarations([
+      ...installed,
+      ...resolvedKons
+        .filter((k) => !known.has(k.id))
+        .map((k) => ({ id: k.id, manifest: k.manifest ?? null })),
+    ]);
+  }
   const depOrderInfo =
     sortedKons.length === resolvedKons.length
       ? "dependency order applied"

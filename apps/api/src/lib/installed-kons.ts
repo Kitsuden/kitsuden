@@ -377,13 +377,19 @@ function placesFor(oldId: string, input: KonInput, root: string): string[] {
   return places.filter((p, i, all) => all.indexOf(p) === i && isDir(p));
 }
 
-/** The installed kon that declares `oldId` among its `formerIds`, and its folder. */
+/**
+ * The installed kon that declares `oldId` among its `formerIds`, and its folder. Two different kons
+ * claiming the same former id get nothing, as with the other claims (lib/kon-declarations.ts): the
+ * entry stays unresolved and says so, instead of going to whichever folder is listed first. The
+ * same kon found in several places takes the first, in the order of `placesFor`.
+ */
 function successorOf(
   oldId: string,
   input: KonInput,
   root: string
 ): { id: string; route: string } | null {
   const short = oldId.replace(/^kon-/, "");
+  const found = new Map<string, string>();
   for (const place of placesFor(oldId, input, root)) {
     let names: string[];
     try {
@@ -403,11 +409,21 @@ function successorOf(
         )
       ) {
         const id = konIdOf(manifest.id);
-        if (id !== oldId) return { id, route };
+        if (id !== oldId && !found.has(id)) found.set(id, route);
       }
     }
   }
-  return null;
+  if (found.size > 1) {
+    if (!renameNotices.has(`${oldId}:disputed`)) {
+      renameNotices.add(`${oldId}:disputed`);
+      console.warn(
+        `  ⚠️  ${oldId}: ${[...found.keys()].join(", ")} all declare it among their formerIds; none of them takes its place`
+      );
+    }
+    return null;
+  }
+  const [only] = found;
+  return only ? { id: only[0], route: only[1] } : null;
 }
 
 /** The entry under its new id, when `oldId` names a renamed kon that is gone from its folder. */

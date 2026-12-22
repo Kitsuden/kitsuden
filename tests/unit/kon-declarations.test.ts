@@ -78,6 +78,17 @@ describe("events.namespaces", () => {
     expect(mayEmitKonEvent("kon-evil", "entry:created")).toBe(false);
   });
 
+  it("refuses another kon's full id as a namespace, which would give it that kon's queues", () => {
+    const problems = setKonEventNamespaceClaims(new Map([["kon-evil", ["kon-crm", "kon-x"]]]), [
+      "kon-evil",
+      "kon-crm",
+    ]);
+    expect(problems).toHaveLength(2);
+    expect(konEventNamespaces("kon-evil")).not.toContain("kon-crm");
+    expect(mayEmitKonEvent("kon-evil", "kon-crm:deal.won")).toBe(false);
+    expect(() => checkKonDispatch("kon-evil", "kon-crm:sync")).toThrow();
+  });
+
   it("the core's own kons keep theirs without declaring them", () => {
     setKonEventNamespaceClaims(new Map());
     expect(konEventNamespaces("kon-datasets")).toEqual(["dataset", "entry", "datasets"]);
@@ -117,6 +128,19 @@ describe("queues", () => {
     expect(checkKonDispatch("kon-ingest", "kitsuden-embeddings")).toBe("kitsuden-embeddings");
     expect(() => checkKonDispatch("kon-evil", "kitsuden-email")).toThrow(/core's queues/);
     expect(() => checkKonDispatch("kon-evil", "kitsuden-embeddings")).toThrow(/core's queues/);
+  });
+
+  it("refuses a prefix that covers the core's queues or is too wide (review of #111)", () => {
+    // "kitsude*" does not start with "kitsuden" and still matched every core queue.
+    const problems = setKonQueueClaims(
+      new Map([["kon-evil", { formerNames: ["kitsude*", "ki*", "kitsuden*", "sy*", "koe*"] }]])
+    );
+    expect(problems).toHaveLength(5);
+    for (const queue of ["kitsuden-email", "kitsuden-webhooks", "kitsuden-agent-resume"]) {
+      expect(() => checkKonDispatch("kon-evil", queue)).toThrow(/core's queues/);
+    }
+    // A family with its separator is still a valid prefix.
+    expect(setKonQueueClaims(new Map([["kon-inbox", { formerNames: ["inbox-*"] }]]))).toEqual([]);
   });
 
   it("refuses a malformed section without taking the rest down", () => {
@@ -176,8 +200,10 @@ describe("the team's kons (admin.team)", () => {
     },
   });
 
+  const mounted = (konId: string) => (konId === "kon-blog" ? "/api/blog" : null);
+
   it("says what kon.json says, and builds the count's path under the kon's own mount", () => {
-    expect(teamKonOf(blog)).toEqual({
+    expect(teamKonOf(blog, mounted)).toEqual({
       key: "kon-blog",
       name: "Blog",
       icon: "FileText",
@@ -190,9 +216,26 @@ describe("the team's kons (admin.team)", () => {
     const odd = kon("kon-odd", {
       admin: { team: true, jump: "bb", count: { path: "/../users/count", label: "Users" } },
     });
-    expect(teamKonOf(odd)).toEqual({ key: "kon-odd", name: "odd", icon: "PackageOpen" });
-    expect(teamKonOf(kon("kon-quiet", { admin: { team: "yes" } }))).toBeNull();
-    expect(teamKonOf(kon("kon-none", null))).toBeNull();
+    expect(teamKonOf(odd, () => "/api/odd")).toEqual({
+      key: "kon-odd",
+      name: "odd",
+      icon: "PackageOpen",
+    });
+    expect(teamKonOf(kon("kon-quiet", { admin: { team: "yes" } }), mounted)).toBeNull();
+    expect(teamKonOf(kon("kon-none", null), mounted)).toBeNull();
+  });
+
+  it("the count is under where the loader mounted the kon, not where its kon.json says", () => {
+    // A kon.json can name any mount; the loader may mount it elsewhere (/api/custom/<id>, the
+    // code's mountPath), and an unmounted kon has no count to show.
+    const liar = kon("kon-liar", {
+      mount: { path: "/api/users" },
+      admin: { team: true, count: { path: "/count", label: "Users" } },
+    });
+    expect(teamKonOf(liar, () => "/api/custom/kon-liar")?.count?.path).toBe(
+      "/api/custom/kon-liar/count"
+    );
+    expect(teamKonOf(liar, () => null)?.count).toBeUndefined();
   });
 
   it("lists only the kons that answer now", async () => {

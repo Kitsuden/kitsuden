@@ -47,6 +47,46 @@ export interface KonDef {
     column: string;
     label: string;
   }>;
+  /**
+   * Columns of this kon's own tables that point at another kon's rows without a foreign key
+   * (`dependencies.references` in kon.json): turning that other kon off leaves them dangling.
+   */
+  pointsAt?: KonReference[];
+}
+
+/** One reference a kon declares: `blog_posts.cover_image_id` points at kon-media's rows. */
+export interface KonReference {
+  kon: string;
+  table: string;
+  column: string;
+}
+
+const SQL_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
+
+/**
+ * The references a kon.json declares under `dependencies.references`:
+ * `[{ "column": "blog_posts.cover_image_id", "kon": "kon-media" }]`. Only columns of the kon's own
+ * tables count (it cannot have the core count rows in another kon's tables), and names are plain
+ * SQL identifiers; anything else is dropped.
+ */
+export function declaredReferences(
+  manifest: unknown,
+  ownTables: readonly string[]
+): KonReference[] {
+  const optional = (manifest as { dependencies?: { references?: unknown } } | null)?.dependencies;
+  const list = optional?.references;
+  if (!Array.isArray(list)) return [];
+  const out: KonReference[] = [];
+  for (const entry of list) {
+    const { column, kon } = (entry ?? {}) as { column?: unknown; kon?: unknown };
+    if (typeof column !== "string" || typeof kon !== "string") continue;
+    const [table, col, extra] = column.split(".");
+    if (extra !== undefined || !table || !col) continue;
+    if (!SQL_NAME.test(table) || !SQL_NAME.test(col) || !ownTables.includes(table)) continue;
+    if (!/^(kon-)?[a-z0-9][a-z0-9-]{0,60}$/.test(kon)) continue;
+    out.push({ kon: konIdOf(kon), table, column: col });
+  }
+  return out;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -182,6 +222,7 @@ function deriveKonsFromDisk(alreadyCurated: Set<string>): KonDef[] {
       continue;
     }
 
+    const tables = tableNames(m.tables);
     derivedAll.push({
       key: input.name,
       name: m.name || input.name,
@@ -189,10 +230,12 @@ function deriveKonsFromDisk(alreadyCurated: Set<string>): KonDef[] {
       icon: m.icon || "Package",
       color: colorFromId(input.name),
       category: categoryFromTier(m.tier, m.core),
-      tables: tableNames(m.tables),
+      tables,
       dependsOn: Array.isArray(m.dependencies?.kons) ? m.dependencies.kons : [],
-      // The reference graph comes from the database (see `foreignReferences`).
+      // The reference graph comes from the database (see `foreignReferences`), plus what the
+      // kon declares where there is no foreign key.
       referencedBy: [],
+      pointsAt: declaredReferences(m, tables),
     });
   }
 
@@ -208,7 +251,7 @@ function deriveKonsFromDisk(alreadyCurated: Set<string>): KonDef[] {
  * Curated content that DOES have value always wins.
  */
 function completeFromManifest(kon: KonDef): KonDef {
-  if (kon.tables.length > 0 && kon.dependsOn.length > 0) return kon;
+  if (kon.tables.length > 0 && kon.dependsOn.length > 0 && kon.pointsAt) return kon;
 
   const route = konRoute(kon.key);
   const manifest = route ? join(route, "kon.json") : "";
@@ -216,9 +259,11 @@ function completeFromManifest(kon: KonDef): KonDef {
 
   try {
     const m = JSON.parse(readFileSync(manifest, "utf8"));
+    const tables = kon.tables.length ? kon.tables : tableNames(m.tables);
     return {
       ...kon,
-      tables: kon.tables.length ? kon.tables : tableNames(m.tables),
+      tables,
+      pointsAt: kon.pointsAt ?? declaredReferences(m, tables),
       dependsOn: kon.dependsOn.length
         ? kon.dependsOn
         : Array.isArray(m.dependencies?.kons)
@@ -353,6 +398,9 @@ async function foreignReferences(
     JOIN pg_class dst ON dst.oid = con.confrelid
     JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = ANY (con.conkey)
     WHERE con.contype = 'f'
+      -- Only the schema the app works in: a table of the same name elsewhere is not this kon's.
+      AND src.relnamespace = (SELECT oid FROM pg_namespace WHERE nspname = current_schema())
+      AND dst.relnamespace = src.relnamespace
       AND dst.relname IN (${sql.join(
         konDef.tables.map((t) => sql`${t}`),
         sql`, `
@@ -375,6 +423,29 @@ async function foreignReferences(
   return references;
 }
 
+/** What the other enabled kons declare that points at this kon (`pointsAt`), as references. */
+export function declaredReferencesTo(
+  konKey: string,
+  enabledKonKeys: Set<string>,
+  registry: readonly KonDef[] = KON_REGISTRY
+): KonDef["referencedBy"] {
+  const target = konIdOf(konKey);
+  const out: KonDef["referencedBy"] = [];
+  for (const other of registry) {
+    if (other.key === konKey || !enabledKonKeys.has(other.key)) continue;
+    for (const ref of other.pointsAt ?? []) {
+      if (ref.kon !== target) continue;
+      out.push({
+        kon: other.key,
+        table: ref.table,
+        column: ref.column,
+        label: `${other.name}: ${ref.table}.${ref.column} points to ${konKey}`,
+      });
+    }
+  }
+  return out;
+}
+
 export async function checkCanDisable(
   konKey: string,
   enabledKonKeys: Set<string>
@@ -387,7 +458,7 @@ export async function checkCanDisable(
   const blockers: DisableCheckResult["blockers"] = [];
   const warnings: string[] = [];
 
-  let references = konDef.referencedBy;
+  let references = [...konDef.referencedBy, ...declaredReferencesTo(konKey, enabledKonKeys)];
   try {
     references = [...references, ...(await foreignReferences(konDef, enabledKonKeys))];
   } catch {

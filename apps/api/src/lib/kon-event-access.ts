@@ -121,6 +121,11 @@ export function setKonEventNamespaceClaims(
         problems.push(`${konId}: events.namespaces "${name}" is the core's; ignored`);
         continue;
       }
+      // `kon-<id>:` is a kon's full id as a namespace (its queues use it too): never another's.
+      if (name.startsWith("kon-")) {
+        problems.push(`${konId}: events.namespaces "${name}" is a kon id; ignored`);
+        continue;
+      }
       const owner = shortIds.get(name);
       if (owner && owner !== konId) {
         problems.push(`${konId}: events.namespaces "${name}" is ${owner}'s id; ignored`);
