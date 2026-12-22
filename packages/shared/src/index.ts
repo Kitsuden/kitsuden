@@ -30,6 +30,10 @@ export type {
   KonKnowledgeSource,
   KonAgentEvent,
   KonAgentResult,
+  // Content releases (`ctx.releases`)
+  KonReleaseItem,
+  KonReleaseKind,
+  KonReleases,
   // Content Publishing
   ContentTarget,
   ContentTargetInfo,

@@ -101,7 +101,7 @@ BEGIN
   END LOOP;
 END $$;
 
--- The team's approval inbox: system, admin and editor. An agent's proposals
+-- The team's approval inbox and its content releases: system, admin and editor. An agent's proposals
 -- (the body it asked to run, the reviewer's comment) and the later reviews of a
 -- decision (0069). Only the API and the panel touch them, without an RLS
 -- context; under one, anyone who is not on the human team reads zero rows,
@@ -111,7 +111,13 @@ DECLARE
   t RECORD;
 BEGIN
   FOR t IN
-    SELECT * FROM (VALUES ('agent_proposals'), ('ledger_reviews')) AS s(table_name)
+    SELECT * FROM (VALUES
+      ('agent_proposals'),
+      ('ledger_reviews'),
+      -- Content releases (0103): staged changes of several kons, published together
+      ('content_releases'),
+      ('content_release_items')
+    ) AS s(table_name)
   LOOP
     IF EXISTS (
       SELECT 1 FROM information_schema.tables

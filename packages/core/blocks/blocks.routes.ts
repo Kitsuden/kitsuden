@@ -319,11 +319,101 @@ function undescribedType(type: string) {
 /**
  * The page builder's operations, with the kon's context injected.
  */
+// ═══════════════════════════════════════════════
+// PUBLIC FEED: `kon:blocks:pages`
+// ═══════════════════════════════════════════════
+
+/** What `visibilityOf` reads from a page row. */
+const VISIBILITY_COLUMNS = {
+  slug: pages.slug,
+  status: pages.status,
+  requireAuth: pages.requireAuth,
+  publishedAt: pages.publishedAt,
+};
+
+/**
+ * Whether anyone may read the page now (`public`: published and not behind a session), and
+ * whether it was ever published (`everPublished`). They travel in `page:updated` and
+ * `page:deleted` so whoever reacts (the public feed below, a site's cache purge) can tell a
+ * page that left the public site from a draft nobody ever saw.
+ */
+export function visibilityOf(row: {
+  status: string;
+  requireAuth: boolean;
+  publishedAt: Date | string | null;
+}): { public: boolean; everPublished: boolean } {
+  return {
+    public: row.status === "published" && !row.requireAuth,
+    everPublished: row.publishedAt !== null && row.publishedAt !== undefined,
+  };
+}
+
+/** The channel a site listens to, anonymous, to refresh a page the moment it changes. */
+export const PUBLIC_PAGES_CHANNEL = "kon:blocks:pages";
+
+/**
+ * What the public feed says about a page event, or `null` when it must stay silent.
+ *
+ * Only addresses, never content: a site that hears it refetches the page through the API,
+ * which applies every rule (sessions, scheduled blocks). A public page that changed is
+ * `page:changed` (with `previousSlug` when it was renamed, so the old address is purged too);
+ * one that left the public site (unpublished, now behind a session, deleted) is `page:gone`,
+ * but only if it was ever published: a draft nobody saw is not announced, its address
+ * included.
+ */
+export function publicPageMessage(
+  event: "page:updated" | "page:deleted",
+  data: unknown
+): Record<string, unknown> | null {
+  if (!data || typeof data !== "object") return null;
+  const d = data as Record<string, unknown>;
+  if (typeof d.id !== "string" || typeof d.slug !== "string") return null;
+  const at = new Date().toISOString();
+  const previousSlug = typeof d.previousSlug === "string" ? d.previousSlug : undefined;
+  if (event === "page:updated" && d.public === true) {
+    return {
+      type: "page:changed",
+      id: d.id,
+      slug: d.slug,
+      ...(previousSlug ? { previousSlug } : {}),
+      at,
+    };
+  }
+  if (d.everPublished === true) {
+    return { type: "page:gone", id: d.id, slug: previousSlug ?? d.slug, at };
+  }
+  return null;
+}
+
+/** The context the feed broadcasts through: the latest one the kon was built with. */
+let feedCtx: KonContext | null = null;
+let feedListening = false;
+
+/**
+ * Opens `kon:blocks:pages` to anyone (published addresses are public) and relays page events
+ * to it. The events go out after commit, so a site that refetches finds the change. Listening
+ * is registered once per process; a rebuilt kon only swaps the context it broadcasts through.
+ */
+function wirePublicPagesFeed(ctx: KonContext): void {
+  ctx.realtime?.channels?.((rest) => rest === "pages");
+  feedCtx = ctx;
+  if (feedListening || !ctx.events?.on) return;
+  feedListening = true;
+  for (const event of ["page:updated", "page:deleted"] as const) {
+    ctx.events.on(event, (data) => {
+      const message = publicPageMessage(event, data);
+      if (message) feedCtx?.realtime?.broadcast(PUBLIC_PAGES_CHANNEL, message);
+    });
+  }
+}
+
 export function blockOperations(ctx: KonContext): AnyOperation[] {
   // The policy registry is global and `resetAuthz()` empties it (tests).
   registerBlocksPolicy();
   const ops: AnyOperation[] = [];
   const { db, cache, auth } = ctx;
+
+  wirePublicPagesFeed(ctx);
 
   // Helper to get db instance
   const dbInstance = db.instance;
@@ -409,7 +499,7 @@ export function blockOperations(ctx: KonContext): AnyOperation[] {
     const [page] =
       opts.touch === false
         ? await dbInstance
-            .select({ slug: pages.slug })
+            .select(VISIBILITY_COLUMNS)
             .from(pages)
             .where(eq(pages.id, pageId))
             .limit(1)
@@ -417,15 +507,70 @@ export function blockOperations(ctx: KonContext): AnyOperation[] {
             .update(pages)
             .set({ updatedAt: new Date() })
             .where(eq(pages.id, pageId))
-            .returning({ slug: pages.slug });
+            .returning(VISIBILITY_COLUMNS);
     await invalidateCache(`page:${pageId}:*`);
     await invalidateCache("pages:*");
     if (page?.slug) {
       await invalidateCache(`page:${page.slug}:*`);
       await invalidateCache(`render:${page.slug}`);
-      ctx.events?.emit("page:updated", { id: pageId, slug: page.slug });
+      ctx.events?.emit("page:updated", { id: pageId, slug: page.slug, ...visibilityOf(page) });
     }
   }
+
+  // ═══════════════════════════════════════════════
+  // CONTENT RELEASES: `blocks:page`
+  // ═══════════════════════════════════════════════
+
+  // A page can go live (or come down) as part of a release, with the posts and the patch it
+  // belongs to (lib/releases.ts). Writes go through the release's transaction; the cache and
+  // the public feed are refreshed after commit.
+  ctx.releases?.kind({
+    kind: "page",
+    label: "Page-builder page",
+    actions: ["publish", "unpublish"],
+    describe: async ({ ref }) => {
+      if (!IS_UUID.test(ref)) return null;
+      const [page] = await dbInstance
+        .select({ title: pages.title })
+        .from(pages)
+        .where(eq(pages.id, ref))
+        .limit(1);
+      return page ? { title: page.title } : null;
+    },
+    apply: async (item, { tx }) => {
+      const t = tx as typeof dbInstance;
+      const [page] = await t
+        .select({ status: pages.status, publishedAt: pages.publishedAt })
+        .from(pages)
+        .where(eq(pages.id, item.ref))
+        .limit(1);
+      if (!page) throw new Error(`Page ${item.ref} no longer exists`);
+      const now = new Date();
+      await t
+        .update(pages)
+        .set(
+          item.action === "publish"
+            ? { status: "published", publishedAt: page.publishedAt ?? now, updatedAt: now }
+            : { status: "draft", updatedAt: now }
+        )
+        .where(eq(pages.id, item.ref));
+      return { status: page.status, publishedAt: page.publishedAt?.toISOString() ?? null };
+    },
+    revert: async (item, snapshot, { tx }) => {
+      const before = (snapshot ?? {}) as { status?: string; publishedAt?: string | null };
+      if (!before.status) return;
+      await (tx as typeof dbInstance)
+        .update(pages)
+        .set({
+          status: before.status as "draft" | "published" | "archived",
+          publishedAt: before.publishedAt ? new Date(before.publishedAt) : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(pages.id, item.ref));
+    },
+    afterPublish: (item) => invalidatePage(item.ref, { touch: false }),
+    afterRevert: (item) => invalidatePage(item.ref, { touch: false }),
+  });
 
   // ═══════════════════════════════════════════════
   // PAGES CRUD
@@ -765,6 +910,8 @@ export function blockOperations(ctx: KonContext): AnyOperation[] {
 
         await invalidateCache("pages:*");
         await invalidateCache("render:*");
+        // A page created already published is news for a site, as any change is.
+        ctx.events?.emit("page:updated", { id: page.id, slug: page.slug, ...visibilityOf(page) });
         return c.json(page, 201);
       },
     })
@@ -1019,6 +1166,7 @@ export function blockOperations(ctx: KonContext): AnyOperation[] {
           id: updated.id,
           slug: updated.slug,
           ...(renamed ? { previousSlug } : {}),
+          ...visibilityOf(updated),
         });
         return c.json(updated);
       },
@@ -1052,7 +1200,11 @@ export function blockOperations(ctx: KonContext): AnyOperation[] {
         await invalidateCache(`page:${deleted.slug}:*`);
         await invalidateCache("pages:*");
         await invalidateCache("render:*");
-        ctx.events?.emit("page:deleted", { id: deleted.id, slug: deleted.slug });
+        ctx.events?.emit("page:deleted", {
+          id: deleted.id,
+          slug: deleted.slug,
+          ...visibilityOf(deleted),
+        });
         return c.json({ success: true, id: deleted.id });
       },
     })

@@ -27,6 +27,7 @@ import { operations as promotionAdminOps, type PromotionAdminApi } from "./kons/
 import { operations as proposalsOps, type ProposalsApi } from "./kons/proposals";
 import { operations as queueOps, type QueueApi } from "./kons/queue";
 import { operations as recordHistoryOps, type RecordHistoryApi } from "./kons/record-history";
+import { operations as releasesOps, type ReleasesApi } from "./kons/releases";
 import { operations as reportsOps, type ReportsApi } from "./kons/reports";
 import { operations as secretAccessOps, type SecretAccessApi } from "./kons/secret-access";
 import { operations as teamKonsOps, type TeamKonsApi } from "./kons/team-kons";
@@ -57,6 +58,7 @@ export * as PromotionAdmin from "./kons/promotion-admin";
 export * as Proposals from "./kons/proposals";
 export * as Queue from "./kons/queue";
 export * as RecordHistory from "./kons/record-history";
+export * as Releases from "./kons/releases";
 export * as Reports from "./kons/reports";
 export * as SecretAccess from "./kons/secret-access";
 export * as TeamKons from "./kons/team-kons";
@@ -122,6 +124,8 @@ export interface KitsudenKons {
   readonly queue: QueueApi;
   /** kon-record-history: The change history of the rows of any explorable table (for the admin panel). */
   readonly recordHistory: RecordHistoryApi;
+  /** kon-releases: Content releases: changes of several kons staged together and published, or reverted, at one time. */
+  readonly releases: ReleasesApi;
   /** kon-reports: Aggregate queries over kon tables and datasets, saved reports, kon-shipped reports and dashboards. */
   readonly reports: ReportsApi;
   /** kon-secret-access: Who opened which secret a kon sealed with ctx.secrets (for administrators). */
@@ -159,6 +163,7 @@ export const KONS = {
   proposals: proposalsOps,
   queue: queueOps,
   recordHistory: recordHistoryOps,
+  releases: releasesOps,
   reports: reportsOps,
   secretAccess: secretAccessOps,
   teamKons: teamKonsOps,

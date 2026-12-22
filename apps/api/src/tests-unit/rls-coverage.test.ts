@@ -179,6 +179,10 @@ const COLLABORATIVE = new Map<string, string>([
     "conn_oauth_states",
     "own RLS in migration 0082: user_id is who started the round trip; system for the callback",
   ],
+  [
+    "content_releases",
+    "team work: created_by is who drafted the release, which every admin and editor publishes or reverts; system and team under RLS (rls-system-only.sql)",
+  ],
   // A team is PUBLIC: it appears in the bracket, in the rankings and in the
   // overlay. `created_by_user_id` says who can administer it, not who
   // can see it — that is decided by the kon's policy (only the captain invites).

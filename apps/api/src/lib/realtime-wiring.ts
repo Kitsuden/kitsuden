@@ -19,6 +19,7 @@ import { events } from "./events";
 import { konSwitchedOff } from "./kon-activation";
 import {
   AGENT_ACTIVITY_CHANNEL,
+  setPresenceAuthorizer,
   setSessionValidator,
   setSubscriptionAuthorizer,
   setRowFilter,
@@ -29,6 +30,7 @@ import {
   canSubscribe,
   changes,
   filterForClient,
+  isTeam,
   resourceOf,
   type ChangeEvent,
   type ResourcePolicy,
@@ -179,6 +181,19 @@ export function wireRealtimeAuthorization(): void {
     }
 
     return filterForClient(event, policyUser(user), policy);
+  });
+
+  // Presence rooms. A kon's room (`kon:<short>:<rest>`) is decided by that kon's
+  // channel authorizer: whoever may hear its channel may be in the room of the
+  // same name and see who else is (kon-blog: `kon:blog:lock:<post>` for the
+  // people who may edit the post). Any other room is for the team (admins and
+  // editors): before, every signed-in account, readers included, entered any
+  // room and saw who was there.
+  setPresenceAuthorizer(async (room: string, user: RealtimeUser) => {
+    if (!user.id) return false;
+    if (isKonChannel(room))
+      return authorizeKonChannel(room, { id: user.id, role: user.role ?? null });
+    return isTeam(policyUser(user));
   });
 
   // A kon disabled from the panel stops authorizing its channels at once, and at the next sweep

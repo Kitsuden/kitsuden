@@ -100,6 +100,7 @@ import { startWatchesSweep } from "./lib/promotion";
 import { setupWorkers, emailQueue, queueStatus, shutdownQueues } from "./lib/queue";
 import { realtimeManager, type WSClientData } from "./lib/realtime";
 import { wireRealtimeAuthorization, bridgeEventsToRealtime } from "./lib/realtime-wiring";
+import { startReleaseScheduler } from "./lib/releases";
 import { verifyRlsConnection } from "./lib/rls-connection-guard";
 import { accessLineWithoutSecrets, logPath } from "./lib/route-for-log";
 import { sitePublicUrl } from "./lib/site-settings";
@@ -212,6 +213,7 @@ import {
   RECORD_HISTORY_ROUTE,
   startRecordHistorySweep,
 } from "./routes/record-history";
+import { RELEASES_ROUTE, releaseRoutes } from "./routes/releases";
 import { REPORTS_KON, REPORTS_ROUTE, reportOperations, reportsRoutes } from "./routes/reports";
 import { runsRoutes } from "./routes/runs";
 import { schemaIntrospectionRoutes } from "./routes/schema-introspection";
@@ -1253,6 +1255,9 @@ app.route(MODELS_ROUTE, modelsRoutes);
 app.route(RECORD_HISTORY_ROUTE, recordHistoryRoutes);
 // Rows older than RECORD_HISTORY_RETENTION_DAYS (365; 0 = forever), hourly.
 startRecordHistorySweep();
+// Content releases: changes of several kons published together (core migration 0103).
+app.route(RELEASES_ROUTE, releaseRoutes);
+startReleaseScheduler();
 // Agent audit rows older than AGENT_AUDIT_RETENTION_DAYS (90; 0 = forever), hourly.
 startAgentAuditSweep();
 setApprovalsApp((req, env) => app.fetch(req, env));

@@ -95,7 +95,10 @@ export interface KonRealtime {
    * (`kon-koe` → `kon:koe:inbox:team-1`). `authorize` receives `<rest>` and the socket's
    * user (`id: null` when anonymous); it runs on subscribe and again every minute, and a
    * `false` or a throw denies. Without it every channel of the kon is denied, admins
-   * included. Optional: a host without realtime, or a test, leaves it undefined.
+   * included. The same answer decides the kon's presence rooms of the same name: whoever may
+   * hear `kon:<short>:<rest>` may enter that room and see who else is in it (a session is
+   * always required for presence). Optional: a host without realtime, or a test, leaves it
+   * undefined.
    */
   channels?(
     authorize: (
@@ -112,6 +115,53 @@ export interface KonRealtime {
    * Throws without a secrets key. Optional: older hosts leave it undefined.
    */
   capability?(material: string): string;
+}
+
+/**
+ * One item of a content release, as a release kind receives it (`ctx.releases.kind`).
+ * `ref` names the kon's own row (a post id, a game slug); `action` is one of the kind's
+ * `actions`; `payload` is what that action needs (a version string, a draft id).
+ */
+export interface KonReleaseItem {
+  id: string;
+  releaseId: string;
+  ref: string;
+  action: string;
+  payload: Record<string, unknown>;
+}
+
+/**
+ * A kind of change a kon lets a content release carry (`ctx.releases.kind`). The core
+ * stages items, publishes the whole release at its time in ONE transaction, and can revert
+ * it; the kon says what each item does to its own tables.
+ *
+ * `apply` and `revert` get `tx`, the drizzle transaction of the release: write ONLY through
+ * it, so that a release whose fifth item fails leaves nothing of the first four. `apply`
+ * returns the snapshot `revert` needs (the row as it was). Emails, webhooks and anything
+ * that leaves the database belong in `afterPublish` / `afterRevert`, which run after commit,
+ * once per item; they cannot be recalled, and revert says so.
+ */
+export interface KonReleaseKind {
+  /** The kind within the kon (`post`): the release names it `<kon short id>:<kind>` (`blog:post`). */
+  kind: string;
+  label: string;
+  /** What an item of this kind may do (`publish`, `unpublish`, `set-patch`). */
+  actions: string[];
+  /**
+   * Checks an item when it is added: `null` when `ref` does not exist (the item is refused),
+   * else its title for the release's list. Throw a KonError for a payload that is wrong.
+   */
+  describe(item: Omit<KonReleaseItem, "id" | "releaseId">): Promise<{ title: string } | null>;
+  apply(item: KonReleaseItem, tools: { tx: unknown }): Promise<unknown>;
+  revert(item: KonReleaseItem, snapshot: unknown, tools: { tx: unknown }): Promise<void>;
+  afterPublish?(item: KonReleaseItem): void | Promise<void>;
+  afterRevert?(item: KonReleaseItem): void | Promise<void>;
+}
+
+/** Content releases (`ctx.releases`): optional, an older host leaves it undefined. */
+export interface KonReleases {
+  /** Registers (or replaces) one kind of release item of this kon. */
+  kind(definition: KonReleaseKind): void;
 }
 
 /**
@@ -381,6 +431,8 @@ export interface KonContext<TDb = any> {
   events: KonEvents;
   /** Realtime/WebSockets */
   realtime: KonRealtime;
+  /** Content releases: kinds of change a release can carry (lib/releases.ts). */
+  releases?: KonReleases;
   /** Authentication */
   auth: KonAuth;
   /** File storage */
