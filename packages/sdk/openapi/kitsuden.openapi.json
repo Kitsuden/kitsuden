@@ -29756,7 +29756,7 @@
       "get": {
         "operationId": "blocks.block-types",
         "summary": "List block types",
-        "description": "The block types a page can hold, each with the descriptor of its content fields.",
+        "description": "The block types a page can hold. `fields` is how to fill each one in: the key in the block's data, the input (text, textarea, url, select, number, boolean, json, image, gallery, remote-select), the label in English and Spanish, whether it is required, the options of a select and, for a remote-select, the API list its options come from. `schema` is the first page builder's descriptor, kept for older clients; where the two disagree (hero), `fields` is what the admin writes and the shared renderer reads.",
         "tags": [
           "kon-blocks"
         ],
@@ -29794,7 +29794,170 @@
                               "type": "string"
                             },
                             "additionalProperties": {},
-                            "description": "Field descriptors of the block content"
+                            "description": "Field descriptors of the first page builder, kept for older clients"
+                          },
+                          "label": {
+                            "description": "The type's name in English and Spanish",
+                            "type": "object",
+                            "properties": {
+                              "en": {
+                                "type": "string"
+                              },
+                              "es": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "en",
+                              "es"
+                            ]
+                          },
+                          "fields": {
+                            "description": "How to fill the block in, from the shared declaration (@kitsuden/shared)",
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string",
+                                  "description": "The key in the block's data"
+                                },
+                                "input": {
+                                  "type": "string",
+                                  "enum": [
+                                    "text",
+                                    "textarea",
+                                    "url",
+                                    "select",
+                                    "number",
+                                    "boolean",
+                                    "json",
+                                    "image",
+                                    "gallery",
+                                    "remote-select"
+                                  ],
+                                  "description": "How it is filled in; image opens the media library, gallery is a list of images"
+                                },
+                                "label": {
+                                  "type": "object",
+                                  "properties": {
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "es": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "en",
+                                    "es"
+                                  ]
+                                },
+                                "required": {
+                                  "type": "boolean"
+                                },
+                                "placeholder": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "en": {
+                                          "type": "string"
+                                        },
+                                        "es": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "en",
+                                        "es"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ]
+                                },
+                                "help": {
+                                  "type": "object",
+                                  "properties": {
+                                    "en": {
+                                      "type": "string"
+                                    },
+                                    "es": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "en",
+                                    "es"
+                                  ]
+                                },
+                                "options": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "value": {
+                                        "type": "string"
+                                      },
+                                      "label": {
+                                        "type": "object",
+                                        "properties": {
+                                          "en": {
+                                            "type": "string"
+                                          },
+                                          "es": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "en",
+                                          "es"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "value",
+                                      "label"
+                                    ]
+                                  }
+                                },
+                                "source": {
+                                  "description": "Only remote-select: the API list its options come from",
+                                  "type": "object",
+                                  "properties": {
+                                    "endpoint": {
+                                      "type": "string",
+                                      "description": "Path relative to the API, e.g. /tierlist/templates"
+                                    },
+                                    "listKey": {
+                                      "type": "string"
+                                    },
+                                    "valueKey": {
+                                      "type": "string",
+                                      "description": "Field of each row stored in the block"
+                                    },
+                                    "labelKey": {
+                                      "type": "string",
+                                      "description": "Field of each row shown"
+                                    }
+                                  },
+                                  "required": [
+                                    "endpoint",
+                                    "listKey",
+                                    "valueKey",
+                                    "labelKey"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "input",
+                                "label"
+                              ],
+                              "additionalProperties": {}
+                            }
                           }
                         },
                         "required": [
