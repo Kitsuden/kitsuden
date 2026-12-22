@@ -126,6 +126,9 @@ const claimedCoreQueues = new Map<string, readonly string[]>();
 const FORMER_NAME = /^[a-z][a-z0-9_.-]{1,80}\*?$/;
 
 /** `a` and `b` (each a name or a prefix ending in `*`) can name the same queue. */
+/** A prefix former name: three letters or more, ending in a separator, then `*` (`koe-*`). */
+const WILDCARD_FORMER_NAME = /^[a-z][a-z0-9_.-]{2,79}[-_.]\*$/;
+
 function overlap(a: string, b: string): boolean {
   const base = (p: string) => (p.endsWith("*") ? p.slice(0, -1) : p);
   if (a.endsWith("*") && b.startsWith(base(a))) return true;
@@ -162,9 +165,17 @@ export function setKonQueueClaims(claims: ReadonlyMap<string, unknown>): string[
         problems.push(
           `${konId}: queues.formerNames "${String(name)}" is not a queue name; ignored`
         );
-      } else if (name.startsWith("kitsuden") && !HANDED_OVER_CORE_QUEUES.includes(name)) {
+      } else if (overlap(name, "kitsuden*") && !HANDED_OVER_CORE_QUEUES.includes(name)) {
+        // `overlap`, not `startsWith`: "kitsude*" or "ki*" do not start with "kitsuden" and would
+        // still match every core queue.
         problems.push(
-          `${konId}: queues.formerNames "${name}" is one of the core's queues; ignored`
+          `${konId}: queues.formerNames "${name}" is or covers the core's queues; ignored`
+        );
+      } else if (name.endsWith("*") && !WILDCARD_FORMER_NAME.test(name)) {
+        // A prefix is a family the kon named (`koe-*`), not a couple of letters that would take
+        // other kons' plain names with it.
+        problems.push(
+          `${konId}: queues.formerNames "${name}" is too wide a prefix (at least three letters and a - _ or . before the *); ignored`
         );
       } else {
         candidates.push({ konId, name });
@@ -273,6 +284,11 @@ function classify(konId: string, name: string): Verdict {
     if (owner === konId) return { kind: "own", queue: name, mapped: false };
     return { kind: "kon", queue: name, owner };
   }
+  // The core's names first: a former name a kon claims never covers them, but the claims are the
+  // kons' input and this is the line that decides.
+  if (name.startsWith(CORE_QUEUE_PREFIX) && !HANDED_OVER_CORE_QUEUES.includes(name)) {
+    return { kind: "core", queue: name };
+  }
   const legacy = legacyOwner(name);
   if (legacy === konId) return { kind: "own", queue: name, mapped: false };
   if (legacy) return { kind: "kon", queue: name, owner: legacy };
@@ -291,6 +307,7 @@ function classify(konId: string, name: string): Verdict {
 
 /** A core queue, for a caller the host could not identify. */
 function isCoreQueue(name: string): boolean {
+  if (name.startsWith(CORE_QUEUE_PREFIX) && !HANDED_OVER_CORE_QUEUES.includes(name)) return true;
   if (legacyOwner(name)) return false;
   const ns = namespaceOf(name);
   if (ns !== null) return RESERVED_QUEUE_NAMESPACES.has(ns) || ns.startsWith("kitsuden");

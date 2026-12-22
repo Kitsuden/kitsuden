@@ -31,6 +31,7 @@ import { z } from "zod";
 import { operationsRouter, type AnyOperation } from "../../../../packages/engine/src/operations";
 import { registerCoreOperations } from "../lib/core-operations";
 import { listInstalledKons, type InstalledKon } from "../lib/installed-kons";
+import { konMountPath } from "../lib/kon-routes";
 import { optionalAuth, requireAuth } from "../middleware/auth";
 import { requireStaff } from "../middleware/auth-guard";
 
@@ -71,16 +72,21 @@ function label(value: unknown): string | Record<string, string> | undefined {
 }
 
 /** What the team list says of one installed kon, or `null` when it does not declare `admin.team`. */
-export function teamKonOf(kon: InstalledKon): TeamKon | null {
+/**
+ * `mountedAt` says where the loader mounted the kon: the count is a GET under that mount, never
+ * under a path the kon.json names (a kon could point the panel at any route), and there is none
+ * when the kon is not mounted.
+ */
+export function teamKonOf(
+  kon: InstalledKon,
+  mountedAt: (konId: string) => string | null = konMountPath
+): TeamKon | null {
   const manifest = kon.manifest as Record<string, unknown> | null;
   const admin = manifest?.admin as Record<string, unknown> | undefined;
   if (!manifest || !admin || admin.team !== true) return null;
   const short = kon.id.replace(/^kon-/, "");
-  const declaredMount = (manifest.mount as { path?: unknown } | undefined)?.path;
-  const mount =
-    typeof declaredMount === "string" && MOUNT.test(declaredMount)
-      ? declaredMount
-      : `/api/${short}`;
+  const mounted = mountedAt(kon.id);
+  const mount = mounted && MOUNT.test(mounted) ? mounted : null;
   const entry: TeamKon = {
     key: kon.id,
     name: text(admin.title, 60) ?? text(manifest.name, 60) ?? short,
@@ -89,7 +95,13 @@ export function teamKonOf(kon: InstalledKon): TeamKon | null {
   if (typeof admin.jump === "string" && JUMP.test(admin.jump)) entry.jump = admin.jump;
   const count = admin.count as { path?: unknown; label?: unknown } | undefined;
   const countLabel = label(count?.label);
-  if (count && typeof count.path === "string" && COUNT_PATH.test(count.path) && countLabel) {
+  if (
+    mount &&
+    count &&
+    typeof count.path === "string" &&
+    COUNT_PATH.test(count.path) &&
+    countLabel
+  ) {
     entry.count = { path: `${mount}${count.path}`, label: countLabel };
   }
   return entry;

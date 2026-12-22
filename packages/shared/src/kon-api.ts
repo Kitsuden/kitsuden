@@ -851,6 +851,11 @@ export interface KonDefinition {
     kons?: string[];
     /** Required core feature flags */
     core?: string[];
+    /**
+     * Columns of this kon's own tables that point at another kon's rows without a foreign key
+     * (`"blog_posts.cover_image_id"` → `"kon-media"`): turning that kon off warns while they hold values.
+     */
+    references?: Array<{ column: string; kon: string }>;
   };
 
   /** Mount point (default: /api/{id}) */

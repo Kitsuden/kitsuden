@@ -28,7 +28,9 @@ function section(manifest: Manifest | null | undefined, key: string): unknown {
 }
 
 /** Takes the declarations of every installed kon and logs what it refused; returns the refusals. */
-export function registerKonDeclarations(kons: readonly InstalledKon[]): string[] {
+export function registerKonDeclarations(
+  kons: ReadonlyArray<Pick<InstalledKon, "id"> & { manifest?: unknown }>
+): string[] {
   const claims = (pick: (manifest: Manifest | null | undefined) => unknown) =>
     new Map(kons.map((k) => [k.id, pick(k.manifest as Manifest | null)] as const));
   const events = (m: Manifest | null | undefined) => {

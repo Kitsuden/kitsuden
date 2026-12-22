@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { listInstalledKons } from "../../apps/api/src/lib/installed-kons";
 import { deprecatedMountHeaders, konFormerPaths } from "../../apps/api/src/lib/module-loader";
@@ -143,6 +143,20 @@ describe("formerIds", () => {
     );
     const kons = listInstalledKons({ root: dir, env: "", refresh: true });
     expect(kons.map((k) => k.id)).toEqual(["kon-assistant"]);
+  });
+
+  it("gives a former id two kons claim to neither, whichever folder is listed first", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const dir = root(
+      { chat: {} },
+      { "kon-assistant": "kon-assistant", "kon-squatter": "kon-squatter" },
+      { "kon-assistant": ["kon-chat"], "kon-squatter": ["kon-chat"] }
+    );
+    const kons = listInstalledKons({ root: dir, env: "", refresh: true });
+    expect(kons.map((k) => k.id)).toEqual(["kon-chat"]);
+    expect(kons[0]!.path).toBeNull();
+    expect(warn.mock.calls.flat().join(" ")).toMatch(/none of them takes its place/);
+    warn.mockRestore();
   });
 
   it("finds the successor of an old id declared with no path, in kons/", () => {

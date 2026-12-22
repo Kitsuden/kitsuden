@@ -73,6 +73,11 @@ export function registerKonRouter(konId: string, mountPath: string, router: unkn
   });
 }
 
+/** Where the loader mounted this kon (no trailing slash), or `null` if it is not mounted. */
+export function konMountPath(konId: string): string | null {
+  return registry.get(konId)?.mountPath ?? null;
+}
+
 /**
  * The mounted kon that serves this path (the one with the longest mount that covers it),
  * or `null`. Used by agent denials on legacy routes.

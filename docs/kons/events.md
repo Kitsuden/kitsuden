@@ -125,7 +125,7 @@ kon.json, `"events": { "namespaces": ["shop"] }` (`kon-ecommerce` emits `shop:`,
 `kon-payments` emits `payment:`); the core's own `kon-datasets` emits `dataset:` and
 `entry:`, and `kon-blocks` emits `page:`. Those namespaces belong to them, so a kon named
 `kon-shop` does not get `shop:`. A namespace two installed kons claim goes to neither, and
-no kon can claim another installed kon's id. Until 2026-12-21 the core held this list by kon id. No other kon emits in the core's namespaces
+no kon can claim another kon's id, short (`crm`) or full (`kon-crm`). Until 2026-12-21 the core held this list by kon id. No other kon emits in the core's namespaces
 (`auth`, `connections`, `dataset`, `entry`, `page`, `post`, and the reserved
 `core`, `kitsuden`, `kon`, `system`).
 

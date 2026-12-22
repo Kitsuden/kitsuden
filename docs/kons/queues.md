@@ -100,9 +100,11 @@ What they handle, and where they queue jobs that are not theirs:
 Each kon claims its legacy names in its kon.json, `"queues": { "formerNames": ["koe-*"] }`
 (a trailing `*` is a prefix). A name is ownership, so the core settles every installed kon's
 claims at once (`setKonQueueClaims`, `apps/api/src/lib/queue-kon-access.ts`): names that
-overlap between two kons go to neither, a name with a namespace (`x:`) is refused, and a core
-name (`kitsuden-*`) only goes to a kon when the core handed it over (`HANDED_OVER_CORE_QUEUES`:
-`kitsuden-ingest`). A kon queues on a core queue only when the core opens it to kons
+overlap between two kons go to neither, a name with a namespace (`x:`) is refused, a prefix needs
+three letters or more and a separator before its `*` (`koe-*`, not `ko*`), and a name that is or
+covers a core name (`kitsuden-*`, and so `kitsude*`) only goes to a kon when the core handed
+that exact name over (`HANDED_OVER_CORE_QUEUES`: `kitsuden-ingest`). A `kitsuden-` queue is the
+core's before any claim is looked at. A kon queues on a core queue only when the core opens it to kons
 (`KON_OPEN_CORE_QUEUES`: `kitsuden-embeddings`) and its kon.json asks for it
 (`"coreQueues": ["kitsuden-embeddings"]`). Until 2026-12-21 the core held both lists by kon id.
 The cross-kon jobs pass because the owner opens its queue: kon-assistant opens

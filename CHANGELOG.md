@@ -169,6 +169,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Claims in kon.json could reach beyond the kon (review of #111).** A former queue name such
+  as `"kitsude*"` did not start with `kitsuden` and still covered every core queue, so a kon could
+  queue on `kitsuden-email` or `kitsuden-webhooks`; a former name that is or covers a core name is
+  refused unless the core handed that exact name over, a `kitsuden-` queue is the core's before any
+  claim is looked at, and a prefix needs three letters and a separator (`koe-*`). An event
+  namespace `kon-<id>` (another kon's full id) is refused: it gave that kon's queues. Kons loaded
+  from the `installed_kons` table now register their claims and take part in disputes. A former id
+  two kons claim goes to neither instead of the first folder listed. The panel's home counts use
+  where the loader mounted the kon, not the mount its kon.json names.
+- **Turning a kon off warned again about the rows that point at it.** The agnostic core read only
+  real foreign keys, and a column such as `blog_posts.cover_image_id` has none, so turning kon-media
+  off said nothing about the blog's covers. A kon now declares those columns in
+  `dependencies.references`; the catalog query only reads the schema the app works in.
+
 - **Two advisories in development dependencies.** `parse5` (through jsdom, the panel's test DOM) goes to 8.1.1 (GHSA-wp8c-jm64-5g84), and `mysql2`, an optional peer of drizzle-orm and better-auth that Kitsuden never uses (it runs on Postgres), to 3.25.0 or later (GHSA-f763-mv98-7rv9); with the override pnpm no longer installs it at all.
 
 - **`GET /api/version` said 0.9.0-beta in 0.9.5-beta.** `KITSUDEN_VERSION` in `@kitsuden/shared`
