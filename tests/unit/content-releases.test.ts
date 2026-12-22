@@ -222,6 +222,21 @@ describe("publishing", () => {
   });
 });
 
+describe("listing", () => {
+  it("pages with offset and never repeats or skips a release", async () => {
+    const made = [];
+    for (const name of ["A", "B", "C"]) made.push(await releases.createRelease({ name }, "u1"));
+
+    const first = await releases.listReleases({ limit: 2 });
+    const second = await releases.listReleases({ limit: 2, offset: 2 });
+
+    expect(first).toHaveLength(2);
+    expect(second).toHaveLength(1);
+    const ids = [...first, ...second].map((r) => r.id);
+    expect(new Set(ids)).toEqual(new Set(made.map((r) => r.id)));
+  });
+});
+
 describe("reverting", () => {
   it("puts every row back from its snapshot, newest first, once", async () => {
     const r = await releaseWith(["genshin", "5.3"], ["starrail", "3.1"]);

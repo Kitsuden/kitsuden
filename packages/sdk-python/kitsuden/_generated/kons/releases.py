@@ -110,6 +110,7 @@ class ListReleaseKindsResponse(TypedDict):
 
 class ListReleasesResponse(TypedDict):
     releases: List[CreateReleaseResponse]
+    hasMore: bool
 
 
 class UpdateReleaseBody(TypedDict, total=False):
@@ -226,7 +227,7 @@ OPERATIONS: Dict[str, OperationInfo] = {
         method="GET",
         path="/releases",
         path_params=(),
-        query_params=("status", "game", "site", "limit"),
+        query_params=("status", "game", "site", "limit", "offset"),
         body=None,
         responses={200: "json"},
         idempotent=True,
@@ -235,6 +236,7 @@ OPERATIONS: Dict[str, OperationInfo] = {
         scope="kon:releases:list-releases",
         mcp_tool="releases__list-releases",
         errors=("KITSUDEN_E_VALIDATION", "KITSUDEN_E_BAD_REQUEST", "KITSUDEN_E_UNAUTHENTICATED", "KITSUDEN_E_FORBIDDEN", "KITSUDEN_E_RATE_LIMITED", "KITSUDEN_E_INTERNAL"),
+        pagination=PaginationInfo(style="offset", items="releases", limit="limit"),
     ),
     "publish-release": OperationInfo(
         kon="kon-releases",
@@ -379,7 +381,7 @@ class ReleasesApi(KonApi):
         """
         return self._call(OPERATIONS["list-release-kinds"], {}, None, request_options)
 
-    def list_releases(self, *, status: Optional[Literal["draft", "scheduled", "publishing", "published", "failed", "reverting", "reverted"]] = None, game: Optional[Union[str, int]] = None, site: Optional[Union[str, int]] = None, limit: Optional[Union[str, int]] = None, request_options: Optional[RequestOptions] = None) -> Outcome[ListReleasesResult]:
+    def list_releases(self, *, status: Optional[Literal["draft", "scheduled", "publishing", "published", "failed", "reverting", "reverted"]] = None, game: Optional[Union[str, int]] = None, site: Optional[Union[str, int]] = None, limit: Optional[int] = None, offset: Optional[int] = None, request_options: Optional[RequestOptions] = None) -> Outcome[ListReleasesResult]:
         """List content releases
 
         Releases, newest first, optionally by status, game or site. A release groups changes of several kons that publish together.
@@ -389,9 +391,16 @@ class ReleasesApi(KonApi):
         Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
 
         Args:
-            limit: 1-200, default 50
+            limit: Default 50
         """
-        return self._call(OPERATIONS["list-releases"], {"status": status, "game": game, "site": site, "limit": limit}, None, request_options)
+        return self._call(OPERATIONS["list-releases"], {"status": status, "game": game, "site": site, "limit": limit, "offset": offset}, None, request_options)
+
+    def iter_list_releases(self, *, status: Optional[Literal["draft", "scheduled", "publishing", "published", "failed", "reverting", "reverted"]] = None, game: Optional[Union[str, int]] = None, site: Optional[Union[str, int]] = None, limit: Optional[int] = None, request_options: Optional[RequestOptions] = None) -> Iterator[CreateReleaseResponse]:
+        """Every item of `list_releases`, page after page (moves `offset`).
+
+        Stops on an empty or short page, or when the response says there is no more. Raises `ProposalPendingError` if a page needs human approval.
+        """
+        return self._iterate(OPERATIONS["list-releases"], {"status": status, "game": game, "site": site, "limit": limit}, request_options)
 
     def publish_release(self, *, id: Union[str, int], request_options: Optional[RequestOptions] = None) -> Outcome[PublishReleaseResult]:
         """Publish a release now
@@ -522,7 +531,7 @@ class AsyncReleasesApi(AsyncKonApi):
         """
         return await self._call(OPERATIONS["list-release-kinds"], {}, None, request_options)
 
-    async def list_releases(self, *, status: Optional[Literal["draft", "scheduled", "publishing", "published", "failed", "reverting", "reverted"]] = None, game: Optional[Union[str, int]] = None, site: Optional[Union[str, int]] = None, limit: Optional[Union[str, int]] = None, request_options: Optional[RequestOptions] = None) -> Outcome[ListReleasesResult]:
+    async def list_releases(self, *, status: Optional[Literal["draft", "scheduled", "publishing", "published", "failed", "reverting", "reverted"]] = None, game: Optional[Union[str, int]] = None, site: Optional[Union[str, int]] = None, limit: Optional[int] = None, offset: Optional[int] = None, request_options: Optional[RequestOptions] = None) -> Outcome[ListReleasesResult]:
         """List content releases
 
         Releases, newest first, optionally by status, game or site. A release groups changes of several kons that publish together.
@@ -532,9 +541,16 @@ class AsyncReleasesApi(AsyncKonApi):
         Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
 
         Args:
-            limit: 1-200, default 50
+            limit: Default 50
         """
-        return await self._call(OPERATIONS["list-releases"], {"status": status, "game": game, "site": site, "limit": limit}, None, request_options)
+        return await self._call(OPERATIONS["list-releases"], {"status": status, "game": game, "site": site, "limit": limit, "offset": offset}, None, request_options)
+
+    def iter_list_releases(self, *, status: Optional[Literal["draft", "scheduled", "publishing", "published", "failed", "reverting", "reverted"]] = None, game: Optional[Union[str, int]] = None, site: Optional[Union[str, int]] = None, limit: Optional[int] = None, request_options: Optional[RequestOptions] = None) -> AsyncIterator[CreateReleaseResponse]:
+        """Every item of `list_releases`, page after page (moves `offset`).
+
+        Stops on an empty or short page, or when the response says there is no more. Raises `ProposalPendingError` if a page needs human approval.
+        """
+        return self._iterate(OPERATIONS["list-releases"], {"status": status, "game": game, "site": site, "limit": limit}, request_options)
 
     async def publish_release(self, *, id: Union[str, int], request_options: Optional[RequestOptions] = None) -> Outcome[PublishReleaseResult]:
         """Publish a release now

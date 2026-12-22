@@ -86,18 +86,23 @@ export async function listReleases(filter: {
   game?: string;
   site?: string;
   limit?: number;
+  offset?: number;
 }): Promise<Release[]> {
   const where = [
     filter.status ? eq(contentReleases.status, filter.status) : undefined,
     filter.game ? eq(contentReleases.game, filter.game) : undefined,
     filter.site ? eq(contentReleases.site, filter.site) : undefined,
   ].filter(Boolean);
-  return db
-    .select()
-    .from(contentReleases)
-    .where(where.length ? and(...where) : undefined)
-    .orderBy(desc(contentReleases.createdAt))
-    .limit(Math.min(Math.max(filter.limit ?? 50, 1), 200));
+  return (
+    db
+      .select()
+      .from(contentReleases)
+      .where(where.length ? and(...where) : undefined)
+      // The id breaks ties, so two pages never share or skip a row.
+      .orderBy(desc(contentReleases.createdAt), desc(contentReleases.id))
+      .limit(Math.min(Math.max(filter.limit ?? 50, 1), 201))
+      .offset(Math.max(filter.offset ?? 0, 0))
+  );
 }
 
 /** A release that still takes changes, or a ReleaseProblem. */

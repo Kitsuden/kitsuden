@@ -147,6 +147,7 @@ function fieldsOf(body: z.infer<typeof Fields>) {
 export const releaseOperations: AnyOperation[] = [
   defineOperation({
     id: "list-release-kinds",
+    unpaginated: "The kinds the loaded kons registered: a few per kon, read as one list.",
     method: "GET",
     route: "/kinds",
     summary: "What a release can carry",
@@ -182,11 +183,12 @@ export const releaseOperations: AnyOperation[] = [
           status: STATUS.optional(),
           game: z.string().max(100).optional(),
           site: z.string().max(100).optional(),
-          limit: z.string().optional().describe("1-200, default 50"),
+          limit: z.coerce.number().int().min(1).max(200).optional().describe("Default 50"),
+          offset: z.coerce.number().int().min(0).default(0),
         })
         .passthrough(),
     },
-    output: { schema: z.object({ releases: z.array(ReleaseOut) }) },
+    output: { schema: z.object({ releases: z.array(ReleaseOut), hasMore: z.boolean() }) },
     access: "session",
     permission: TEAM,
     handle: async ({ query }) => {
@@ -194,10 +196,13 @@ export const releaseOperations: AnyOperation[] = [
         status?: Release["status"];
         game?: string;
         site?: string;
-        limit?: string;
+        limit?: number;
+        offset: number;
       };
-      const rows = await listReleases({ ...q, limit: Number(q.limit) || undefined });
-      return { releases: rows.map(releaseOut) };
+      const limit = q.limit ?? 50;
+      // One row past the page says whether there is a next one.
+      const rows = await listReleases({ ...q, limit: limit + 1 });
+      return { releases: rows.slice(0, limit).map(releaseOut), hasMore: rows.length > limit };
     },
   }),
 
