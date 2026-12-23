@@ -314,9 +314,17 @@ describe("page builder contract for visual editors", () => {
     const listed = body.blockTypes.map((t: any) => t.type);
     expect([...listed].sort()).toEqual([...BLOCK_TYPES].sort());
     expect(body.blockTypes.find((t: any) => t.type === "hero").described).toBe(true);
+    // A modern type is described by the shared declaration's `fields`, not by `schema`.
     const tierList = body.blockTypes.find((t: any) => t.type === "tier-list");
-    expect(tierList.described).toBe(false);
+    expect(tierList.described).toBe(true);
     expect(tierList.schema).toEqual({});
+    expect(tierList.label).toEqual({ en: expect.any(String), es: expect.any(String) });
+    const slug = tierList.fields.find((f: any) => f.key === "templateSlug");
+    expect(slug).toMatchObject({ input: "remote-select", required: true });
+    expect(slug.source.endpoint).toBe("/tierlist/templates");
+    expect(slug.label.key).toBeUndefined();
+    // A legacy type with no shared declaration keeps its old answer.
+    expect(body.blockTypes.find((t: any) => t.type === "spacer").fields).toBeUndefined();
   });
 
   it("GET /pages/:id sends ETag and Last-Modified and answers 304", async () => {

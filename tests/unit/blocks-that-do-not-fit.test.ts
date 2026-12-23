@@ -59,10 +59,15 @@ const SCHEMA = readFileSync(join(ROOT, "packages", "core", "blocks", "blocks.sch
 const RENDER = readFileSync(join(ROOT, "packages", "shared", "src", "render-blocks.ts"), "utf-8");
 const ROUTES = readFileSync(join(ROOT, "packages", "core", "blocks", "blocks.routes.ts"), "utf-8");
 
-/** The types the editor offers: the top-level `type:` entries of the registry. */
+/**
+ * The types the editor offers: the entries of the registry's `LOOK` (its icon and colour per type).
+ * The fields come from `@kitsuden/shared`; a type is offered when the admin gives it a look.
+ */
 function offered(): string[] {
-  const body = REGISTRY.slice(REGISTRY.indexOf("export const BLOCK_REGISTRY"));
-  return [...body.matchAll(/^\s{4}type:\s*"([a-z0-9-]+)"/gm)].map((m) => m[1]);
+  const from = REGISTRY.indexOf("const LOOK");
+  expect(from, "the registry's `LOOK` was not found").toBeGreaterThan(-1);
+  const body = REGISTRY.slice(from, REGISTRY.indexOf("\n};", from));
+  return [...body.matchAll(/^\s{2}"?([a-z0-9-]+)"?:\s*\{\s*icon:/gm)].map((m) => m[1]);
 }
 
 /** The types the schema list accepts. */

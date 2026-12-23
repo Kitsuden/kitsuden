@@ -76,9 +76,11 @@ describe("page builder for Inti", () => {
       ).toBe(200);
       await Bun.sleep(20);
       const mine = seen.filter((e) => e.id === page.id);
-      expect(mine[0]).toEqual({ id: page.id, slug: renamed, previousSlug: page.slug });
+      // A published page: the public feed reads `public` and `everPublished` from the event.
+      const shown = { public: true, everPublished: true };
+      expect(mine[0]).toEqual({ id: page.id, slug: renamed, previousSlug: page.slug, ...shown });
       // An edit that keeps the slug does not claim a rename.
-      expect(mine[1]).toEqual({ id: page.id, slug: renamed });
+      expect(mine[1]).toEqual({ id: page.id, slug: renamed, ...shown });
       // The old address is gone from the API too.
       expect(
         (await call(`/api/page-builder/pages/${page.slug}`, "GET", undefined, false)).status

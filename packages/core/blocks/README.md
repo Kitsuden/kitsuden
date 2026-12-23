@@ -127,10 +127,10 @@ These URLs use kon-media's transform presets for optimized responsive images.
 
 ### Utilities
 
-| Method | Endpoint                         | Description            |
-| ------ | -------------------------------- | ---------------------- |
-| GET    | `/api/page-builder/block-types`  | Get block type schemas |
-| GET    | `/api/page-builder/render/:slug` | Render public page     |
+| Method | Endpoint                         | Description                                                                                                           |
+| ------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/page-builder/block-types`  | Block types, each with `fields` (how to fill it in, from `@kitsuden/shared` `block-fields.ts`) and the older `schema` |
+| GET    | `/api/page-builder/render/:slug` | Render public page                                                                                                    |
 
 ## Block Types
 

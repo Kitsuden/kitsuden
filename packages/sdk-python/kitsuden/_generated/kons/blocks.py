@@ -22,13 +22,51 @@ from ..._runtime import (
 __all__ = ["BlocksApi", "AsyncBlocksApi", "OPERATIONS"]
 
 
-class BlockTypesResponseBlockTypesItem(TypedDict):
+class BlockTypesResponseBlockTypesItemLabel(TypedDict):
+    """The type's name in English and Spanish"""
+    en: str
+    es: str
+
+
+class BlockTypesResponseBlockTypesItemFieldsItemOptionsItem(TypedDict):
+    value: str
+    label: BlockTypesResponseBlockTypesItemLabel
+
+
+class BlockTypesResponseBlockTypesItemFieldsItemSource(TypedDict):
+    """Only remote-select: the API list its options come from"""
+    endpoint: str
+    listKey: str
+    valueKey: str
+    labelKey: str
+
+
+class _BlockTypesResponseBlockTypesItemFieldsItemRequired(TypedDict):
+    key: str
+    input: Literal["text", "textarea", "url", "select", "number", "boolean", "json", "image", "gallery", "remote-select"]
+    label: BlockTypesResponseBlockTypesItemLabel
+
+
+class BlockTypesResponseBlockTypesItemFieldsItem(_BlockTypesResponseBlockTypesItemFieldsItemRequired, total=False):
+    required: bool
+    placeholder: Union[BlockTypesResponseBlockTypesItemLabel, str]
+    help: BlockTypesResponseBlockTypesItemLabel
+    options: List[BlockTypesResponseBlockTypesItemFieldsItemOptionsItem]
+    source: BlockTypesResponseBlockTypesItemFieldsItemSource
+
+
+class _BlockTypesResponseBlockTypesItemRequired(TypedDict):
     type: str
     name: str
     category: str
     icon: str
     description: str
     schema: Dict[str, Any]
+
+
+class BlockTypesResponseBlockTypesItem(_BlockTypesResponseBlockTypesItemRequired, total=False):
+    label: BlockTypesResponseBlockTypesItemLabel
+    fields: List[BlockTypesResponseBlockTypesItemFieldsItem]
 
 
 class BlockTypesResponse(TypedDict):
@@ -614,7 +652,7 @@ class BlocksApi(KonApi):
     def block_types(self, *, request_options: Optional[RequestOptions] = None) -> Outcome[BlockTypesResult]:
         """List block types
 
-        The block types a page can hold, each with the descriptor of its content fields.
+        The block types a page can hold. `fields` is how to fill each one in: the key in the block's data, the input (text, textarea, url, select, number, boolean, json, image, gallery, remote-select), the label in English and Spanish, whether it is required, the options of a select and, for a remote-select, the API list its options come from. `schema` is the first page builder's descriptor, kept for older clients; where the two disagree (hero), `fields` is what the admin writes and the shared renderer reads.
 
         REST: `GET /api/page-builder/block-types` · scope `kon:blocks:block-types`
         idempotent (safe to retry) · MCP tool `blocks__block-types`
@@ -869,7 +907,7 @@ class AsyncBlocksApi(AsyncKonApi):
     async def block_types(self, *, request_options: Optional[RequestOptions] = None) -> Outcome[BlockTypesResult]:
         """List block types
 
-        The block types a page can hold, each with the descriptor of its content fields.
+        The block types a page can hold. `fields` is how to fill each one in: the key in the block's data, the input (text, textarea, url, select, number, boolean, json, image, gallery, remote-select), the label in English and Spanish, whether it is required, the options of a select and, for a remote-select, the API list its options come from. `schema` is the first page builder's descriptor, kept for older clients; where the two disagree (hero), `fields` is what the admin writes and the shared renderer reads.
 
         REST: `GET /api/page-builder/block-types` · scope `kon:blocks:block-types`
         idempotent (safe to retry) · MCP tool `blocks__block-types`
