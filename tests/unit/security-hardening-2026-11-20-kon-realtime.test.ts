@@ -140,6 +140,17 @@ describe("H18: kon channels follow the kon's activation", () => {
     expect(() => first.realtime.channels!(() => true)).not.toThrow();
     expect(() => second.realtime.channels!(() => true)).toThrow(/already holds/);
   });
+
+  it("the same kon loaded again, with a new context, replaces its own authorizer", async () => {
+    const base = { realtime: { broadcast: () => {}, sendToUser: () => {} } } as never;
+    bindKonContext(base, "kon-koe").realtime.channels!(() => false);
+    // loadKons run again in the same process binds every kon a new context.
+    const reloaded = bindKonContext(base, "kon-koe");
+    expect(() => reloaded.realtime.channels!(() => true)).not.toThrow();
+    expect(await channels.authorizeKonChannel("kon:koe:inbox", { id: "ana", role: "admin" })).toBe(
+      true
+    );
+  });
 });
 
 describe("H19: a kon broadcasts only on its own channels", () => {

@@ -83,6 +83,11 @@ export function konChannel(konId: string, rest: string): string {
  * register again, but a second kon loaded with the same short id (`koe` from
  * a grimoire and `kon-koe` from npm) throws instead of silently taking over
  * the first one's channels (H18).
+ *
+ * "The same kon" is the same id, whatever context it comes through: the loader
+ * loads one kon per id, and loading the kons again in the same process (a hot
+ * reload, the API suite) binds each one a new context. Comparing contexts made
+ * kon-blocks fail its second load, and with it every route and contract it serves.
  */
 export function registerKonChannels(
   konId: string,
@@ -91,7 +96,7 @@ export function registerKonChannels(
 ): void {
   const short = konChannelShortId(konId);
   const holder = authorizers.get(short);
-  if (holder && owner && holder.owner && holder.owner !== owner) {
+  if (holder && owner && holder.owner && holder.owner !== owner && holder.konId !== konId) {
     throw new Error(
       `${konId} cannot register realtime channels kon:${short}:, which another loaded ${holder.konId} already holds`
     );
