@@ -286,6 +286,12 @@ class RealtimeManager {
         this.reauthorizeKonChannels(c.id).catch(() => undefined)
       )
     );
+    // The same for presence: a room the socket may no longer be in is left.
+    await Promise.all(
+      [...this.clients.values()].map((c) =>
+        this.reauthorizePresenceRooms(c.id).catch(() => undefined)
+      )
+    );
   }
 
   /** Closes the socket and cleans up its state. Idempotent. */
@@ -494,13 +500,19 @@ class RealtimeManager {
 
   /**
    * Join a presence room.
+   *
+   * Presence tells who is in a room, so entering one is authorized like a
+   * subscription: a session is required, it is re-read first, and the host's
+   * presence authorizer decides (lib/realtime-wiring.ts). Before, any signed-in
+   * account entered any room, so a reader account could watch who was editing
+   * which article.
    */
-  joinPresenceRoom(clientId: string, room: string): void {
+  async joinPresenceRoom(clientId: string, room: string): Promise<void> {
     const client = this.clients.get(clientId);
     if (!client) return;
 
-    // Validate room format
-    if (!validName(room) || !/^[a-zA-Z0-9_:-]+$/.test(room)) {
+    // Validate room format: a plain name, or a kon's `kon:<short>:<rest>`.
+    if (!validName(room) || !(/^[a-zA-Z0-9_:-]+$/.test(room) || KON_CHANNEL.test(room))) {
       this.sendError(client.socket, "Invalid room format");
       return;
     }
@@ -512,6 +524,24 @@ class RealtimeManager {
       return;
     }
 
+    // The role that decides is the current one, not the one from the upgrade.
+    if (!(await this.revalidateClient(clientId))) return;
+
+    const user = { id: client.userId, role: client.userRole ?? null };
+    const authorize = _presenceAuthorizer;
+    const allowed = authorize
+      ? await Promise.resolve()
+          .then(() => authorize(room, user))
+          .catch(() => false)
+      : client.userRole === "admin";
+    // It left (or was closed) while being authorized.
+    if (this.clients.get(clientId) !== client) return;
+    if (!allowed) {
+      this.sendError(client.socket, "Not authorized for this room");
+      console.warn(`  🔒 [WS] ${clientId} DENIED presence in ${room} (user: ${client.userId})`);
+      return;
+    }
+
     client.rooms.add(room);
 
     if (!this.presenceRooms.has(room)) {
@@ -519,14 +549,30 @@ class RealtimeManager {
     }
 
     const roomUsers = this.presenceRooms.get(room)!;
-    roomUsers.set(clientId, {
-      id: client.userId || clientId,
-      name: client.userId ? undefined : "Anonymous",
-    });
+    roomUsers.set(clientId, { id: client.userId });
 
     // Broadcast presence update to all in room
     this.broadcastPresence(room);
     console.log(`  📡 [WS] ${clientId} joined presence room ${room}`);
+  }
+
+  /** Leaves the presence rooms the authorizer no longer lets this socket be in. */
+  async reauthorizePresenceRooms(clientId: string): Promise<void> {
+    const client = this.clients.get(clientId);
+    if (!client || client.rooms.size === 0) return;
+    const user = { id: client.userId, role: client.userRole ?? null };
+    for (const room of [...client.rooms]) {
+      const authorize = _presenceAuthorizer;
+      const allowed = authorize
+        ? await Promise.resolve()
+            .then(() => authorize(room, user))
+            .catch(() => false)
+        : client.userRole === "admin";
+      if (!allowed && this.clients.get(clientId) === client) {
+        this.leavePresenceRoom(clientId, room);
+        this.send(client.socket, { type: "presence:left", room });
+      }
+    }
   }
 
   /**
@@ -706,7 +752,11 @@ class RealtimeManager {
           break;
 
         case "presence:join":
-          this.joinPresenceRoom(clientId, room);
+          this.joinPresenceRoom(clientId, room).catch((err: unknown) => {
+            console.warn(`  📡 [WS] ${clientId} presence join failed: ${errorMessage(err)}`);
+            const alive = this.clients.get(clientId);
+            if (alive) this.sendError(alive.socket, "Presence failed");
+          });
           break;
 
         case "presence:leave":
@@ -867,6 +917,19 @@ export function setRowFilter(fn: RowFilter | null): void {
 /** The registered per-row filter (for the tests that check the wiring). */
 export function currentRowFilter(): RowFilter | null {
   return _rowFilter;
+}
+
+/**
+ * May this signed-in user be in this presence room (and see who else is)?
+ * WITHOUT it, only admins can (deny-by-default, like subscriptions).
+ */
+export type PresenceAuthorizer = (room: string, user: RealtimeUser) => boolean | Promise<boolean>;
+
+let _presenceAuthorizer: PresenceAuthorizer | null = null;
+
+/** Registers who may enter which presence room (lib/realtime-wiring.ts). */
+export function setPresenceAuthorizer(fn: PresenceAuthorizer | null): void {
+  _presenceAuthorizer = fn;
 }
 
 /** Reads a session by id as it is now (null if it no longer exists). */

@@ -7,6 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- **Presence rooms are authorized.** Any signed-in account, readers included, could enter any
+  presence room and see who was there. A kon's room (`kon:<short>:<rest>`) now follows that
+  kon's channel authorizer, any other room is for admins and editors, the session is re-read
+  before entering, and the minute sweep takes a socket out of a room it may no longer be in.
+
 ### Added
 
 - **The fields of each block type, declared once, in `@kitsuden/shared`** (`block-fields.ts`,
@@ -24,6 +31,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     admin writes and the shared renderer reads.
   - Any other editor (KTG Web CMS, an agent filling a block) can paint a block's form from this
     list instead of guessing its keys.
+- **Content releases** (`/api/releases`, migration 0103, [docs/releases.md](docs/releases.md)).
+  Changes of several kons, staged together, published at one time in one transaction, or
+  reverted together from each change's snapshot. A release is labelled with the `game` and
+  `patch` it ships with. Kons register what a release can carry with `ctx.releases.kind(...)`;
+  the core's own is `blocks:page`. Scheduled releases publish on the minute tick (one replica
+  per tick). Publishing and reverting are sensitive operations: an agent needs approval.
+- **Public feed of the page builder**, `kon:blocks:pages`: anyone (a site, no account) hears
+  `page:changed` for a public page that changed and `page:gone` for one that left the public
+  site. `page:updated` and `page:deleted` now carry `public` and `everPublished`.
 
 - **What a kon shares with others, declared in its kon.json.** Names that are not a kon's by its
   id are now claimed by the kon instead of listed by the core (`lib/kon-declarations.ts`, read

@@ -55,6 +55,7 @@ import { registerKonSecretColumns } from "./kon-secrets";
 import { registerKonWorkers } from "./kon-workers";
 import { bindKonQueue, installKonQueueGuard, konQueueName, runAsKon } from "./queue-kon-access";
 import { konCapability, konMayBroadcast, registerKonChannels } from "./realtime-kon-channels";
+import { registerReleaseKind } from "./release-kinds";
 
 // `queue` from `@kitsuden/engine` checks every kon's queue names from now on (lib/queue-kon-access.ts).
 // Here, because every kon the host loads is bound by this module first.
@@ -225,6 +226,8 @@ export function bindKonContext(base: KonContext, konId: string): KonContext {
         }
       : {}),
     ...(base.connections ? { connections: bindConnections(konId, base.connections) } : {}),
+    // Its kinds of release item, named `<short id>:<kind>` from this binding (lib/release-kinds.ts).
+    releases: { kind: (definition) => registerReleaseKind(konId, definition) },
     // Emits only in its own namespace; hears another kon's events only when that kon shares them
     // (lib/kon-event-access.ts). Its handlers run in its kon scope (what they queue is checked as it).
     ...(base.events ? { events: scopedEvents(konId, bindKonEvents(konId, base.events)) } : {}),

@@ -1804,3 +1804,62 @@ export const connOauthStates = pgTable("conn_oauth_states", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+// ═══════════════════════════════════════════════
+// Content releases (migration 0103, lib/releases.ts)
+// ═══════════════════════════════════════════════
+
+export type ContentReleaseStatus =
+  "draft" | "scheduled" | "publishing" | "published" | "failed" | "reverting" | "reverted";
+
+/** Changes of several kons published together at one time, or reverted together. */
+export const contentReleases = pgTable(
+  "content_releases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    description: text("description"),
+    /** The site's key as the sites kon names it (plain text: the core knows no sites kon). */
+    site: text("site"),
+    /** The game and patch the release ships with (labels). */
+    game: text("game"),
+    patch: text("patch"),
+    status: text("status").$type<ContentReleaseStatus>().notNull().default("draft"),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    revertedAt: timestamp("reverted_at", { withTimezone: true }),
+    error: text("error"),
+    failedItemId: uuid("failed_item_id"),
+    createdBy: text("created_by"),
+    publishedBy: text("published_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("content_releases_game_idx").on(t.game, t.patch)]
+);
+
+/** One change of a release: what a kon's release kind does to one of its rows. */
+export const contentReleaseItems = pgTable(
+  "content_release_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    releaseId: uuid("release_id")
+      .notNull()
+      .references(() => contentReleases.id, { onDelete: "cascade" }),
+    /** `<kon short id>:<kind>`, `blog:post` */
+    kind: text("kind").notNull(),
+    ref: text("ref").notNull(),
+    action: text("action").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+    title: text("title"),
+    position: integer("position").notNull().default(0),
+    /** What the kind returned when it applied the item: what reverting it needs. */
+    snapshot: jsonb("snapshot"),
+    appliedAt: timestamp("applied_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("content_release_items_once").on(t.releaseId, t.kind, t.ref),
+    index("content_release_items_release_idx").on(t.releaseId, t.position),
+  ]
+);

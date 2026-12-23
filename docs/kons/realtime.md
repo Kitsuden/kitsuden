@@ -44,6 +44,28 @@ any authorizer runs.
 | **Anonymous sockets**    | The authorizer receives `id: null`. A kon may allow them (a visitor holding an unguessable key) or not.                                                |
 | **Every replica**        | `broadcast` and `sendToUser` go through the bus (Valkey, or Postgres NOTIFY without it) and reach the sockets of every API process, each exactly once. |
 
+## Presence rooms
+
+A socket with a session can enter a presence room (`presence:join`) and is told who else is
+there. Entering is authorized like a subscription:
+
+- **A kon's room** (`kon:<short>:<rest>`): the kon's channel authorizer decides. Whoever may
+  hear `kon:blog:lock:<post>` may enter the room of that name and see who else is editing.
+- **Any other room** is for the team (admins and editors). A reader account never enters.
+- Without a session nobody enters; the session is re-read first, and every sweep (every minute)
+  takes a socket out of a room it may no longer be in (it receives `presence:left`).
+
+Rooms are held by each API process: with several replicas, two people on different ones do not
+see each other yet.
+
+## Public feeds
+
+A channel the authorizer allows to anyone is a public feed: a site listens to it without an
+account and refetches what changed. Send addresses only, for content anyone may read. The page
+builder's `kon:blocks:pages` is one: `page:changed` (`id`, `slug`, `previousSlug` when renamed)
+for a public page that changed, `page:gone` for one that left the public site. A draft nobody
+ever saw is not announced, its address included.
+
 ## Channels for someone without an account
 
 A channel the authorizer allows to whoever names it (a web-chat visitor) is only as private as its

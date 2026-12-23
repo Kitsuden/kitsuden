@@ -303,6 +303,8 @@ export const ADMIN_ONLY_ROUTES: GateRule[] = [
   { prefix: "/api/explorer" },
   // The change history of any table's rows (routes/record-history.ts), as the explorer.
   { prefix: "/api/history" },
+  // Content releases (routes/releases.ts): the team; the operations decide.
+  { prefix: "/api/releases" },
   { prefix: "/api/generate-code" },
   { prefix: "/api/schema" },
   { prefix: "/api/map" },

@@ -54,6 +54,8 @@ export const CORE_EVENT_NAMESPACES: readonly string[] = [
   // visual editors and the site cache.
   "page",
   "post",
+  // Content releases (lib/releases.ts): release:published / release:reverted.
+  "release",
 ];
 
 /** Reserved for the core as well, though nothing is emitted there yet. */
