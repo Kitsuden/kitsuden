@@ -115,6 +115,7 @@
       "ip-address@10": "^10.7.4",
       "@hono/node-server@1": "^2.1.8",
       "esbuild@<0.28.1": "^0.28.2",
+      "css-select@6": "^7.0.0",
       "minimatch@10": "^11.0.8",
       "deepmerge": "link:./packages/deepmerge",
       "body-parser@2": "^2.4.0",
