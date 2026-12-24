@@ -28,9 +28,11 @@ import { requireAuth } from "../middleware/auth";
 import { requireAdminRole } from "../middleware/auth-guard";
 import type { AppVariables } from "../types/hono";
 
+import { cloudMode } from "./cloud-config";
 import { getMetricsSnapshot, getRouteSnapshots } from "./metrics";
 import { prometheusLabelValue } from "./prometheus-label";
 import { realtimeManager } from "./realtime";
+import { isDraining } from "./shutdown";
 import { buildAlertReport, evaluateSlo } from "./slo";
 import { getValkeyClient, valkeyConfigured } from "./valkey";
 
@@ -503,12 +505,18 @@ observabilityRoutes.get("/live", (c) => {
  * stops routing until it recovers.
  */
 observabilityRoutes.get("/ready", async (c) => {
+  // Leaving (SIGTERM, lib/shutdown.ts): the balancer must stop sending before the server stops.
+  if (isDraining()) {
+    return c.json({ status: "draining", timestamp: new Date().toISOString() }, 503);
+  }
   const infra = await getInfraStats();
   const checks = {
     database: infra.databaseStatus === "healthy",
     cache: infra.cacheStatus === "healthy",
   };
-  const ready = checks.database; // a degraded cache does not block readiness
+  // A degraded cache does not block one replica; with several (KITSUDEN_CLOUD=true) Valkey holds
+  // the shared state (rate limit, replay store), so a replica without it is not ready.
+  const ready = checks.database && (!cloudMode() || checks.cache);
   return c.json(
     {
       status: ready ? "ready" : "not_ready",

@@ -280,7 +280,9 @@ ENV PORT=3000
 # All interfaces INSIDE the container (Docker forwards to its IP, not to its
 # loopback). What gets published on the host is decided by compose's `ports:`.
 ENV HOST=0.0.0.0
-ENV KITSUDEN_AUTO_SETUP=true
+# Who prepares the database: auto (this container), only (a migration job), skip (replicas).
+# docker/start-with-check.sh. KITSUDEN_AUTO_SETUP was set here and read nowhere.
+ENV KITSUDEN_MIGRATE=auto
 
 EXPOSE 3000
 

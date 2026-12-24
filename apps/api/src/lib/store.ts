@@ -39,6 +39,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, normalize, posix, relative, resolve, sep } from "node:path";
 
+import { storageProvider, usesS3Storage } from "./cloud-config";
+
 /**
  * `./storage` is loaded with `await import()`, NOT statically.
  *
@@ -56,9 +58,10 @@ async function s3() {
 }
 
 /** Effective provider. It is read once: changing it on the fly would make no sense. */
-const PROVIDER = (process.env.DEFAULT_STORAGE_PROVIDER || "local").toLowerCase();
+// An unknown name is local disk; startup warns or, in cloud mode, refuses (lib/cloud-config.ts).
+const PROVIDER = storageProvider();
 
-export const usesS3 = ["s3", "minio"].includes(PROVIDER);
+export const usesS3 = usesS3Storage();
 
 /**
  * Base folder of local mode.

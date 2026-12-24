@@ -81,9 +81,36 @@ export function setupLink(token: string, env: Env = process.env): string | null 
   return `${panel}/#setup-token=${token}`;
 }
 
+/**
+ * `KITSUDEN_SETUP_TOKEN`: the token every replica accepts. Without it each replica generates its
+ * own and only accepts that one, so with several behind a balancer the form fails on whichever
+ * replica did not print the token. At least 32 characters (`openssl rand -base64 32`).
+ */
+export function sharedSetupToken(env: Env = process.env): string | null {
+  const value = (env["KITSUDEN_SETUP_TOKEN"] ?? "").trim();
+  if (!value) return null;
+  if (value.length < 32) {
+    console.warn(
+      "[setup] KITSUDEN_SETUP_TOKEN is shorter than 32 characters: ignored, a token is generated"
+    );
+    return null;
+  }
+  return value;
+}
+
 /** Creates the token if there is none, and prints it. Returns it only when it is new. */
 export function ensureSetupToken(): string | null {
   if (tokenHash) return null;
+  const shared = sharedSetupToken();
+  if (shared) {
+    tokenHash = hashOf(shared);
+    // The value is the operator's: it is not printed.
+    console.warn(
+      "\n  No administrator exists yet. Create the first one in the panel (or POST /api/system/setup)\n" +
+        "  with the token set in KITSUDEN_SETUP_TOKEN; every replica accepts it.\n"
+    );
+    return null;
+  }
   const token = randomBytes(32).toString("base64url");
   tokenHash = hashOf(token);
   const line = "=".repeat(72);

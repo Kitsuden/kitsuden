@@ -66,15 +66,15 @@ import { auth } from "./lib/auth";
 import { bodyLimit } from "./lib/body-limit";
 import { clientIp } from "./lib/client-ip";
 import { config, features, corsConfig } from "./lib/config";
-import { startConnectionsWorker } from "./lib/connections";
+import { startConnectionsWorker, stopConnectionsWorker } from "./lib/connections";
 import { incompleteCorsWarning, allowedOrigin, sameOrigin } from "./lib/cors-origins";
 import { registerCriticalFeatures } from "./lib/critical-features";
-import { initCronScheduler } from "./lib/cron-scheduler";
+import { initCronScheduler, stopAllCronJobs } from "./lib/cron-scheduler";
 import { availableKon } from "./lib/deferred-kons";
 import { ensureDerivative, isResizable, requestedWidth } from "./lib/derivatives";
 import { inProduction } from "./lib/environment";
 import { toErrorEnvelope } from "./lib/errors";
-import { startExternalMcpSweep } from "./lib/external-mcp-sweep";
+import { startExternalMcpSweep, stopExternalMcpSweep } from "./lib/external-mcp-sweep";
 import { fileBody, file } from "./lib/file";
 import {
   adminExists,
@@ -87,7 +87,7 @@ import {
 import { initFunctionDispatcher } from "./lib/function-dispatcher";
 import { defaultStores } from "./lib/idempotency-stores";
 import { canSuggest, konRoutes, suggestRoutes } from "./lib/kon-routes";
-import { startKonSchedules } from "./lib/kon-schedules";
+import { startKonSchedules, stopKonSchedules } from "./lib/kon-schedules";
 import { startKonWorkers, stopKonWorkers } from "./lib/kon-workers";
 import { listenHost } from "./lib/listen-host";
 import { logger } from "./lib/logger";
@@ -99,6 +99,7 @@ import { activateMiddlewareProfile } from "./lib/profile-middleware";
 import { startWatchesSweep } from "./lib/promotion";
 import { setupWorkers, emailQueue, queueStatus, shutdownQueues } from "./lib/queue";
 import { realtimeManager, type WSClientData } from "./lib/realtime";
+import { setHttpStop, shutDown, shutdownTimeoutMs } from "./lib/shutdown";
 import { wireRealtimeAuthorization, bridgeEventsToRealtime } from "./lib/realtime-wiring";
 import { startReleaseScheduler } from "./lib/releases";
 import { verifyRlsConnection } from "./lib/rls-connection-guard";
@@ -1732,21 +1733,25 @@ console.log(`
 ╚══════════════════════════════════════════════════╝
 `);
 
-// Orderly shutdown: the queue worker finishes what it has in progress (whatever
-// does not finish is recovered by the sweep when its lease expires).
+// Orderly shutdown (lib/shutdown.ts): /ready says 503 while the balancer takes the replica out,
+// the HTTP server lets the requests in flight finish, the timers stop, and the queue worker
+// finishes what it has in progress (whatever does not finish is recovered by the sweep when its
+// lease expires).
 let shuttingDown = false;
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {
     if (shuttingDown) return;
     shuttingDown = true;
-    void Promise.allSettled([
-      stopKonWorkers(),
-      shutdownQueues(),
-      stopTraces(),
-      closeValkey(),
-    ]).finally(() => process.exit(0));
+    setTimeout(() => process.exit(0), shutdownTimeoutMs()).unref();
+    void shutDown({
+      stopTimers: [stopAllCronJobs, stopKonSchedules, stopExternalMcpSweep, stopConnectionsWorker],
+      teardown: [stopKonWorkers, shutdownQueues, stopTraces, closeValkey],
+    }).finally(() => process.exit(0));
   });
 }
+
+/** Bun hands its server to `fetch`: kept once so the shutdown can stop accepting connections. */
+let httpStopSet = false;
 
 export { app };
 
@@ -1763,6 +1768,11 @@ export default {
   port,
   hostname,
   fetch: async (req: Request, server: any): Promise<Response> => {
+    if (!httpStopSet && typeof server?.stop === "function") {
+      httpStopSet = true;
+      // false: stop accepting connections, let the ones in flight finish.
+      setHttpStop(() => server.stop(false));
+    }
     const url = new URL(req.url);
 
     // WebSocket upgrade for /api/realtime

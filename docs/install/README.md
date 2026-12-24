@@ -21,29 +21,30 @@ A command that changed after that date carries no test mark.
 
 ## Contents
 
-|                                                                     |                                                                                 |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [What gets installed](#what-gets-installed)                         | the pieces and the requirements                                                 |
-| [Local install](local.md)                                           | for development, on your computer                                               |
-| [Server install (Docker)](server.md)                                | the recommended way; includes a VPS, domain and TLS                             |
-| [Behind your own proxy](own-proxy.md)                               | Traefik, Caddy or nginx on the host, Coolify: without the bundled Caddy         |
-| [Environment variables](variables.md)                               | one by one: required, optional, and why                                         |
-| [First run](first-run.md)                                           | migrations, first administrator (one-time token), enabling kons                 |
-| [Installing kons](../kons/installing.md)                            | `kitsuden kon add`, `KITSUDEN_KONS`, kons in the Docker image                   |
-| [A website with the starter](starter.md)                            | `kitsuden-starter-basic`: development, build, Docker                            |
-| [Connecting Inti](inti.md)                                          | visual editing: adapter, agent key, editor session, cookie                      |
-| [Agent permissions, keys and quotas](../agents/permissions.md)      | broad + fine-grained scopes, deny, key rotation, quotas                         |
-| [Human approval](../agents/approvals.md)                            | proposals: what an agent may not do without a human, the inbox, the audit       |
-| [Upgrades and backups](upgrade-and-backups.md)                      | new code, migrations, backups, restore, rolling back                            |
-| [High availability and point-in-time restore](high-availability.md) | WAL archive, base backups, restore to a timestamp, a streaming replica, RPO/RTO |
-| [Versions and compatibility](versions.md)                           | semver, API contracts, Kitsuden ↔ Inti matrix                                   |
-| [Troubleshooting](troubleshooting.md)                               | symptoms, causes and fixes                                                      |
-| [Errors and safe retries](errors-and-retries.md)                    | `problem+json` error codes, `Idempotency-Key`                                   |
-| [The request transaction in a kon](kon-transactions.md)             | parallel queries, swallowed SQL errors, slow external calls                     |
-| [Background jobs: the Postgres queue](queue.md)                     | outbox, retries, dead letter, Valkey optional, measured throughput              |
-| [PgBouncer (transaction mode)](pgbouncer.md)                        | what goes through it, what must go direct, the probe script                     |
-| [Runtimes](runtimes.md)                                             | Bun, Node 22+, why not a single binary, why not edge                            |
-| [Threat model](../threat-model.md)                                  | what Kitsuden defends against, and what it does not                             |
+|                                                                     |                                                                                                      |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [What gets installed](#what-gets-installed)                         | the pieces and the requirements                                                                      |
+| [Local install](local.md)                                           | for development, on your computer                                                                    |
+| [Server install (Docker)](server.md)                                | the recommended way; includes a VPS, domain and TLS                                                  |
+| [Behind your own proxy](own-proxy.md)                               | Traefik, Caddy or nginx on the host, Coolify: without the bundled Caddy                              |
+| [Environment variables](variables.md)                               | one by one: required, optional, and why                                                              |
+| [First run](first-run.md)                                           | migrations, first administrator (one-time token), enabling kons                                      |
+| [Installing kons](../kons/installing.md)                            | `kitsuden kon add`, `KITSUDEN_KONS`, kons in the Docker image                                        |
+| [A website with the starter](starter.md)                            | `kitsuden-starter-basic`: development, build, Docker                                                 |
+| [Connecting Inti](inti.md)                                          | visual editing: adapter, agent key, editor session, cookie                                           |
+| [Agent permissions, keys and quotas](../agents/permissions.md)      | broad + fine-grained scopes, deny, key rotation, quotas                                              |
+| [Human approval](../agents/approvals.md)                            | proposals: what an agent may not do without a human, the inbox, the audit                            |
+| [Upgrades and backups](upgrade-and-backups.md)                      | new code, migrations, backups, restore, rolling back                                                 |
+| [High availability and point-in-time restore](high-availability.md) | WAL archive, base backups, restore to a timestamp, a streaming replica, RPO/RTO                      |
+| [Several API replicas](replicas.md)                                 | what replicas share, KITSUDEN_CLOUD, a migration job, draining on SIGTERM, what is still per replica |
+| [Versions and compatibility](versions.md)                           | semver, API contracts, Kitsuden ↔ Inti matrix                                                        |
+| [Troubleshooting](troubleshooting.md)                               | symptoms, causes and fixes                                                                           |
+| [Errors and safe retries](errors-and-retries.md)                    | `problem+json` error codes, `Idempotency-Key`                                                        |
+| [The request transaction in a kon](kon-transactions.md)             | parallel queries, swallowed SQL errors, slow external calls                                          |
+| [Background jobs: the Postgres queue](queue.md)                     | outbox, retries, dead letter, Valkey optional, measured throughput                                   |
+| [PgBouncer (transaction mode)](pgbouncer.md)                        | what goes through it, what must go direct, the probe script                                          |
+| [Runtimes](runtimes.md)                                             | Bun, Node 22+, why not a single binary, why not edge                                                 |
+| [Threat model](../threat-model.md)                                  | what Kitsuden defends against, and what it does not                                                  |
 
 ## What gets installed
 

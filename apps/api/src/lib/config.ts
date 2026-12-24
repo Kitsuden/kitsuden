@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 
+import { cloudConfigProblems, usesS3Storage } from "./cloud-config";
 import { rawNodeEnv } from "./environment";
 import { localhostDefaultWarnings } from "./localhost-defaults";
 import { placeholderSecrets, publicOrProduction } from "./placeholder-secrets";
@@ -37,16 +38,8 @@ const envSchema = z.object({
   S3_PRIVATE_BUCKET: z.string().prefault(""),
   // Only needed with DEFAULT_STORAGE_PROVIDER=s3|minio (`storage.ts` requires them there); with
   // local storage, the API must not refuse to start for lacking them.
-  S3_ACCESS_KEY: ["s3", "minio"].includes(
-    (process.env.DEFAULT_STORAGE_PROVIDER || "local").toLowerCase()
-  )
-    ? z.string().min(1)
-    : z.string().prefault(""),
-  S3_SECRET_KEY: ["s3", "minio"].includes(
-    (process.env.DEFAULT_STORAGE_PROVIDER || "local").toLowerCase()
-  )
-    ? z.string().min(1)
-    : z.string().prefault(""),
+  S3_ACCESS_KEY: usesS3Storage() ? z.string().min(1) : z.string().prefault(""),
+  S3_SECRET_KEY: usesS3Storage() ? z.string().min(1) : z.string().prefault(""),
   S3_PUBLIC_URL: z.string().prefault("http://localhost:9000"),
   // `path`: S3_PUBLIC_URL/<bucket>/<key>. `domain`: S3_PUBLIC_URL/<key>, for a host that is the bucket
   // (an R2 custom domain). store.ts `s3PublicUrl`.
@@ -186,6 +179,26 @@ function warnLocalhostDefaults(): void {
 }
 
 warnLocalhostDefaults();
+
+/**
+ * Several replicas need shared state: with KITSUDEN_CLOUD=true startup refuses no Valkey or local
+ * storage; production without it warns (lib/cloud-config.ts). An unknown storage provider, which
+ * used to mean local disk without a word, is warned everywhere.
+ */
+function checkCloudConfig(): void {
+  const { errors, warnings } = cloudConfigProblems(process.env);
+  if (errors.length > 0) {
+    console.error(
+      `\nConfiguration validation failed (KITSUDEN_CLOUD=true):\n${errors.map((e) => `  · ${e}`).join("\n")}\n`
+    );
+    process.exit(1);
+  }
+  if (warnings.length > 0 && rawNodeEnv() !== "test") {
+    console.warn(`\n⚠️  ONE-REPLICA SETTINGS:\n${warnings.map((w) => `   · ${w}`).join("\n")}\n`);
+  }
+}
+
+checkCloudConfig();
 
 export const config = loadConfig();
 
