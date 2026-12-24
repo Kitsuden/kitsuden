@@ -193,7 +193,7 @@ function warnOnce(key: string, message: string): void {
 
 /** The context one kon receives: the shared one, with the kon-scoped services tied to `konId`. */
 export function bindKonContext(base: KonContext, konId: string): KonContext {
-  // This binding: what tells one loaded kon from another with the same id (realtime channels).
+  // This binding: the context a kon registers its realtime channels through (realtime-kon-channels.ts).
   const binding = {};
   return {
     ...base,
