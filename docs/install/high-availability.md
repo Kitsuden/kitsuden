@@ -179,5 +179,7 @@ which this stack does not ship.
   primaries accepting writes (split brain). Kitsuden leaves the decision to a
   person.
 - **Read replicas in the API.** See [what the API needs](#what-the-api-needs).
+- **Several API replicas** are a separate subject (the API, not the database): see
+  [replicas.md](replicas.md).
 - **Off-site copies.** The volumes stay on the host; copying them is yours.
 - **Media.** Uploaded files are backed up by the media tar, not by any of this.

@@ -57,6 +57,7 @@ import { sql } from "drizzle-orm";
 import { db } from "../src/db";
 import { konIdOf, installedKon, listInstalledKons } from "../src/lib/installed-kons";
 import { adoptRenamed, hadChecksum } from "../src/lib/migration-history";
+import { withMigrationLock } from "../src/lib/migration-lock";
 import { readSqlFile, type SqlFile } from "../src/lib/sql-file";
 
 import { detailError } from "./lib/db-error";
@@ -64,8 +65,8 @@ import { applyRlsPolicies, checkSuperuser, reportRls, verifyRls } from "./lib/rl
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** Advisory lock key. Fixed constant: it cannot change between versions. */
-const LOCK_KEY = 8_913_442_071_004_501n;
+// The advisory lock key (8913442071004501) lives in src/lib/migration-lock.ts; it cannot change
+// between versions.
 
 const SOURCES = [
   { source: "drizzle", dir: resolve(here, "../drizzle") },
@@ -481,25 +482,12 @@ async function apply(f: SqlFile): Promise<number> {
 
 // ── Commands ────────────────────────────────────────────────────────────────
 
+/**
+ * The same lock as turning a kon on from the panel, on a connection of its own
+ * (lib/migration-lock.ts): through the pool, the unlock could go to another connection.
+ */
 async function withLock<T>(fn: () => Promise<T>): Promise<T> {
-  let taken = false;
-  try {
-    await db.execute(sql.raw(`SELECT pg_advisory_lock(${LOCK_KEY})`));
-    taken = true;
-  } catch {
-    // PGlite is single-connection; without locks there is no race to avoid.
-  }
-  try {
-    return await fn();
-  } finally {
-    if (taken) {
-      try {
-        await db.execute(sql.raw(`SELECT pg_advisory_unlock(${LOCK_KEY})`));
-      } catch {
-        /* the connection is closed anyway */
-      }
-    }
-  }
+  return withMigrationLock(fn);
 }
 
 async function main() {

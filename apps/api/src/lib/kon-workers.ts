@@ -25,6 +25,7 @@ import type { KonContext, KonDefinition, KonWorker } from "@kitsuden/shared";
 
 import { konSwitchedOff } from "./kon-activation";
 import { logger } from "./logger";
+import { lockConnectionUrl } from "./migration-lock";
 
 const WORKER_ID = /^[a-z][a-z0-9-]{0,62}$/;
 
@@ -370,7 +371,9 @@ function processLock(workerId: string): WorkerLock | null {
  */
 async function postgresLock(workerId: string): Promise<WorkerLock | null> {
   const { isPgMem, isLiteMode } = await import("../db");
-  const url = process.env.DATABASE_URL;
+  // A session lock needs a session: behind PgBouncer in transaction mode, DATABASE_LOCK_URL or
+  // DATABASE_LISTEN_URL point at Postgres directly (lib/migration-lock.ts reads the same).
+  const url = lockConnectionUrl();
   if (isPgMem || isLiteMode || !url) return processLock(workerId);
 
   const { default: pg } = await import("pg");

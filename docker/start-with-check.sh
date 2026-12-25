@@ -56,6 +56,25 @@ fi
 DB_ADMIN_URL="${DATABASE_ADMIN_URL:-$DATABASE_URL}"
 API_URL="${BETTER_AUTH_URL:-http://localhost:3000}"
 
+# ── KITSUDEN_MIGRATE: who prepares the database ─────────────────────────
+#
+#   auto (default)  this container does steps 1-5, then starts the API: one replica.
+#   only            steps 1-5, then exit: a one-off job (a Kubernetes Job, an init container,
+#                   `docker compose run`) before the replicas start.
+#   skip            straight to the API: the replicas of a deployment whose job already ran.
+#                   It never needs DATABASE_ADMIN_URL.
+#
+# With several replicas on `auto`, each one would create roles and grant privileges at the same
+# time; the migrations are locked (scripts/migrate.ts) but those steps are not.
+KITSUDEN_MIGRATE_MODE="${KITSUDEN_MIGRATE:-auto}"
+case "$KITSUDEN_MIGRATE_MODE" in
+    auto|only|skip) ;;
+    *)
+        echo "ERROR: KITSUDEN_MIGRATE=$KITSUDEN_MIGRATE_MODE: use auto, only or skip."
+        exit 1
+        ;;
+esac
+
 echo "==================================================================="
 echo "  Kitsuden Auto-Setup"
 echo "==================================================================="
@@ -74,6 +93,9 @@ if ! bun run /app/apps/api/scripts/verify-public-config.ts; then
     exit 1
 fi
 
+# Steps 1-5, run unless KITSUDEN_MIGRATE=skip. A function so the steps keep their layout; sh
+# functions share the script's variables, which the final step reads (DDL_USER).
+prepare_database() {
 # The ADMIN URL is parsed: it is the one used by steps 1-4.
 DB_HOST=$(echo "$DB_ADMIN_URL" | sed -n 's|.*@\([^:/]*\).*|\1|p')
 DB_PORT=$(echo "$DB_ADMIN_URL" | sed -n 's|.*@[^:]*:\([0-9]*\)/.*|\1|p')
@@ -568,6 +590,22 @@ main()
   .catch((err) => console.log('   WARN: ' + err.message))
   .finally(() => process.exit(0));
 KON_SCRIPT
+}
+
+if [ "$KITSUDEN_MIGRATE_MODE" = "skip" ]; then
+    echo ""
+    echo "[1-5/6] Skipped (KITSUDEN_MIGRATE=skip): the database was prepared by a migration job."
+else
+    prepare_database
+fi
+
+if [ "$KITSUDEN_MIGRATE_MODE" = "only" ]; then
+    echo ""
+    echo "==================================================================="
+    echo "  Database ready (KITSUDEN_MIGRATE=only). Not starting the API."
+    echo "==================================================================="
+    exit 0
+fi
 
 echo ""
 echo "==================================================================="
