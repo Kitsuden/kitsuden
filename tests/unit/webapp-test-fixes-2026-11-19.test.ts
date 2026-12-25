@@ -239,7 +239,8 @@ describe("A kon enabled from the panel is known like one loaded at startup", () 
   });
 
   it("the API docs include the kons activated after startup", () => {
-    expect(deferred).toContain("definitions.set(kon.id, exported)");
+    // `buildKonRouter` builds it (shared with lib/hot-kons.ts); `load` records the definition.
+    expect(deferred).toContain("definitions.set(kon.id, built.definition)");
     const docs = source("apps/api/src/routes/docs-dynamic.ts");
     expect(docs).toContain("hotLoadedKonDefinitions()");
   });

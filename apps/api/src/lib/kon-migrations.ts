@@ -417,3 +417,93 @@ export async function applyKonMigrations(
 
   return { konId, applied, alreadyWere, missingTables, connection: type };
 }
+
+/**
+ * Applies the migrations of several kons in ONE transaction: all of them, or none
+ * (docs/kons/one-click-install.md, "Rollback when migrations fail").
+ *
+ * The panel's install uses it. Unlike `applyKonMigrations`, a failure half way leaves no table,
+ * no history row and no function behind: PostgreSQL DDL is transactional, and the plan step has
+ * already refused the statements that cannot run inside a transaction. Each kon's declared tables
+ * are checked inside the same transaction, so a kon whose migrations do not create what it
+ * declares rolls everything back too.
+ *
+ * It runs on the same connection as `applyKonMigrations` (the limited DDL role when it is
+ * configured), which can write `kitsuden_migrations` and create tables but not touch core tables:
+ * the install record is written apart, before and after this (lib/kon-registry/install.ts).
+ */
+export async function applyMigrationsAtomically(
+  kons: { konId: string; files: SqlFile[]; declaredTables: string[] }[]
+): Promise<{ applied: string[]; connection: DdlConnectionType }> {
+  const configured = ddlConnectionConfigured();
+  const pool = configured ? new Pool({ connectionString: configured.url, max: 1 }) : null;
+  const connection = (pool ? drizzle(pool) : db) as unknown as {
+    transaction<T>(fn: (tx: Executor) => Promise<T>): Promise<T>;
+  };
+  const type: DdlConnectionType = configured?.type ?? "app";
+  const applied: string[] = [];
+  try {
+    await connection.transaction(async (tx) => {
+      try {
+        await createHistoryTable(tx);
+      } catch (e) {
+        throw withDiagnosis(e, type, "Could not prepare the migration history.");
+      }
+      const history = await alreadyApplied(tx);
+      let readyFunctions = false;
+      for (const kon of kons) {
+        for (const f of kon.files) {
+          if (history.has(f.name)) continue;
+          if (!readyFunctions && type !== "ddl") {
+            for (const stmt of readSqlFile(AGENT_FUNCTIONS, "agent-functions.sql").statements) {
+              await tx.execute(sql.raw(stmt));
+            }
+            readyFunctions = true;
+          }
+          const t0 = Date.now();
+          for (const [i, stmt] of f.statements.entries()) {
+            try {
+              await tx.execute(sql.raw(stmt));
+            } catch (e) {
+              const first = stmt.split("\n")[0]!.slice(0, 90);
+              throw withDiagnosis(
+                e,
+                type,
+                `${f.name} failed at statement ${i + 1}/${f.statements.length}\n  ${first}…`
+              );
+            }
+          }
+          await tx.execute(
+            sql`INSERT INTO kitsuden_migrations (name, checksum, duration_ms)
+                VALUES (${f.name}, ${f.checksum}, ${Date.now() - t0})
+                ON CONFLICT (name) DO UPDATE SET checksum = EXCLUDED.checksum` as unknown as ReturnType<
+              typeof sql.raw
+            >
+          );
+          applied.push(f.name);
+        }
+        if (kon.declaredTables.length) {
+          const res = (await tx.execute(
+            sql`SELECT table_name FROM information_schema.tables
+                 WHERE table_schema = current_schema()
+                   AND table_name IN (${sql.join(
+                     kon.declaredTables.map((t) => sql`${t}`),
+                     sql`, `
+                   )})` as unknown as ReturnType<typeof sql.raw>
+          )) as { rows?: { table_name: string }[] } | { table_name: string }[];
+          const rows = Array.isArray(res) ? res : (res.rows ?? []);
+          const exist = new Set(rows.map((r) => r.table_name));
+          const missing = kon.declaredTables.filter((t) => !exist.has(t));
+          if (missing.length) {
+            throw new Error(
+              `${kon.konId}: its migrations ran but did not create the tables its kon.json declares: ${missing.join(", ")}`
+            );
+          }
+        }
+      }
+    });
+  } finally {
+    await pool?.end();
+  }
+  return { applied, connection: type };
+}

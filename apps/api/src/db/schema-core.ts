@@ -267,6 +267,8 @@ export const konSourceEnum = pgEnum("kon_source", [
   "github",
   "marketplace",
   "legacy",
+  // Installed from a signed registry through the panel (0104, docs/kons/one-click-install.md)
+  "registry",
 ]);
 
 // ── Modules (Plugin/Kon Registry) ──
@@ -305,9 +307,53 @@ export const installedKons = pgTable(
     installedAt: timestamp("installed_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    // A row of source `registry` is a lockfile entry (0104).
+    registry: text("registry"),
+    sha256: text("sha256"),
+    contentHash: text("content_hash"),
+    keyId: text("key_id"),
+    requestedRange: text("requested_range"),
   },
   (t) => [uniqueIndex("installed_kon_id_idx").on(t.konId)]
 );
+
+/** Postgres `bytea`: node-postgres returns a Buffer, PGlite a Uint8Array; both come out a Buffer. */
+const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
+  dataType: () => "bytea",
+  fromDriver: (v) => (Buffer.isBuffer(v) ? v : Buffer.from(v)),
+});
+
+// ── Kons installed from the panel (0104): verified packages, reviewed plans, index serials ──
+export const konPackages = pgTable("kon_packages", {
+  sha256: text("sha256").primaryKey(),
+  konId: text("kon_id").notNull(),
+  version: text("version").notNull(),
+  tgz: bytea("tgz").notNull(),
+  signature: text("signature").notNull(),
+  keyId: text("key_id").notNull(),
+  publicKey: text("public_key").notNull(),
+  contentHash: text("content_hash").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const konInstallPlans = pgTable("kon_install_plans", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  request: jsonb("request").notNull(),
+  plan: jsonb("plan").notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+});
+
+export const konRegistryState = pgTable("kon_registry_state", {
+  registry: text("registry").primaryKey(),
+  url: text("url").notNull(),
+  keyId: text("key_id"),
+  serial: bigint("serial", { mode: "number" }).notNull(),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).defaultNow().notNull(),
+  revoked: jsonb("revoked").notNull().default([]),
+});
 
 // ═══════════════════════════════════════════════
 // Kitsuden Workers (Cloud Functions / Serverless)
@@ -979,13 +1025,6 @@ export const codeVersions = pgTable(
     index("code_versions_proposal_idx").on(t.proposalId),
   ]
 );
-
-/** Postgres `bytea`: the driver (node-postgres) returns it as a Buffer. */
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({
-  dataType() {
-    return "bytea";
-  },
-});
 
 /**
  * The IMAGES of a multipart upload

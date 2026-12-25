@@ -25,7 +25,7 @@ import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 
 import { db } from "../db";
 import { installedKons } from "../db/schema";
@@ -154,7 +154,11 @@ export async function scanInstalledKons(): Promise<KitsudenManifest[]> {
 
   // First, get installed kons from database
   try {
-    const dbKons = await db.select().from(installedKons).where(eq(installedKons.enabled, true));
+    const dbKons = await db
+      .select()
+      .from(installedKons) // Kons installed from the panel come through `listInstalledKons()` (source `registry`), once
+      // this replica has verified them: never from this table's path.
+      .where(and(eq(installedKons.enabled, true), ne(installedKons.source, "registry")));
 
     for (const g of dbKons) {
       const manifest = g.manifest as KitsudenManifest | undefined;

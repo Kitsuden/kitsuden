@@ -187,6 +187,7 @@ import { healthRoutes } from "./routes/health";
 import { inlineRelationsRoutes } from "./routes/inline-relations";
 import konAssetsRoutes from "./routes/kon-assets";
 import { konConfigRoutes } from "./routes/kon-config";
+import { KON_REGISTRY_ROUTE, konRegistryRoutes } from "./routes/kon-registry";
 import { mailRoutes } from "./routes/mail";
 import { mcpRoutes } from "./routes/mcp";
 import {
@@ -1258,6 +1259,8 @@ startRecordHistorySweep();
 // Content releases: changes of several kons published together (core migration 0103).
 app.route(RELEASES_ROUTE, releaseRoutes);
 startReleaseScheduler();
+// Kons installed from the panel out of a signed registry (docs/kons/one-click-install.md).
+app.route(KON_REGISTRY_ROUTE, konRegistryRoutes);
 // Agent audit rows older than AGENT_AUDIT_RETENTION_DAYS (90; 0 = forever), hourly.
 startAgentAuditSweep();
 setApprovalsApp((req, env) => app.fetch(req, env));
@@ -1374,6 +1377,20 @@ await announceSetupTokenAtBoot();
 // Seeding here —before loading the kons— is what lets `loadKons()`
 // read ONLY the database without breaking a new installation: by the time it runs, the database
 // already knows what the file wanted. See `lib/seed-modules.ts`.
+// Kons installed from the panel live in the database; each replica unpacks and VERIFIES them
+// into its own folder before the loader looks (docs/kons/one-click-install.md). One that does not
+// verify is left out and reported, never loaded.
+try {
+  const { materializeRegistryKons } = await import("./lib/kon-registry/materialize");
+  const { ok, failed } = await materializeRegistryKons();
+  if (ok.length)
+    console.log(`  📦 Kons installed from the panel: ${ok.map((k) => k.id).join(", ")}`);
+  for (const f of failed)
+    console.error(`  ✗ ${f.id} (installed from the panel) left out: ${f.reason}`);
+} catch (err) {
+  console.error(`  ✗ Could not read the kons installed from the panel: ${messageOf(err)}`);
+}
+
 try {
   const { seedModules } = await import("./lib/seed-modules");
   const seeding = await seedModules();
@@ -1447,6 +1464,16 @@ const autoMcpProxy = {
 };
 
 initializeKons(createKonContext(), app as any, autoMcpProxy);
+
+// The LAST route: a kon installed from the panel after start is served from here (lib/hot-kons.ts).
+// A path no kon claims gets the same 404 as before (`app.notFound` below).
+{
+  const { registerHotKonDispatcher, startHotKonSync } = await import("./lib/hot-kons");
+  registerHotKonDispatcher(app);
+  void startHotKonSync();
+  const { startRevocationChecks } = await import("./lib/kon-registry/catalog");
+  startRevocationChecks();
+}
 
 // ══════════════════════════════════════════════
 // 🚨 ERROR HANDLING

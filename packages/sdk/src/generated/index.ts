@@ -27,6 +27,7 @@ import { operations as promotionAdminOps, type PromotionAdminApi } from "./kons/
 import { operations as proposalsOps, type ProposalsApi } from "./kons/proposals";
 import { operations as queueOps, type QueueApi } from "./kons/queue";
 import { operations as recordHistoryOps, type RecordHistoryApi } from "./kons/record-history";
+import { operations as registryOps, type RegistryApi } from "./kons/registry";
 import { operations as releasesOps, type ReleasesApi } from "./kons/releases";
 import { operations as reportsOps, type ReportsApi } from "./kons/reports";
 import { operations as secretAccessOps, type SecretAccessApi } from "./kons/secret-access";
@@ -58,6 +59,7 @@ export * as PromotionAdmin from "./kons/promotion-admin";
 export * as Proposals from "./kons/proposals";
 export * as Queue from "./kons/queue";
 export * as RecordHistory from "./kons/record-history";
+export * as Registry from "./kons/registry";
 export * as Releases from "./kons/releases";
 export * as Reports from "./kons/reports";
 export * as SecretAccess from "./kons/secret-access";
@@ -124,6 +126,8 @@ export interface KitsudenKons {
   readonly queue: QueueApi;
   /** kon-record-history: The change history of the rows of any explorable table (for the admin panel). */
   readonly recordHistory: RecordHistoryApi;
+  /** kon-registry: Kons installed from the panel: search a signed registry, review a kon's permissions, install it without a restart, remove it. */
+  readonly registry: RegistryApi;
   /** kon-releases: Content releases: changes of several kons staged together and published, or reverted, at one time. */
   readonly releases: ReleasesApi;
   /** kon-reports: Aggregate queries over kon tables and datasets, saved reports, kon-shipped reports and dashboards. */
@@ -163,6 +167,7 @@ export const KONS = {
   proposals: proposalsOps,
   queue: queueOps,
   recordHistory: recordHistoryOps,
+  registry: registryOps,
   releases: releasesOps,
   reports: reportsOps,
   secretAccess: secretAccessOps,

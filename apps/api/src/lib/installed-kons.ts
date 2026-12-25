@@ -16,6 +16,9 @@
  *        - `kitsuden.kons.json` at the root (written by `kitsuden kon add`)
  *        - `KITSUDEN_KONS` in the environment (for Docker and for testing)
  *        - the core modules in `packages/core/*` (always)
+ *        - the kons installed from the panel out of a signed registry, once this replica
+ *          has unpacked and verified them (`lib/kon-registry/materialize.ts` hands them
+ *          over with `setRegistryKons`; docs/kons/one-click-install.md)
  *   · which are ACTIVE?          → the `modules` table (the panel)
  *
  * A kon that is active in the database but not installed is not mounted: a warning is given with its name and
@@ -98,8 +101,11 @@ export interface InstalledKon {
   id: string;
   /** Folder of the kon, or `null` if it is declared but not found. */
   path: string | null;
-  /** `core` = packages/core; `config` = kitsuden.kons.json; `env` = KITSUDEN_KONS. */
-  source: "core" | "config" | "env";
+  /**
+   * `core` = packages/core; `config` = kitsuden.kons.json; `env` = KITSUDEN_KONS;
+   * `registry` = installed from the panel out of a signed registry.
+   */
+  source: "core" | "config" | "env" | "registry";
   /** The entry exactly as declared (empty for the core ones). */
   declaredOne: KonInput;
   /** Its manifest, if the folder exists and could be read. */
@@ -356,6 +362,20 @@ export function coreKons(root: string = serverRoot()): InstalledKon[] {
 let cache: { key: string; kons: InstalledKon[] } | null = null;
 
 /**
+ * The kons installed from the panel that THIS replica has unpacked and verified. Kept in memory
+ * because this module must not touch the database: the registry code reads the database at
+ * startup and after each install, and hands the result over here.
+ */
+let registryKons: { id: string; path: string }[] = [];
+let registryStamp = 0;
+
+/** Sets the kons installed from a registry that are on disk and verified. */
+export function setRegistryKons(kons: ReadonlyArray<{ id: string; path: string }>): void {
+  registryKons = kons.map((k) => ({ id: konIdOf(k.id), path: k.path }));
+  registryStamp++;
+}
+
+/**
  * A kon that changed id says so in kon.json: `"formerIds": ["kon-chat"]` (kon-assistant). An
  * installation whose `kitsuden.kons.json` or `KITSUDEN_KONS` still names the old id gets the new
  * kon, as long as the old id no longer resolves to the old kon: the folders where the old one
@@ -458,7 +478,7 @@ export function listInstalledKons(
 ): InstalledKon[] {
   const root = options.root ?? projectRoot();
   const environment = options.env ?? process.env.KITSUDEN_KONS ?? "";
-  const key = `${root}\u0000${environment}`;
+  const key = `${root}\u0000${environment}\u0000${registryStamp}`;
   if (!options.refresh && cache?.key === key) return cache.kons;
 
   // An explicit root (tests, scripts) is both; otherwise the core comes with the server.
@@ -501,6 +521,19 @@ export function listInstalledKons(
       source: origin,
       declaredOne: input,
       manifest: route ? readManifestSync(route) : null,
+    });
+  }
+  // Installed from the panel: never in place of one the configuration or the environment declares
+  // (the panel refuses those, and a declared kon keeps its declared source).
+  const declaredIds = new Set([...ofTheCore, ...rest.map((k) => k.id)]);
+  for (const kon of registryKons) {
+    if (declaredIds.has(kon.id)) continue;
+    rest.push({
+      id: kon.id,
+      path: kon.path,
+      source: "registry",
+      declaredOne: { source: "registry", mode: "copy", path: kon.path },
+      manifest: readManifestSync(kon.path),
     });
   }
   rest.sort((a, b) => a.id.localeCompare(b.id));

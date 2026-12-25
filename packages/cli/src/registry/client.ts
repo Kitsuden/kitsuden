@@ -126,10 +126,16 @@ export function allowUnsigned(request: boolean | undefined): boolean {
 
 export async function openRegistry(
   root: string,
-  o: { registry?: string; registryKey?: string; allowUnsigned?: boolean },
+  o: {
+    registry?: string;
+    registryKey?: string;
+    allowUnsigned?: boolean;
+    /** A registry chosen by the caller (the API reads its own from the environment). */
+    chosen?: ChosenRegistry;
+  },
   blocking?: Blocking
 ): Promise<{ registry: ChosenRegistry; verified: VerifiedIndex; withoutSignature: boolean }> {
-  const registry = chooseRecord(root, o);
+  const registry = o.chosen ?? chooseRecord(root, o);
   const withoutSignature = allowUnsigned(o.allowUnsigned);
   const seen = blocking?.registries[registry.name]?.serial;
   const verified = await loadIndex(registry.url, {
@@ -186,6 +192,11 @@ export interface PreparedKon {
   /** Already installed at this exact version and content: nothing to copy. */
   withoutChanges: boolean;
   lockInput: LockInput;
+  /** The verified package bytes and its signature (the API stores them; the CLI caches them). */
+  tgz: Buffer;
+  signature: string | null;
+  /** The extracted, verified folder inside the staging folder. */
+  dir: string;
 }
 
 export interface Preparation {
@@ -210,6 +221,15 @@ export interface PrepareOptions {
     string,
     { version?: string; hash?: string; mode?: string; source?: string; dir?: string | null }
   >;
+  /**
+   * Where the API runs it from instead of a project checkout: its own registry (from the
+   * environment), its own lock view (from the database) and its own folders. The CLI passes
+   * none of these and keeps `kitsuden.registries.json`, `kitsuden.kons.lock` and `.kitsuden/`.
+   */
+  chosen?: ChosenRegistry;
+  lock?: Blocking;
+  stagingRoot?: string;
+  cacheDir?: string;
 }
 
 function equal(a: unknown, b: unknown): boolean {
@@ -217,7 +237,7 @@ function equal(a: unknown, b: unknown): boolean {
 }
 
 export async function prepareInstall(o: PrepareOptions): Promise<Preparation> {
-  const blocking = readLock(o.root);
+  const blocking = o.lock ?? readLock(o.root);
   const {
     registry: registry,
     verified,
@@ -241,8 +261,11 @@ export async function prepareInstall(o: PrepareOptions): Promise<Preparation> {
     installedOutside,
   });
 
-  const staging = join(o.root, ".kitsuden", "registry-staging", randomBytes(6).toString("hex"));
-  const cache = join(o.root, ".kitsuden", "kons-cache", "registry");
+  const staging = join(
+    o.stagingRoot ?? join(o.root, ".kitsuden", "registry-staging"),
+    randomBytes(6).toString("hex")
+  );
+  const cache = o.cacheDir ?? join(o.root, ".kitsuden", "kons-cache", "registry");
   mkdirSync(join(staging, "kons"), { recursive: true });
   mkdirSync(cache, { recursive: true });
   const kons: PreparedKon[] = [];
@@ -319,6 +342,9 @@ export async function prepareInstall(o: PrepareOptions): Promise<Preparation> {
         manifest: r.manifest,
         diff,
         withoutChanges,
+        tgz,
+        signature: signed ? signature : null,
+        dir,
         lockInput: {
           version,
           registry: registry.name,

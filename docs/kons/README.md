@@ -67,6 +67,7 @@ installed into a project. See also:
 - [installing.md](installing.md) — `kitsuden kon add|remove|list`, `KITSUDEN_KONS`, Docker;
 - [publishing.md](publishing.md) — layout, manifest, dependencies, CI and releases of a kon;
 - [registry.md](registry.md) — signed, versioned kon registry: `kon add <id>@<range>`, publish, verify, lockfile;
+- [one-click-install.md](one-click-install.md) — installing a kon from the panel out of a signed registry, without a restart or an image rebuild;
 - [contract-testing.md](contract-testing.md) — Schemathesis against the SDK operations, and its baseline.
 
 ---

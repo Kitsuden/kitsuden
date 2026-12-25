@@ -7,7 +7,7 @@
   },
   "contract": {
     "apiVersion": "0.9.5-beta",
-    "sha256": "410e513b3830acdda791f704738376d25152fac4451dfab595b062a609092408"
+    "sha256": "35330b0fef7ba42087da9f1fd10924fcf0521187469026b7a76c6f984b2cce71"
   },
   "filters": {
     "includeKons": [],
@@ -15,7 +15,7 @@
     "includePaths": [],
     "excludePaths": []
   },
-  "operations": 199,
+  "operations": 208,
   "kons": {
     "kon-accounts": 1,
     "kon-agent-notifications": 3,
@@ -42,6 +42,7 @@
     "kon-proposals": 3,
     "kon-queue": 3,
     "kon-record-history": 1,
+    "kon-registry": 9,
     "kon-releases": 10,
     "kon-reports": 13,
     "kon-secret-access": 1,

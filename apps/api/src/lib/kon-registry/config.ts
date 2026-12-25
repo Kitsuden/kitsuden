@@ -1,0 +1,87 @@
+/**
+ * Which registry the panel installs kons from (docs/kons/one-click-install.md#configuration)
+ * ============================================================================
+ *
+ * The root of trust is the deployment's ENVIRONMENT, never the database: a stolen admin session
+ * can review and install what the configured registry signed, but it cannot point the server at
+ * another registry or another key. With no URL the catalog is off and every route says how to
+ * turn it on.
+ *
+ *   KITSUDEN_KON_REGISTRY_URL          https://…/index.json, or a folder (development)
+ *   KITSUDEN_KON_REGISTRY_KEY          the registry's public key (base64 line of its .pub)
+ *   KITSUDEN_KON_REGISTRY_NAME         the name in the install records (default `default`)
+ *   KITSUDEN_KON_TRUSTED_PUBLISHERS    optional publisher key ids; anything else is refused
+ *   KITSUDEN_KON_HOT_MOUNT             `false`: mount at the next (rolling) restart instead
+ *
+ * There is no unsigned path on the server: no switch here turns signatures off.
+ */
+import { keyIdOf, readPublicKey, type ChosenRegistry } from "./registry-code";
+
+export interface ServerRegistry {
+  name: string;
+  url: string;
+  /** The registry public key, as configured. */
+  key: string;
+  /** Its key id (16 hex), for the records. */
+  keyId: string;
+  trustedPublishers: string[] | undefined;
+  hotMount: boolean;
+}
+
+export class RegistryConfigError extends Error {}
+
+type Env = Record<string, string | undefined>;
+
+const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const KEY_ID = /^[0-9A-F]{16}$/;
+
+/** The configured registry, `null` when the catalog is off; throws when it is misconfigured. */
+export function serverRegistry(env: Env = process.env): ServerRegistry | null {
+  const url = (env.KITSUDEN_KON_REGISTRY_URL ?? "").trim();
+  if (!url) return null;
+  const key = (env.KITSUDEN_KON_REGISTRY_KEY ?? "").trim();
+  if (!key) {
+    throw new RegistryConfigError(
+      "KITSUDEN_KON_REGISTRY_URL is set but KITSUDEN_KON_REGISTRY_KEY is not: the registry's public key is required (an unsigned registry is never accepted)."
+    );
+  }
+  let keyId: string;
+  try {
+    keyId = keyIdOf(readPublicKey(key).keyId);
+  } catch (err) {
+    throw new RegistryConfigError(
+      `KITSUDEN_KON_REGISTRY_KEY is not a minisign public key: ${(err as Error).message}`
+    );
+  }
+  const name = (env.KITSUDEN_KON_REGISTRY_NAME ?? "default").trim() || "default";
+  if (!NAME.test(name)) {
+    throw new RegistryConfigError(
+      `KITSUDEN_KON_REGISTRY_NAME must be lowercase letters, digits and dashes: ${JSON.stringify(name)}`
+    );
+  }
+  const trusted = (env.KITSUDEN_KON_TRUSTED_PUBLISHERS ?? "")
+    .split(",")
+    .map((s) => s.trim().toUpperCase())
+    .filter(Boolean);
+  for (const id of trusted) {
+    if (!KEY_ID.test(id)) {
+      throw new RegistryConfigError(
+        `KITSUDEN_KON_TRUSTED_PUBLISHERS: ${JSON.stringify(id)} is not a publisher key id (16 hex digits)`
+      );
+    }
+  }
+  const hot = (env.KITSUDEN_KON_HOT_MOUNT ?? "true").trim().toLowerCase();
+  return {
+    name,
+    url,
+    key,
+    keyId,
+    trustedPublishers: trusted.length ? trusted : undefined,
+    hotMount: hot !== "false" && hot !== "0" && hot !== "no",
+  };
+}
+
+/** The shape the CLI's client takes. */
+export function asChosen(r: ServerRegistry): ChosenRegistry {
+  return { name: r.name, url: r.url, key: r.key, trustedEditors: r.trustedPublishers };
+}
