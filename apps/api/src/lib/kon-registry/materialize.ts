@@ -14,7 +14,18 @@
  * package and the key it is checked with (they already own the data the API serves).
  */
 import { randomBytes } from "node:crypto";
-import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import {
+  closeSync,
+  constants as fsConstants,
+  existsSync,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { join, relative, sep } from "node:path";
 
 import { setRegistryKons } from "../installed-kons";
@@ -78,6 +89,25 @@ export function verifyStored(pkg: StoredPackage, manifest: unknown): PackageFile
   return files;
 }
 
+/**
+ * Reads a file only if, once opened, it is still a regular file: it is opened without following a
+ * link (where the system supports it) and checked through the same descriptor that is read, so it
+ * cannot be swapped between the check and the read. `null` when it is not a regular file.
+ */
+function readRegularFile(path: string): Buffer | null {
+  let fd: number;
+  try {
+    fd = openSync(path, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+  } catch {
+    return null;
+  }
+  try {
+    return fstatSync(fd).isFile() ? readFileSync(fd) : null;
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** The content hash of a folder on disk, as the registry computes it; `null` if it has a link. */
 export function folderFingerprint(dir: string): string | null {
   const files: PackageFile[] = [];
@@ -89,7 +119,9 @@ export function folderFingerprint(dir: string): string | null {
       if (st.isDirectory()) {
         if (!walk(full)) return false;
       } else if (st.isFile()) {
-        files.push({ path: relative(dir, full).split(sep).join("/"), data: readFileSync(full) });
+        const data = readRegularFile(full);
+        if (!data) return false;
+        files.push({ path: relative(dir, full).split(sep).join("/"), data });
       } else return false;
     }
     return true;

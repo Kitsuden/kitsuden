@@ -1465,16 +1465,6 @@ const autoMcpProxy = {
 
 initializeKons(createKonContext(), app as any, autoMcpProxy);
 
-// The LAST route: a kon installed from the panel after start is served from here (lib/hot-kons.ts).
-// A path no kon claims gets the same 404 as before (`app.notFound` below).
-{
-  const { registerHotKonDispatcher, startHotKonSync } = await import("./lib/hot-kons");
-  registerHotKonDispatcher(app);
-  void startHotKonSync();
-  const { startRevocationChecks } = await import("./lib/kon-registry/catalog");
-  startRevocationChecks();
-}
-
 // ══════════════════════════════════════════════
 // 🚨 ERROR HANDLING
 // ══════════════════════════════════════════════
@@ -1613,6 +1603,18 @@ if (features.swaggerEnabled) {
   console.log("  📚 OpenAPI Spec → /api/docs/openapi.json");
 } else {
   console.log("  📚 API Documentation → OFF (ENABLE_SWAGGER=false); agent guide at /llms.txt");
+}
+
+// The LAST route of the API: a kon installed from the panel after start is served from here
+// (lib/hot-kons.ts). Anything registered after it would be shadowed by its 404, so no route may
+// follow (tests/unit/hot-kon-dispatcher-is-last.test.ts). A path no kon claims gets the same 404
+// as before (`app.notFound` above).
+{
+  const { registerHotKonDispatcher, startHotKonSync } = await import("./lib/hot-kons");
+  registerHotKonDispatcher(app);
+  void startHotKonSync();
+  const { startRevocationChecks } = await import("./lib/kon-registry/catalog");
+  startRevocationChecks();
 }
 
 // ══════════════════════════════════════════════
