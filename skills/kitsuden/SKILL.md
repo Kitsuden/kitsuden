@@ -46,8 +46,13 @@ kon). The index is cacheable: re-send its `ETag` in `If-None-Match` and a `304` 
 changed. Read the rules section before the first write: it lists the mistakes agents make here and
 the error each one produces.
 
-Building something new: a dataset needs no code; own tables, rules or routes need a kon
-(`kitsuden make kon <name>`, then `makemigrations`): see the index's "Building something new".
+Building something new: first look for a kon that already does it. The index lists the kons
+mounted on this API; `kitsuden kon search <words>` searches every published kon (the kon
+catalog: description, keywords, features, tables and each kon's operations). If one does what was
+asked, propose installing it (`kitsuden kon add <id>`); if it does part, propose extending it.
+Build only when none fits, or when the person says to build it anyway: a dataset needs no code;
+own tables, rules or routes need a kon (`kitsuden make kon <name>`, then `makemigrations`). See
+the index's "Building something new".
 
 ## Rules
 

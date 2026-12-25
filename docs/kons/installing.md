@@ -7,6 +7,33 @@ repository or folder with the same layout (`kons/<kon-id>/` with a `kon.json`) â
 (`kitsuden make kon <name> --standalone` starts one). What is core and what is a kon, and why:
 [core-and-kons.md](core-and-kons.md).
 
+## Finding a kon
+
+Before installing, or building one, search what exists:
+
+```bash
+pnpm kitsuden kon search booking calendar      # best match first, with the operations that matched
+pnpm kitsuden kon search invoices --json       # the same, for an agent
+```
+
+With no registry configured ([registry.md](registry.md); none is public yet), `kon search` reads
+the **kon catalog**: `catalog.json` at the root of a kons repository lists every kon (description,
+category, maturity, version, keywords, features, tables, the kons it needs) and
+`catalog/<id>.json` adds that kon's operations, one line each. The official repository
+generates both (`pnpm catalog` there) and its CI keeps them in step with the kons. Where it is
+read from, first found wins:
+
+1. `--catalog <path|url>`;
+2. `KITSUDEN_KON_CATALOG` (a path or URL; `off` turns the lookup off);
+3. a kons repository on disk: the current folder or one above it, or a `kitsuden-kons` folder next
+   to one of them;
+4. <https://raw.githubusercontent.com/Kitsuden/kitsuden-kons/main/catalog.json>.
+
+`kitsuden make kon <name>` reads the same catalog and warns when a kon with that name, or one whose
+name, keywords or features look close, already exists. It never stops the scaffold, and an
+unreachable catalog is skipped after three seconds. The catalog is data: nothing is installed or
+run from it.
+
 ## The usual way
 
 In your clone of Kitsuden, build the CLI once, then call it as `pnpm kitsuden` from the

@@ -16,6 +16,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Agents look for an existing kon before building one.** `kitsuden kon search <words>`, with no
+  registry configured, searches the kon catalog that a kons repository publishes (`catalog.json`,
+  and `catalog/<id>.json` for each kon's operations): a local kons repository first, else the
+  official one on GitHub, or `--catalog` / `KITSUDEN_KON_CATALOG`. It ranks the kons by the words
+  they mention in their id, name, keywords, features, tables, description and operations, and
+  works outside a Kitsuden project. `kitsuden make kon <name>` warns, without stopping, when the
+  catalog has a kon with that name or one that looks close. The `kitsuden` skill, `AGENTS.md` and
+  the "Building something new" section of `llms.txt` now say to search first and to propose
+  installing or extending a kon before building a new one. Guide: `docs/kons/installing.md`
+  ("Finding a kon").
+
 - **The fields of each block type, declared once, in `@kitsuden/shared`** (`block-fields.ts`,
   `BLOCK_SPECS` and `blockSpec()`). For each type: the keys of its data (the 0.9 English contract),
   how each one is filled in (`text`, `textarea`, `url`, `select`, `number`, `boolean`, `json`,

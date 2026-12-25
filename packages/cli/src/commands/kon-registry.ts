@@ -22,6 +22,13 @@ import { createInterface } from "node:readline/promises";
 import chalk from "chalk";
 
 import {
+  catalogSource,
+  loadAllOperations,
+  loadCatalog,
+  matchCatalog,
+  wordsOf,
+} from "../kons/catalog.js";
+import {
   KonError,
   konIdOf,
   installKons,
@@ -37,6 +44,7 @@ import {
   prepareInstall,
   verifyFromCache,
   codeCoreVersion,
+  hasConfiguredRegistry,
   type Preparation,
 } from "../registry/client.js";
 import { warningsOf, localDir, isRevoked, versionsOf } from "../registry/index.js";
@@ -65,6 +73,8 @@ import { fail, postInstallSteps, rootOf, coreSdk, type KonCommandOptions } from 
 
 export interface RegistryOptions extends KonCommandOptions {
   registry?: string;
+  /** `kon search`: read this kon catalog (path or URL) instead of a registry. */
+  catalog?: string;
   registryKey?: string;
   allowUnsigned?: boolean;
   yes?: boolean;
@@ -368,11 +378,23 @@ export function removeFromLock(root: string, ids: string[]): void {
 // ── search / info / outdated ────────────────────────────────────────────────
 
 export async function konSearchCommand(
-  text: string | undefined,
+  words: string[] | string | undefined,
   o: RegistryOptions
 ): Promise<void> {
+  const text = Array.isArray(words) ? words.join(" ") : words;
   try {
-    const root = rootOf(o);
+    // No registry (none is public yet): search the kon catalog, which also works outside a
+    // Kitsuden project, e.g. inside a kons repository before `make kon`.
+    let root: string | null = null;
+    try {
+      root = rootOf(o);
+    } catch {
+      root = null;
+    }
+    if (o.catalog || (!o.registry && (!root || !hasConfiguredRegistry(root)))) {
+      return await searchCatalog(text, o);
+    }
+    if (!root) root = rootOf(o);
     const { verified } = await openRegistry(root, o, readLock(root));
     const q = (text ?? "").toLowerCase();
     const rows = Object.entries(verified.index.kons)
@@ -395,6 +417,54 @@ export async function konSearchCommand(
     }
   } catch (e) {
     fail(e);
+  }
+}
+
+/** `kon search` over the kon catalog: the kons whose entry or operations mention the words. */
+async function searchCatalog(text: string | undefined, o: RegistryOptions): Promise<void> {
+  const source = catalogSource(o.catalog);
+  if (!source) {
+    throw new KonError(
+      "the kon catalog is off (KITSUDEN_KON_CATALOG=off) and no registry is configured: pass --catalog <path|url> or --registry"
+    );
+  }
+  const catalog = await loadCatalog(source);
+  const words = wordsOf(text ?? "");
+  const operations = words.length > 0 ? await loadAllOperations(catalog) : new Map();
+  const matches = matchCatalog(catalog.kons, words, operations).slice(
+    0,
+    words.length ? 10 : undefined
+  );
+  if (o.json) {
+    const rows = matches.map((m) => ({
+      ...m.kon,
+      matchedWords: m.words,
+      matchingOperations: m.operations.slice(0, 5),
+    }));
+    return void console.log(JSON.stringify({ catalog: catalog.from, words, kons: rows }, null, 2));
+  }
+  console.log(chalk.gray(`Kon catalog: ${catalog.from}`));
+  if (matches.length === 0) {
+    console.log(
+      chalk.gray("No kon matches: building a new one is the way (kitsuden make kon <name>).")
+    );
+    return;
+  }
+  for (const m of matches) {
+    const k = m.kon;
+    console.log(
+      `${chalk.bold(k.id.padEnd(26))} ${String(k.maturity ?? "").padEnd(12)} ${String(k.version ?? "").padEnd(8)} ${chalk.gray(String(k.description ?? "").slice(0, 100))}`
+    );
+    for (const op of m.operations.slice(0, 3)) {
+      console.log(chalk.gray(`    ${op.method ?? ""} ${op.path ?? op.id}  ${op.summary ?? ""}`));
+    }
+  }
+  if (words.length > 0) {
+    console.log(
+      chalk.gray(
+        "\nA kon that does it: install it (kitsuden kon add <id>). One that does part: extend it. None: kitsuden make kon <name>."
+      )
+    );
   }
 }
 

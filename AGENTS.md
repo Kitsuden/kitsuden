@@ -44,6 +44,9 @@ Documentation for agent setups: `docs/agents/coding-agents.md`.
 
 - Use the `kitsuden` skill (`skills/kitsuden/SKILL.md`) and read `GET <api>/llms.txt` (an index)
   before the first call, then `?kon=<id>` for the kon you need. Never invent routes, flags or scopes.
+- Before building a feature, look for a kon that already does it: `kitsuden kon search <words>`
+  (the kon catalog, `docs/kons/installing.md`). Propose installing or extending it; build a new
+  one only when none fits or the person says so.
 - A new feature with its own tables or routes is a kon: `kitsuden make kon <name> [--fields …]`,
   `kitsuden make model <name> --kon <kon>`, `kitsuden makemigrations` (`docs/kons/README.md`).
 - The API URL comes from `KITSUDEN_API_URL`; the token from `KITSUDEN_API_TOKEN`. Never write a
