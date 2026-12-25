@@ -38,11 +38,11 @@ CheckKonRevocationsResult = Dict[str, Any]
 GetKonInstallPlanResult = Dict[str, Any]
 GetKonRegistryResult = Dict[str, Any]
 GetRegistryKonResult = Dict[str, Any]
-InstallKonPlanResult = Union[Dict[str, Any], Problem]
+InstallKonPlanResult = Dict[str, Any]
 ListInstalledRegistryKonsResult = Dict[str, Any]
 ListRegistryKonsResult = Dict[str, Any]
 PlanKonInstallResult = Dict[str, Any]
-RemoveRegistryKonResult = Union[Dict[str, Any], Problem]
+RemoveRegistryKonResult = Dict[str, Any]
 
 
 OPERATIONS: Dict[str, OperationInfo] = {
@@ -123,13 +123,13 @@ OPERATIONS: Dict[str, OperationInfo] = {
         path_params=("id",),
         query_params=(),
         body="json",
-        responses={200: "json", 202: "json"},
+        responses={200: "json"},
         idempotent=False,
         read_only=False,
         sensitive=True,
         scope="kon:registry:install-kon-plan",
         mcp_tool="registry__install-kon-plan",
-        errors=("KITSUDEN_E_VALIDATION", "KITSUDEN_E_BAD_REQUEST", "KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_UNAUTHENTICATED", "KITSUDEN_E_FORBIDDEN", "KITSUDEN_E_IDEMPOTENCY_KEY_REUSED", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_APPROVAL_REQUIRED", "KITSUDEN_E_RATE_LIMITED", "KITSUDEN_E_INTERNAL"),
+        errors=("KITSUDEN_E_VALIDATION", "KITSUDEN_E_BAD_REQUEST", "KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_UNAUTHENTICATED", "KITSUDEN_E_FORBIDDEN", "KITSUDEN_E_IDEMPOTENCY_KEY_REUSED", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_RATE_LIMITED", "KITSUDEN_E_INTERNAL"),
     ),
     "list-installed-registry-kons": OperationInfo(
         kon="kon-registry",
@@ -191,13 +191,13 @@ OPERATIONS: Dict[str, OperationInfo] = {
         path_params=("id",),
         query_params=(),
         body=None,
-        responses={200: "json", 202: "json"},
+        responses={200: "json"},
         idempotent=True,
         read_only=False,
         sensitive=True,
         scope="kon:registry:remove-registry-kon",
         mcp_tool="registry__remove-registry-kon",
-        errors=("KITSUDEN_E_VALIDATION", "KITSUDEN_E_BAD_REQUEST", "KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_UNAUTHENTICATED", "KITSUDEN_E_FORBIDDEN", "KITSUDEN_E_IDEMPOTENCY_KEY_REUSED", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_APPROVAL_REQUIRED", "KITSUDEN_E_RATE_LIMITED", "KITSUDEN_E_INTERNAL"),
+        errors=("KITSUDEN_E_VALIDATION", "KITSUDEN_E_BAD_REQUEST", "KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_UNAUTHENTICATED", "KITSUDEN_E_FORBIDDEN", "KITSUDEN_E_IDEMPOTENCY_KEY_REUSED", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_RATE_LIMITED", "KITSUDEN_E_INTERNAL"),
     ),
 }
 
@@ -267,7 +267,7 @@ class RegistryApi(KonApi):
 
         REST: `POST /api/kon-registry/plans/{id}/install` · scope `kon:registry:install-kon-plan`
         not idempotent (an Idempotency-Key is sent automatically) · sensitive: may come back as a proposal pending human approval · MCP tool `registry__install-kon-plan`
-        Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`, `KITSUDEN_E_CONFLICT`, `KITSUDEN_E_APPROVAL_REQUIRED`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
+        Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`, `KITSUDEN_E_CONFLICT`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
 
         Args:
             id: The plan's id, or a kon id
@@ -314,7 +314,7 @@ class RegistryApi(KonApi):
 
         REST: `DELETE /api/kon-registry/installed/{id}` · scope `kon:registry:remove-registry-kon`
         idempotent (safe to retry) · sensitive: may come back as a proposal pending human approval · MCP tool `registry__remove-registry-kon`
-        Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`, `KITSUDEN_E_CONFLICT`, `KITSUDEN_E_APPROVAL_REQUIRED`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
+        Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`, `KITSUDEN_E_CONFLICT`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
 
         Args:
             id: The plan's id, or a kon id
@@ -387,7 +387,7 @@ class AsyncRegistryApi(AsyncKonApi):
 
         REST: `POST /api/kon-registry/plans/{id}/install` · scope `kon:registry:install-kon-plan`
         not idempotent (an Idempotency-Key is sent automatically) · sensitive: may come back as a proposal pending human approval · MCP tool `registry__install-kon-plan`
-        Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`, `KITSUDEN_E_CONFLICT`, `KITSUDEN_E_APPROVAL_REQUIRED`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
+        Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`, `KITSUDEN_E_CONFLICT`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
 
         Args:
             id: The plan's id, or a kon id
@@ -434,7 +434,7 @@ class AsyncRegistryApi(AsyncKonApi):
 
         REST: `DELETE /api/kon-registry/installed/{id}` · scope `kon:registry:remove-registry-kon`
         idempotent (safe to retry) · sensitive: may come back as a proposal pending human approval · MCP tool `registry__remove-registry-kon`
-        Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`, `KITSUDEN_E_CONFLICT`, `KITSUDEN_E_APPROVAL_REQUIRED`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
+        Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`, `KITSUDEN_E_CONFLICT`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
 
         Args:
             id: The plan's id, or a kon id

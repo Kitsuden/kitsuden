@@ -25365,6 +25365,7 @@
             "KITSUDEN_E_RATE_LIMITED",
             "KITSUDEN_E_INTERNAL"
           ],
+          "unpaginated": "The kons installed from the panel on this installation: a handful.",
           "mcp": {
             "tool": "registry__list-installed-registry-kons"
           }
@@ -25428,16 +25429,6 @@
                     "type": "string"
                   },
                   "additionalProperties": {}
-                }
-              }
-            }
-          },
-          "202": {
-            "description": "`KITSUDEN_E_APPROVAL_REQUIRED`: Pending human approval",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -25555,7 +25546,6 @@
             "KITSUDEN_E_FORBIDDEN",
             "KITSUDEN_E_IDEMPOTENCY_KEY_REUSED",
             "KITSUDEN_E_CONFLICT",
-            "KITSUDEN_E_APPROVAL_REQUIRED",
             "KITSUDEN_E_RATE_LIMITED",
             "KITSUDEN_E_INTERNAL"
           ],
@@ -25734,6 +25724,7 @@
             "KITSUDEN_E_RATE_LIMITED",
             "KITSUDEN_E_INTERNAL"
           ],
+          "unpaginated": "One signed index, at most 8 MiB, verified and read whole on every call; `q` narrows it.",
           "mcp": {
             "tool": "registry__list-registry-kons"
           }
@@ -26366,16 +26357,6 @@
               }
             }
           },
-          "202": {
-            "description": "`KITSUDEN_E_APPROVAL_REQUIRED`: Pending human approval",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
           "400": {
             "description": "`KITSUDEN_E_BAD_REQUEST`: Bad request",
             "content": {
@@ -26489,7 +26470,6 @@
             "KITSUDEN_E_FORBIDDEN",
             "KITSUDEN_E_IDEMPOTENCY_KEY_REUSED",
             "KITSUDEN_E_CONFLICT",
-            "KITSUDEN_E_APPROVAL_REQUIRED",
             "KITSUDEN_E_RATE_LIMITED",
             "KITSUDEN_E_INTERNAL"
           ],

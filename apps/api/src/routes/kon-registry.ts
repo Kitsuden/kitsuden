@@ -154,6 +154,8 @@ export const konRegistryOperations: AnyOperation[] = [
 
   defineOperation({
     id: "list-registry-kons",
+    unpaginated:
+      "One signed index, at most 8 MiB, verified and read whole on every call; `q` narrows it.",
     method: "GET",
     route: "/kons",
     summary: "Search the kons of the signed registry",
@@ -274,7 +276,7 @@ export const konRegistryOperations: AnyOperation[] = [
         .strict(),
     },
     output: { schema: Loose },
-    errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_APPROVAL_REQUIRED"],
+    errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
     access: "session",
     permission: ADMIN,
     sensitive: true,
@@ -313,6 +315,7 @@ export const konRegistryOperations: AnyOperation[] = [
 
   defineOperation({
     id: "list-installed-registry-kons",
+    unpaginated: "The kons installed from the panel on this installation: a handful.",
     method: "GET",
     route: "/installed",
     summary: "The kons installed from the panel",
@@ -371,7 +374,7 @@ export const konRegistryOperations: AnyOperation[] = [
     tags: ["kon-registry"],
     input: { params: ParamId },
     output: { schema: Loose },
-    errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT", "KITSUDEN_E_APPROVAL_REQUIRED"],
+    errors: ["KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_CONFLICT"],
     access: "session",
     permission: ADMIN,
     sensitive: true,
