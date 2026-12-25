@@ -4,9 +4,11 @@
  * Centralized type definitions for Hono context variables
  */
 
-// import type { Hono } from "hono"; // Not used directly
 import type { auth } from "../lib/auth";
 import type { AgentAuthContext } from "../services/agent-auth";
+
+// Hono's own augmentations first: see hono-own-variables.ts.
+import type {} from "./hono-own-variables";
 
 /**
  * Variables available in Hono context
