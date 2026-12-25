@@ -70,9 +70,21 @@ ${
   \`?kon=a,b\`). Everything in one document: \`GET ${baseUrl}/llms.txt?full=1\`.`;
 }
 
+/**
+ * The official kon catalog (every kon of the kons repository, generated there by
+ * `pnpm catalog`). The same URL as the CLI's `DEFAULT_CATALOG_URL`
+ * (packages/cli/src/kons/catalog.ts), which `kitsuden kon search` reads; a test keeps them equal.
+ */
+export const KON_CATALOG_URL =
+  "https://raw.githubusercontent.com/Kitsuden/kitsuden-kons/main/catalog.json";
+
 function building(baseUrl: string): string {
   return `## Building something new
 
+- **First: a kon that already does it.** The kons mounted here are listed below. Others exist:
+  \`kitsuden kon search <words>\` searches the kon catalog (\`${KON_CATALOG_URL}\`, then
+  \`catalog/<id>.json\` beside it for one kon's operations). Propose installing (\`kitsuden kon add
+  <id>\`) or extending one before building a new one, unless the person says to build it anyway.
 - **No code: a dataset.** For records with fields (a catalog, a log, form answers), create a
   dataset: MCP \`kitsuden_create_dataset\` (scope \`mcp:admin\`) or \`POST ${baseUrl}/data-sets\`
   (admin or editor). Its rows are read and written through \`${baseUrl}/items/<slug>\` or the

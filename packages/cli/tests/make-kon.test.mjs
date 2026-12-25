@@ -35,7 +35,9 @@ function run(cmd, args, cwd, env = {}) {
     cwd,
     encoding: "utf8",
     shell,
-    env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1", ...env },
+    // No kon catalog lookup: `make kon` would otherwise read the official one over the network
+    // (kon-catalog.test.mjs covers the warning with a local catalog).
+    env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1", KITSUDEN_KON_CATALOG: "off", ...env },
     maxBuffer: 64 * 1024 * 1024,
   });
 }

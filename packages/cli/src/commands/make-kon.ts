@@ -44,6 +44,7 @@ import { fileURLToPath } from "node:url";
 
 import chalk from "chalk";
 
+import { catalogSource, loadCatalog, similarKons, type CatalogKon } from "../kons/catalog.js";
 import { readKonsFile, writeKonsFile } from "../kons/installation.js";
 
 import {
@@ -1209,6 +1210,41 @@ function declareGeneratedKon(plan: KonPlan): void {
   writeKonsFile(plan.root, file);
 }
 
+/**
+ * Before writing a new kon: is there one already? Reads the kon catalog (a local kons
+ * repository, else the official one; `KITSUDEN_KON_CATALOG=off` skips it) and warns when a kon
+ * with this name, or one that looks close, exists. A warning, never a refusal: the person may
+ * want a different kon on purpose, and an unreachable catalog must not stop a scaffold.
+ */
+async function warnAboutExistingKons(slug: string): Promise<void> {
+  const source = catalogSource();
+  if (!source) return;
+  let kons: CatalogKon[];
+  try {
+    kons = (await loadCatalog(source, 3_000)).kons;
+  } catch {
+    return;
+  }
+  const { same, close } = similarKons(kons, slug);
+  if (!same && close.length === 0) return;
+  const line = (k: CatalogKon) =>
+    `  ${k.id}${k.maturity ? ` (${k.maturity})` : ""}: ${String(k.description ?? "").slice(0, 100)}`;
+  if (same) {
+    console.warn(
+      chalk.yellow(
+        `⚠ ${same.id} already exists in the kon catalog:\n${line(same)}\n  Install it instead (kitsuden kon add ${same.id.replace(/^kon-/, "")}), or extend it.`
+      )
+    );
+  }
+  if (close.length > 0) {
+    console.warn(
+      chalk.yellow(
+        `⚠ Kons in the catalog that look close; check them before building a new one:\n${close.map(line).join("\n")}\n  More: kitsuden kon search <words>`
+      )
+    );
+  }
+}
+
 export async function makeKonCommand(name: string, options: MakeKonOptions = {}): Promise<void> {
   let plan: KonPlan;
   try {
@@ -1217,6 +1253,7 @@ export async function makeKonCommand(name: string, options: MakeKonOptions = {})
     console.error(chalk.red(`✖ ${(e as Error).message}`));
     process.exit(1);
   }
+  await warnAboutExistingKons(plan.slug);
   await writePlan(plan);
   if (plan.layout === "project") declareGeneratedKon(plan);
 

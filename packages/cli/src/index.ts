@@ -402,7 +402,17 @@ const registryOptions = (c: ReturnType<typeof konCmd.command>) =>
     .option("--api-url <url>", "Running API whose GET /api/version gives the core and SDK versions")
     .option("--root <dir>", "Kitsuden project root (default: found from the current folder)");
 
-registryOptions(konCmd.command("search [text]").description("Search the kon registry"))
+registryOptions(
+  konCmd
+    .command("search [words...]")
+    .description(
+      "Search for an existing kon: the kon catalog (description, keywords, operations), or the registry when one is configured"
+    )
+)
+  .option(
+    "--catalog <path|url>",
+    "Kon catalog to search (default: a local kons repository, else the official one)"
+  )
   .option("--json", "JSON output")
   .action(konSearchCommand);
 
