@@ -74,7 +74,7 @@
     "prepublishOnly": "pnpm test && node ../../scripts/release/dist-check.mjs"
   },
   "devDependencies": {
-    "hono": "5.0.3",
+    "hono": "5.0.4",
     "tsup": "^8.0.0",
     "typescript": "^5.9.3"
   },
