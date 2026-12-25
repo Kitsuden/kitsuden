@@ -185,11 +185,13 @@ core and are refused.
 
 **One generic catch-all, registered as the last route** (`lib/hot-kons.ts`).
 
-In `apps/api/src/index.ts`, after `loadModules` and `initializeKons` (so after
-every core and kon route) and right before `app.notFound`, the core registers
-`app.all("/api/*", dispatchHotKon)`. Hono reaches it only for a request that no
-earlier route answered. The dispatcher looks the path up in its table of
-hot-installed kons (longest mount wins):
+In `apps/api/src/index.ts`, after every other route (core, kons, the docs and the
+agent guide) and right before the server starts, the core registers
+`app.all("/api/*", dispatchHotKon)`. Hono runs handlers in the order they were
+registered, so it reaches this one only for a request that no earlier route
+answered, and a route registered after it would never be reached:
+`tests/unit/hot-kon-dispatcher-is-last.test.ts` fails if one is. The dispatcher
+looks the path up in its table of hot-installed kons (longest mount wins):
 
 - no match → `c.notFound()`: the same 404, with the same suggestions, as before;
 - a kon that is installed but could not be mounted on this replica → `503` with
