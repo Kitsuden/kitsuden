@@ -808,9 +808,7 @@
                           {#each k.problems as p}<li class="inbox-warning">{p}</li>{/each}
                         </ul>
                       {/if}
-                      {#if k.diff?.length}<pre class="inbox-pre">{[k.diff]
-                            .flat()
-                            .join("\n")}</pre>{/if}
+                      {#if k.diff?.length}<pre class="inbox-pre">{k.diff.join("\n")}</pre>{/if}
                     {/each}
                     {#if s.diff.expiresAt}
                       <p class="inbox-dim">

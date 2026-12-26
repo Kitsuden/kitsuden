@@ -57,7 +57,15 @@ export interface DiffChange {
 }
 
 export interface ProposalDiff {
-  kind: "create" | "update" | "replace" | "delete" | "tool" | "promotion";
+  kind:
+    | "create"
+    | "update"
+    | "replace"
+    | "delete"
+    | "tool"
+    | "promotion"
+    | "kon-install"
+    | "kon-remove";
   changes?: DiffChange[];
   current?: unknown;
   proposed?: unknown;
@@ -70,6 +78,25 @@ export interface ProposalDiff {
   decision?: { route: string; reasons: string[] } | null;
   tests?: { total: number; passed: number; failed: number; errored: number } | null;
   scan?: { passed: boolean } | null;
+  /** An agent asking to install kons from the signed registry (routes/kon-registry.ts). `null`
+   * when the plan it names was gone when it proposed. */
+  kons?: KonInstallReview[] | null;
+  /** When that plan expires: approving after it fails. */
+  expiresAt?: string | null;
+  /** An agent asking to remove a kon installed from the panel. */
+  kon?: string;
+}
+
+/** One kon of an install proposal: what the catalog's review screen showed. */
+export interface KonInstallReview {
+  id: string;
+  version: string;
+  sha256: string;
+  publisher: string | null;
+  keyId: string | null;
+  /** The permission diff, one line per entry, as the CLI prints it. */
+  diff: string[];
+  problems: string[];
 }
 
 /** An image held from an upload (the bytes, via `proposalFileUrl`). */
