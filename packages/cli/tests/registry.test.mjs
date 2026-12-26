@@ -174,6 +174,26 @@ describe("manifest spec v1", () => {
     assert.match(r.errors.join(), /postinstall/);
   });
 
+  it("a peer on @kitsuden/kon-sdk or an optional peer kon is not a kon dependency", () => {
+    // Every kon of kitsuden-kons declares the SDK as a peer: that refused all of them.
+    const ok = manifest.validateManifest(PUBLISHABLE, {
+      forPublish: true,
+      package: {
+        version: "1.0.0",
+        peerDependencies: { "@kitsuden/kon-sdk": "^0.9.5-beta", "@kitsuden/kon-esports": "*" },
+        peerDependenciesMeta: { "@kitsuden/kon-esports": { optional: true } },
+      },
+    });
+    assert.ok(ok.ok, ok.errors.join("; "));
+    // A required peer kon still has to be in dependencies.kons.
+    const missing = manifest.validateManifest(PUBLISHABLE, {
+      forPublish: true,
+      package: { version: "1.0.0", peerDependencies: { "@kitsuden/kon-esports": "*" } },
+    });
+    assert.equal(missing.ok, false);
+    assert.match(missing.errors.join(), /kon-esports must also be listed in dependencies\.kons/);
+  });
+
   it("core compatibility ignores the core's pre-release tag (0.9.0-beta satisfies >=0.9.0)", () => {
     assert.ok(manifest.compatibleWithTheCore(">=0.9.0", "0.9.0-beta"));
     assert.equal(manifest.compatibleWithTheCore(">=1.0.0", "0.9.0-beta"), false);

@@ -2896,6 +2896,14 @@ const es = {
     promotionSummary:
       "Borrador de código para la acción {action}, versión {version}: {passed}/{total} pruebas superadas, escaneo {scan}.",
     openPromotion: "Abrir en Promoción de código",
+    konInstallSummary:
+      "Un agente pide instalar {count} kon(s) del registro firmado. Aprobar instala exactamente estos paquetes, igual que pulsar Instalar en Kons → Catálogo.",
+    konInstallSigner: "Firmado por {publisher} ({key})",
+    konInstallExpires:
+      "El plan caduca el {date}: después, aprobar falla y el agente tiene que planificar de nuevo.",
+    konInstallPlanGone: "El plan que nombra esta propuesta ya no existe: aprobarla fallará.",
+    konRemoveSummary:
+      "Un agente pide quitar {kon}. Sus rutas dejan de responder al momento; sus tablas y datos se quedan.",
     action_promotion_submitted: "Borrador de código enviado",
     action_promotion_activated: "Código activado",
     action_promotion_activation_blocked: "Activación bloqueada",

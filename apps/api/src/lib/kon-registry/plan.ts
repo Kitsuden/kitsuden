@@ -14,6 +14,7 @@ import { rmSync } from "node:fs";
 import { KITSUDEN_VERSION, KONS_SDK_VERSION, type KitsudenErrorCode } from "@kitsuden/shared";
 
 import { konIdOf, listInstalledKons, readManifestSync } from "../installed-kons";
+import { konRemoved } from "../kon-activation";
 
 import {
   migrationProblem,
@@ -225,7 +226,14 @@ export async function makePlan(
       const runtime = runtimeProblem(k.dir, options.bun);
       if (runtime) problems.push(runtime);
       const mount = plannedMount(k.choice.id, raw);
-      const clash = mountProblem(k.choice.id, mount, taken);
+      // Removed while this process runs, after it loaded at startup: its old routes still hold the
+      // mount, and Bun cannot unload them. Say that, not "overlaps itself". (A hot-mounted kon gives
+      // its mount back when removed, so it has no clash and installs again with no restart.)
+      const overlap = mountProblem(k.choice.id, mount, taken);
+      const clash =
+        overlap && konRemoved(k.choice.id)
+          ? `${k.choice.id} was removed while the API was running, and its code is still loaded here. Restart the API (a rolling restart with replicas), then install it again.`
+          : overlap;
       if (clash) problems.push(clash);
       taken.add(mount);
 

@@ -43,6 +43,16 @@ vi.mock("../../apps/api/src/services/agent-audit", async (original) => ({
     audit.push({ action: e.action, success: e.success });
   },
 }));
+// The panel's two caches of what kons exist (its screens come from them): a mount or a removal
+// must drop both, or the kon's screens show up only after they expire or a restart.
+const panelCacheDrops: string[] = [];
+vi.mock("../../apps/api/src/services/admin-registry", () => ({
+  clearAdminRegistryCache: () => panelCacheDrops.push("registry"),
+}));
+vi.mock("../../apps/api/src/services/scanner", async (original) => ({
+  ...((await original()) as object),
+  clearPackageScanCache: () => panelCacheDrops.push("scan"),
+}));
 vi.mock("../../apps/api/src/lib/approvals", async (original) => ({
   ...((await original()) as object),
   createProposal: async (d: unknown) => {
@@ -239,6 +249,36 @@ describe("plan", () => {
     expect(p.installable).toBe(false);
   });
 
+  it("reads the registry key from the path of its .pub file", async () => {
+    // What `kitsuden kon keygen` writes and what an operator has at hand (or a mounted secret).
+    const pub = join(base, "registry.pub");
+    writeFileSync(pub, registryKeys.publicKey);
+    const saved = process.env.KITSUDEN_KON_REGISTRY_KEY;
+    process.env.KITSUDEN_KON_REGISTRY_KEY = pub;
+    try {
+      const p = await plan.makePlan({ kon: "kon-hello" }, "admin-1", { taken: () => [] });
+      expect(p.installable).toBe(true);
+    } finally {
+      process.env.KITSUDEN_KON_REGISTRY_KEY = saved;
+    }
+  });
+
+  it("a kon removed after loading at startup says to restart, not that it overlaps itself", async () => {
+    const activation = await import("../../apps/api/src/lib/kon-activation");
+    activation.markKonRemoved("kon-hello");
+    try {
+      // Its old routes still hold the mount in this process.
+      const p = await plan.makePlan({ kon: "kon-hello" }, "admin-1", {
+        taken: () => ["/api/hello"],
+      });
+      expect(p.installable).toBe(false);
+      expect(p.problems.join("\n")).toMatch(/removed while the API was running.*Restart the API/);
+      expect(p.problems.join("\n")).not.toMatch(/overlaps/);
+    } finally {
+      activation.markKonRemoved("kon-hello", false);
+    }
+  });
+
   it("refuses an index signed by another registry key", async () => {
     const other = sig.generateKeys();
     const saved = process.env.KITSUDEN_KON_REGISTRY_KEY;
@@ -267,7 +307,10 @@ describe("install", () => {
 
   it("installs, migrates and serves the kon on an app that already served requests", async () => {
     const p = await plan.makePlan({ kon: "kon-hello" }, "admin-1", { taken: () => [] });
+    panelCacheDrops.length = 0;
     const r = await install.installPlan(p.id, p.accept, who);
+    // The panel lists the kon's screens at once (found by trying the panel end to end).
+    await vi.waitFor(() => expect(panelCacheDrops).toEqual(["scan", "registry"]));
     expect(r.kons).toEqual([
       expect.objectContaining({ id: "kon-hello", mounted: true, enabled: true }),
     ]);
@@ -332,7 +375,9 @@ describe("remove", () => {
   it("takes the routes out at once and keeps the tables", async () => {
     const routes = await import("../../apps/api/src/lib/kon-routes");
     expect(routes.konMountPath("kon-hello")).toBe("/api/hello");
+    panelCacheDrops.length = 0;
     const r = await install.removeRegistryKon("kon-hello", who);
+    await vi.waitFor(() => expect(panelCacheDrops).toContain("registry"));
     expect(r).toMatchObject({ id: "kon-hello", removed: true, tablesKept: ["hello_notes"] });
     expect((await app.request("/api/hello")).status).toBe(404);
     // Out of the route catalog too: the API's 404 handler would otherwise answer 405 "this path
@@ -342,6 +387,16 @@ describe("remove", () => {
     expect(await tableExists("hello_notes")).toBe(true);
     expect(await store.registryKonRows()).toEqual([]);
     expect(audit).toContainEqual({ action: "kon_removed", success: true });
+  });
+
+  it("a kon removed while hot-mounted installs again with no restart, finding its tables", async () => {
+    // It gave its mount back, so the restart message is for kons loaded at startup only.
+    const p = await plan.makePlan({ kon: "kon-hello" }, "admin-1", { taken: () => [] });
+    expect(p.installable).toBe(true);
+    const r = await install.installPlan(p.id, p.accept, who);
+    expect(r.applied).toEqual([]);
+    expect((await app.request("/api/hello")).status).toBe(200);
+    await install.removeRegistryKon("kon-hello", who);
   });
 });
 

@@ -417,14 +417,14 @@ don't trust.
 
 ## Configuration
 
-| Variable                          | Meaning                                                                                       |
-| --------------------------------- | --------------------------------------------------------------------------------------------- |
-| `KITSUDEN_KON_REGISTRY_URL`       | `https://…/index.json` (or `file://…` for a folder on the server). Unset: the catalog is off. |
-| `KITSUDEN_KON_REGISTRY_KEY`       | The registry's public key (its `.pub` file or the base64 line). Required with the URL.        |
-| `KITSUDEN_KON_REGISTRY_NAME`      | Name used in the records. Default `default`.                                                  |
-| `KITSUDEN_KON_TRUSTED_PUBLISHERS` | Optional comma-separated publisher key ids (16 hex); anything else is refused.                |
-| `KITSUDEN_KON_HOT_MOUNT`          | `true` (default), or `false` to mount at the next (rolling) restart instead.                  |
-| `KITSUDEN_KON_REGISTRY_DIR`       | Where the cache, staging and kon folders go. Default `apps/api/.kitsuden`.                    |
+| Variable                          | Meaning                                                                                         |
+| --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `KITSUDEN_KON_REGISTRY_URL`       | `https://…/index.json` (or `file://…` for a folder on the server). Unset: the catalog is off.   |
+| `KITSUDEN_KON_REGISTRY_KEY`       | The registry's public key: the path of its `.pub` file, its text, or its base64 line. Required. |
+| `KITSUDEN_KON_REGISTRY_NAME`      | Name used in the records. Default `default`.                                                    |
+| `KITSUDEN_KON_TRUSTED_PUBLISHERS` | Optional comma-separated publisher key ids (16 hex); anything else is refused.                  |
+| `KITSUDEN_KON_HOT_MOUNT`          | `true` (default), or `false` to mount at the next (rolling) restart instead.                    |
+| `KITSUDEN_KON_REGISTRY_DIR`       | Where the cache, staging and kon folders go. Default `apps/api/.kitsuden`.                      |
 
 ## Out of scope for this version
 

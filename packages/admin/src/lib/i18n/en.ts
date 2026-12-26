@@ -2879,6 +2879,14 @@ const en = {
     promotionSummary:
       "Code draft for action {action}, version {version}: {passed}/{total} tests passed, scan {scan}.",
     openPromotion: "Open in Code promotion",
+    konInstallSummary:
+      "An agent asks to install {count} kon(s) from the signed registry. Approving installs exactly these packages, as if you pressed Install in Kons → Catalog.",
+    konInstallSigner: "Signed by {publisher} ({key})",
+    konInstallExpires:
+      "The plan expires on {date}: after that, approving fails and the agent has to plan again.",
+    konInstallPlanGone: "The plan this proposal names no longer exists: approving it will fail.",
+    konRemoveSummary:
+      "An agent asks to remove {kon}. Its routes stop at once; its tables and data stay.",
     action_promotion_submitted: "Code draft submitted",
     action_promotion_activated: "Code activated",
     action_promotion_activation_blocked: "Activation blocked",
