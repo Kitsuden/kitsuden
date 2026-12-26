@@ -98,7 +98,11 @@ export type AuditAction =
   /** An agent exchanged its key for a short-lived token (routes/agent-token.ts). */
   | "short_token_issued"
   /** A run's credential was refused before a tool call (services/agent-short-tokens.ts). */
-  | "run_credential_refused";
+  | "run_credential_refused"
+  /** Kons installed from the panel (lib/kon-registry/install.ts): who, which version, which bytes. */
+  | "kon_installed"
+  | "kon_install_failed"
+  | "kon_removed";
 
 export interface AuditLogEntry {
   /**

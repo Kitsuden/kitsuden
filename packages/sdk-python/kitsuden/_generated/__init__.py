@@ -31,6 +31,7 @@ if TYPE_CHECKING:  # the kon modules are imported lazily, on first use of the at
     from .kons.proposals import AsyncProposalsApi, ProposalsApi
     from .kons.queue import AsyncQueueApi, QueueApi
     from .kons.record_history import AsyncRecordHistoryApi, RecordHistoryApi
+    from .kons.registry import AsyncRegistryApi, RegistryApi
     from .kons.releases import AsyncReleasesApi, ReleasesApi
     from .kons.reports import AsyncReportsApi, ReportsApi
     from .kons.secret_access import AsyncSecretAccessApi, SecretAccessApi
@@ -126,6 +127,7 @@ KONS: Tuple[Tuple[str, str, str, str], ...] = (
     ("proposals", "kon-proposals", "kitsuden._generated.kons.proposals", "ProposalsApi"),
     ("queue", "kon-queue", "kitsuden._generated.kons.queue", "QueueApi"),
     ("record_history", "kon-record-history", "kitsuden._generated.kons.record_history", "RecordHistoryApi"),
+    ("registry", "kon-registry", "kitsuden._generated.kons.registry", "RegistryApi"),
     ("releases", "kon-releases", "kitsuden._generated.kons.releases", "ReleasesApi"),
     ("reports", "kon-reports", "kitsuden._generated.kons.reports", "ReportsApi"),
     ("secret_access", "kon-secret-access", "kitsuden._generated.kons.secret_access", "SecretAccessApi"),
@@ -163,6 +165,7 @@ class GeneratedKons:
     proposals: ProposalsApi
     queue: QueueApi
     record_history: RecordHistoryApi
+    registry: RegistryApi
     releases: ReleasesApi
     reports: ReportsApi
     secret_access: SecretAccessApi
@@ -198,6 +201,7 @@ class AsyncGeneratedKons:
     proposals: AsyncProposalsApi
     queue: AsyncQueueApi
     record_history: AsyncRecordHistoryApi
+    registry: AsyncRegistryApi
     releases: AsyncReleasesApi
     reports: AsyncReportsApi
     secret_access: AsyncSecretAccessApi

@@ -83,18 +83,44 @@ export async function konSwitchedOff(konId: string): Promise<boolean> {
   return !found;
 }
 
+/**
+ * Kons removed from the panel since this process started. A kon loaded at startup keeps its routes
+ * until a restart (Hono's table is frozen), so the gates in front of them answer 404; this tells
+ * them to say "removed" instead of "activate it", which the API refuses for a removed kon.
+ */
+const removedKons = new Set<string>();
+
+/** Removal marks a kon here (on every replica, through the sync); installing it clears the mark. */
+export function markKonRemoved(konId: string, removed = true): void {
+  for (const id of [...removedKons]) if (sameKon(id, konId)) removedKons.delete(id);
+  if (removed) removedKons.add(konId);
+}
+
+export function konRemoved(konId: string): boolean {
+  for (const id of removedKons) if (sameKon(id, konId)) return true;
+  return false;
+}
+
+/** The 404 body for a kon whose routes are still mounted but which is off or removed. */
+export function inactiveKonBody(konId: string): { error: string; message: string; kon: string } {
+  return konRemoved(konId)
+    ? {
+        error: "Kon not installed",
+        message: `'${konId}' was removed from this instance. Install it again from Kons in the panel (Catalog).`,
+        kon: konId,
+      }
+    : {
+        error: "Kon not activated",
+        message: `'${konId}' exists but is not activated. Activate it from Kons in the panel.`,
+        kon: konId,
+      };
+}
+
 /** Middleware in front of a startup kon's mount: 404 like a deferred kon that is off. */
 export function konActivationGuard(konId: string): MiddlewareHandler {
   return async (c, next) => {
     if (await konSwitchedOff(konId)) {
-      return c.json(
-        {
-          error: "Kon not activated",
-          message: `'${konId}' exists but is not activated. Activate it from Kons in the panel.`,
-          kon: konId,
-        },
-        404
-      );
+      return c.json(inactiveKonBody(konId), 404);
     }
     await next();
   };
@@ -103,6 +129,7 @@ export function konActivationGuard(konId: string): MiddlewareHandler {
 /** Tests only: replace the database read and forget the state. */
 export function resetKonActivationForTests(reader?: ReadRows): void {
   startupKons.clear();
+  removedKons.clear();
   cache = null;
   stamp = 0;
   readRows = reader ?? readFromDb;

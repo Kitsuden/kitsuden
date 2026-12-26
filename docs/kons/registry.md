@@ -8,6 +8,9 @@ anyone can publish to with their own key. This page is for both sides:
 registry is running yet: the examples use made-up URLs, and today you either
 host one yourself or install from a source folder.
 
+The API can also install from a registry by itself, from the admin panel, with the same
+verification: see [one-click-install.md](one-click-install.md).
+
 ```bash
 kitsuden kon search comments
 kitsuden kon info character-builder

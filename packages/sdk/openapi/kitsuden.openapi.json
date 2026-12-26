@@ -117,6 +117,10 @@
       "description": "The change history of the rows of any explorable table (for the admin panel)."
     },
     {
+      "name": "kon-registry",
+      "description": "Kons installed from the panel: search a signed registry, review a kon's permissions, install it without a restart, remove it."
+    },
+    {
       "name": "kon-releases",
       "description": "Content releases: changes of several kons staged together and published, or reverted, at one time."
     },
@@ -25149,6 +25153,1507 @@
             "name": "Not an MCP tool",
             "label": "Not an MCP tool",
             "color": "#6b7280"
+          }
+        ]
+      }
+    },
+    "/kon-registry": {
+      "get": {
+        "operationId": "registry.get-kon-registry",
+        "summary": "Whether kons can be installed from the panel, and from which registry",
+        "description": "The configured registry (name, URL, key id, whether kons mount without a restart) or `configured: false` with how to set one up. Read only.",
+        "tags": [
+          "kon-registry",
+          "kon-registry"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`KITSUDEN_E_UNAUTHENTICATED`: Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`KITSUDEN_E_FORBIDDEN`: Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`KITSUDEN_E_RATE_LIMITED`: Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`KITSUDEN_E_INTERNAL`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-kitsuden-operation": {
+          "kon": "kon-registry",
+          "id": "get-kon-registry",
+          "access": "session",
+          "scope": "kon:registry:get-kon-registry",
+          "grantedBy": [
+            "kon:registry:get-kon-registry",
+            "registry:*",
+            "admin"
+          ],
+          "roles": [
+            "admin"
+          ],
+          "sensitive": false,
+          "readOnly": true,
+          "idempotent": true,
+          "errors": [
+            "KITSUDEN_E_UNAUTHENTICATED",
+            "KITSUDEN_E_FORBIDDEN",
+            "KITSUDEN_E_RATE_LIMITED",
+            "KITSUDEN_E_INTERNAL"
+          ],
+          "mcp": {
+            "tool": "registry__get-kon-registry"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "@kitsuden/sdk",
+            "source": "import { createKitsuden } from \"@kitsuden/sdk\";\n\nconst kitsuden = createKitsuden(); // KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nconst res = await kitsuden.registry.getKonRegistry();\nif (res.kind === \"ok\") console.log(res.data);"
+          },
+          {
+            "lang": "python",
+            "label": "kitsuden (Python)",
+            "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.registry.get_kon_registry()\nif res.ok:\n    print(res.data)"
+          }
+        ]
+      }
+    },
+    "/kon-registry/installed": {
+      "get": {
+        "operationId": "registry.list-installed-registry-kons",
+        "summary": "The kons installed from the panel",
+        "description": "Each with its version, hashes, signer, whether it is mounted on this server, and why not; unfinished installs too. Read only.",
+        "tags": [
+          "kon-registry",
+          "kon-registry"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`KITSUDEN_E_UNAUTHENTICATED`: Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`KITSUDEN_E_FORBIDDEN`: Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`KITSUDEN_E_RATE_LIMITED`: Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`KITSUDEN_E_INTERNAL`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-kitsuden-operation": {
+          "kon": "kon-registry",
+          "id": "list-installed-registry-kons",
+          "access": "session",
+          "scope": "kon:registry:list-installed-registry-kons",
+          "grantedBy": [
+            "kon:registry:list-installed-registry-kons",
+            "registry:*",
+            "admin"
+          ],
+          "roles": [
+            "admin"
+          ],
+          "sensitive": false,
+          "readOnly": true,
+          "idempotent": true,
+          "errors": [
+            "KITSUDEN_E_UNAUTHENTICATED",
+            "KITSUDEN_E_FORBIDDEN",
+            "KITSUDEN_E_RATE_LIMITED",
+            "KITSUDEN_E_INTERNAL"
+          ],
+          "unpaginated": "The kons installed from the panel on this installation: a handful.",
+          "mcp": {
+            "tool": "registry__list-installed-registry-kons"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "@kitsuden/sdk",
+            "source": "import { createKitsuden } from \"@kitsuden/sdk\";\n\nconst kitsuden = createKitsuden(); // KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nconst res = await kitsuden.registry.listInstalledRegistryKons();\nif (res.kind === \"ok\") console.log(res.data);"
+          },
+          {
+            "lang": "python",
+            "label": "kitsuden (Python)",
+            "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.registry.list_installed_registry_kons()\nif res.ok:\n    print(res.data)"
+          }
+        ]
+      }
+    },
+    "/kon-registry/installed/{id}": {
+      "delete": {
+        "operationId": "registry.remove-registry-kon",
+        "summary": "Remove a kon installed from the panel",
+        "description": "Switches it off, deletes its install record and files, and takes its routes out at once; its code stays in memory until a restart. Its TABLES stay (Kons → uninstalled offers the purge). An agent gets 202 KITSUDEN_E_APPROVAL_REQUIRED.",
+        "tags": [
+          "kon-registry",
+          "kon-registry"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The plan's id, or a kon id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Optional. Repeating this operation already leaves the same state.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`KITSUDEN_E_BAD_REQUEST`: Bad request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`KITSUDEN_E_UNAUTHENTICATED`: Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`KITSUDEN_E_FORBIDDEN`: Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`KITSUDEN_E_NOT_FOUND`: Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`KITSUDEN_E_CONFLICT`: Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`KITSUDEN_E_VALIDATION`: Validation failed; `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`: Idempotency-Key reused with a different request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`KITSUDEN_E_RATE_LIMITED`: Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`KITSUDEN_E_INTERNAL`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-kitsuden-operation": {
+          "kon": "kon-registry",
+          "id": "remove-registry-kon",
+          "access": "session",
+          "scope": "kon:registry:remove-registry-kon",
+          "grantedBy": [
+            "kon:registry:remove-registry-kon",
+            "registry:*",
+            "admin"
+          ],
+          "roles": [
+            "admin"
+          ],
+          "sensitive": true,
+          "readOnly": false,
+          "idempotent": true,
+          "errors": [
+            "KITSUDEN_E_VALIDATION",
+            "KITSUDEN_E_BAD_REQUEST",
+            "KITSUDEN_E_NOT_FOUND",
+            "KITSUDEN_E_UNAUTHENTICATED",
+            "KITSUDEN_E_FORBIDDEN",
+            "KITSUDEN_E_IDEMPOTENCY_KEY_REUSED",
+            "KITSUDEN_E_CONFLICT",
+            "KITSUDEN_E_RATE_LIMITED",
+            "KITSUDEN_E_INTERNAL"
+          ],
+          "mcp": {
+            "tool": "registry__remove-registry-kon"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "@kitsuden/sdk",
+            "source": "import { createKitsuden } from \"@kitsuden/sdk\";\n\nconst kitsuden = createKitsuden(); // KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nconst res = await kitsuden.registry.removeRegistryKon({ id: \"<id>\" });\nif (res.kind === \"ok\") console.log(res.data);"
+          },
+          {
+            "lang": "python",
+            "label": "kitsuden (Python)",
+            "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.registry.remove_registry_kon(id=\"<id>\")\nif res.ok:\n    print(res.data)"
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Sensitive",
+            "label": "Sensitive",
+            "color": "#b45309"
+          }
+        ]
+      }
+    },
+    "/kon-registry/kons": {
+      "get": {
+        "operationId": "registry.list-registry-kons",
+        "summary": "Search the kons of the signed registry",
+        "description": "Loads and verifies the registry's signed index and lists its kons: latest version, license, publisher, and whether each is installed here. Read only.",
+        "tags": [
+          "kon-registry",
+          "kon-registry"
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`KITSUDEN_E_BAD_REQUEST`: Bad request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`KITSUDEN_E_UNAUTHENTICATED`: Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`KITSUDEN_E_FORBIDDEN`: Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`KITSUDEN_E_VALIDATION`: Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`KITSUDEN_E_RATE_LIMITED`: Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`KITSUDEN_E_INTERNAL`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`KITSUDEN_E_BAD_GATEWAY`: Bad gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`KITSUDEN_E_UNAVAILABLE`: Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-kitsuden-operation": {
+          "kon": "kon-registry",
+          "id": "list-registry-kons",
+          "access": "session",
+          "scope": "kon:registry:list-registry-kons",
+          "grantedBy": [
+            "kon:registry:list-registry-kons",
+            "registry:*",
+            "admin"
+          ],
+          "roles": [
+            "admin"
+          ],
+          "sensitive": false,
+          "readOnly": true,
+          "idempotent": true,
+          "errors": [
+            "KITSUDEN_E_VALIDATION",
+            "KITSUDEN_E_BAD_REQUEST",
+            "KITSUDEN_E_UNAUTHENTICATED",
+            "KITSUDEN_E_FORBIDDEN",
+            "KITSUDEN_E_UNAVAILABLE",
+            "KITSUDEN_E_BAD_GATEWAY",
+            "KITSUDEN_E_RATE_LIMITED",
+            "KITSUDEN_E_INTERNAL"
+          ],
+          "unpaginated": "One signed index, at most 8 MiB, verified and read whole on every call; `q` narrows it.",
+          "mcp": {
+            "tool": "registry__list-registry-kons"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "@kitsuden/sdk",
+            "source": "import { createKitsuden } from \"@kitsuden/sdk\";\n\nconst kitsuden = createKitsuden(); // KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nconst res = await kitsuden.registry.listRegistryKons();\nif (res.kind === \"ok\") console.log(res.data);"
+          },
+          {
+            "lang": "python",
+            "label": "kitsuden (Python)",
+            "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.registry.list_registry_kons()\nif res.ok:\n    print(res.data)"
+          }
+        ]
+      }
+    },
+    "/kon-registry/kons/{id}": {
+      "get": {
+        "operationId": "registry.get-registry-kon",
+        "summary": "A kon of the registry: versions, signer, advisories, declared permissions",
+        "description": "Every version with its yanked and revoked marks, the advisories, and what the latest declares. Read only.",
+        "tags": [
+          "kon-registry",
+          "kon-registry"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The plan's id, or a kon id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`KITSUDEN_E_BAD_REQUEST`: Bad request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`KITSUDEN_E_UNAUTHENTICATED`: Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`KITSUDEN_E_FORBIDDEN`: Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`KITSUDEN_E_NOT_FOUND`: Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`KITSUDEN_E_VALIDATION`: Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`KITSUDEN_E_RATE_LIMITED`: Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`KITSUDEN_E_INTERNAL`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`KITSUDEN_E_UNAVAILABLE`: Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-kitsuden-operation": {
+          "kon": "kon-registry",
+          "id": "get-registry-kon",
+          "access": "session",
+          "scope": "kon:registry:get-registry-kon",
+          "grantedBy": [
+            "kon:registry:get-registry-kon",
+            "registry:*",
+            "admin"
+          ],
+          "roles": [
+            "admin"
+          ],
+          "sensitive": false,
+          "readOnly": true,
+          "idempotent": true,
+          "errors": [
+            "KITSUDEN_E_VALIDATION",
+            "KITSUDEN_E_BAD_REQUEST",
+            "KITSUDEN_E_NOT_FOUND",
+            "KITSUDEN_E_UNAUTHENTICATED",
+            "KITSUDEN_E_FORBIDDEN",
+            "KITSUDEN_E_UNAVAILABLE",
+            "KITSUDEN_E_RATE_LIMITED",
+            "KITSUDEN_E_INTERNAL"
+          ],
+          "mcp": {
+            "tool": "registry__get-registry-kon"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "@kitsuden/sdk",
+            "source": "import { createKitsuden } from \"@kitsuden/sdk\";\n\nconst kitsuden = createKitsuden(); // KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nconst res = await kitsuden.registry.getRegistryKon({ id: \"<id>\" });\nif (res.kind === \"ok\") console.log(res.data);"
+          },
+          {
+            "lang": "python",
+            "label": "kitsuden (Python)",
+            "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.registry.get_registry_kon(id=\"<id>\")\nif res.ok:\n    print(res.data)"
+          }
+        ]
+      }
+    },
+    "/kon-registry/plans": {
+      "post": {
+        "operationId": "registry.plan-kon-install",
+        "summary": "Review a kon before installing it",
+        "description": "Resolves the kon and the kons it needs, downloads and verifies every package (index signature and serial, size, SHA-256, publisher signature, content hash, manifest), and checks what a panel install needs (npm packages the image has, migrations that can run in one transaction, a free mount). Installs nothing and runs no kon code. The plan is valid for 15 minutes; `installable: false` comes with the reasons.",
+        "tags": [
+          "kon-registry",
+          "kon-registry"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Recommended for retries: the same key and body replay the first response instead of running twice.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kon": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "The kon's id (`kon-acme` or `acme`)"
+                  },
+                  "range": {
+                    "description": "A semver range; the highest that fits by default",
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "kon"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`KITSUDEN_E_BAD_REQUEST`: Bad request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`KITSUDEN_E_UNAUTHENTICATED`: Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`KITSUDEN_E_FORBIDDEN`: Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`KITSUDEN_E_CONFLICT`: Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`KITSUDEN_E_VALIDATION`: Validation failed; `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`: Idempotency-Key reused with a different request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`KITSUDEN_E_RATE_LIMITED`: Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`KITSUDEN_E_INTERNAL`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`KITSUDEN_E_BAD_GATEWAY`: Bad gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`KITSUDEN_E_UNAVAILABLE`: Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-kitsuden-operation": {
+          "kon": "kon-registry",
+          "id": "plan-kon-install",
+          "access": "session",
+          "scope": "kon:registry:plan-kon-install",
+          "grantedBy": [
+            "kon:registry:plan-kon-install",
+            "registry:*",
+            "admin"
+          ],
+          "roles": [
+            "admin"
+          ],
+          "sensitive": false,
+          "readOnly": false,
+          "idempotent": false,
+          "errors": [
+            "KITSUDEN_E_VALIDATION",
+            "KITSUDEN_E_BAD_REQUEST",
+            "KITSUDEN_E_UNAUTHENTICATED",
+            "KITSUDEN_E_FORBIDDEN",
+            "KITSUDEN_E_IDEMPOTENCY_KEY_REUSED",
+            "KITSUDEN_E_UNAVAILABLE",
+            "KITSUDEN_E_BAD_GATEWAY",
+            "KITSUDEN_E_CONFLICT",
+            "KITSUDEN_E_RATE_LIMITED",
+            "KITSUDEN_E_INTERNAL"
+          ],
+          "mcp": {
+            "tool": "registry__plan-kon-install"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "@kitsuden/sdk",
+            "source": "import { createKitsuden } from \"@kitsuden/sdk\";\n\nconst kitsuden = createKitsuden(); // KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nconst res = await kitsuden.registry.planKonInstall({ body: { kon: \"<kon>\" } });\nif (res.kind === \"ok\") console.log(res.data);"
+          },
+          {
+            "lang": "python",
+            "label": "kitsuden (Python)",
+            "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.registry.plan_kon_install(body={\"kon\": \"<kon>\"})\nif res.ok:\n    print(res.data)"
+          }
+        ]
+      }
+    },
+    "/kon-registry/plans/{id}": {
+      "get": {
+        "operationId": "registry.get-kon-install-plan",
+        "summary": "A plan made earlier",
+        "description": "The plan as it was reviewed, with whether it was used or has expired. Read only.",
+        "tags": [
+          "kon-registry",
+          "kon-registry"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The plan's id, or a kon id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`KITSUDEN_E_BAD_REQUEST`: Bad request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`KITSUDEN_E_UNAUTHENTICATED`: Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`KITSUDEN_E_FORBIDDEN`: Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`KITSUDEN_E_NOT_FOUND`: Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`KITSUDEN_E_VALIDATION`: Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`KITSUDEN_E_RATE_LIMITED`: Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`KITSUDEN_E_INTERNAL`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-kitsuden-operation": {
+          "kon": "kon-registry",
+          "id": "get-kon-install-plan",
+          "access": "session",
+          "scope": "kon:registry:get-kon-install-plan",
+          "grantedBy": [
+            "kon:registry:get-kon-install-plan",
+            "registry:*",
+            "admin"
+          ],
+          "roles": [
+            "admin"
+          ],
+          "sensitive": false,
+          "readOnly": true,
+          "idempotent": true,
+          "errors": [
+            "KITSUDEN_E_VALIDATION",
+            "KITSUDEN_E_BAD_REQUEST",
+            "KITSUDEN_E_NOT_FOUND",
+            "KITSUDEN_E_UNAUTHENTICATED",
+            "KITSUDEN_E_FORBIDDEN",
+            "KITSUDEN_E_RATE_LIMITED",
+            "KITSUDEN_E_INTERNAL"
+          ],
+          "mcp": {
+            "tool": "registry__get-kon-install-plan"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "@kitsuden/sdk",
+            "source": "import { createKitsuden } from \"@kitsuden/sdk\";\n\nconst kitsuden = createKitsuden(); // KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nconst res = await kitsuden.registry.getKonInstallPlan({ id: \"<id>\" });\nif (res.kind === \"ok\") console.log(res.data);"
+          },
+          {
+            "lang": "python",
+            "label": "kitsuden (Python)",
+            "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.registry.get_kon_install_plan(id=\"<id>\")\nif res.ok:\n    print(res.data)"
+          }
+        ]
+      }
+    },
+    "/kon-registry/plans/{id}/install": {
+      "post": {
+        "operationId": "registry.install-kon-plan",
+        "summary": "Install a reviewed kon",
+        "description": "Installs exactly the plan: `accept` must repeat its `<id>@<version>` → SHA-256 map. Verifies every package again, runs every migration in one transaction (a failure leaves the database as it was), then mounts the kon without a restart and switches it on. An agent gets 202 KITSUDEN_E_APPROVAL_REQUIRED: a person approves it, always.",
+        "tags": [
+          "kon-registry",
+          "kon-registry"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The plan's id, or a kon id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Recommended for retries: the same key and body replay the first response instead of running twice.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accept": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "The plan's `accept` map, as reviewed: `<id>@<version>` → SHA-256"
+                  }
+                },
+                "required": [
+                  "accept"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`KITSUDEN_E_BAD_REQUEST`: Bad request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`KITSUDEN_E_UNAUTHENTICATED`: Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`KITSUDEN_E_FORBIDDEN`: Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`KITSUDEN_E_NOT_FOUND`: Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`KITSUDEN_E_CONFLICT`: Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`KITSUDEN_E_VALIDATION`: Validation failed; `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`: Idempotency-Key reused with a different request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`KITSUDEN_E_RATE_LIMITED`: Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`KITSUDEN_E_INTERNAL`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-kitsuden-operation": {
+          "kon": "kon-registry",
+          "id": "install-kon-plan",
+          "access": "session",
+          "scope": "kon:registry:install-kon-plan",
+          "grantedBy": [
+            "kon:registry:install-kon-plan",
+            "registry:*",
+            "admin"
+          ],
+          "roles": [
+            "admin"
+          ],
+          "sensitive": true,
+          "readOnly": false,
+          "idempotent": false,
+          "errors": [
+            "KITSUDEN_E_VALIDATION",
+            "KITSUDEN_E_BAD_REQUEST",
+            "KITSUDEN_E_NOT_FOUND",
+            "KITSUDEN_E_UNAUTHENTICATED",
+            "KITSUDEN_E_FORBIDDEN",
+            "KITSUDEN_E_IDEMPOTENCY_KEY_REUSED",
+            "KITSUDEN_E_CONFLICT",
+            "KITSUDEN_E_RATE_LIMITED",
+            "KITSUDEN_E_INTERNAL"
+          ],
+          "mcp": {
+            "tool": "registry__install-kon-plan"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "@kitsuden/sdk",
+            "source": "import { createKitsuden } from \"@kitsuden/sdk\";\n\nconst kitsuden = createKitsuden(); // KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nconst res = await kitsuden.registry.installKonPlan({ id: \"<id>\", body: { accept: {} } });\nif (res.kind === \"ok\") console.log(res.data);"
+          },
+          {
+            "lang": "python",
+            "label": "kitsuden (Python)",
+            "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.registry.install_kon_plan(id=\"<id>\", body={\"accept\": {}})\nif res.ok:\n    print(res.data)"
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Sensitive",
+            "label": "Sensitive",
+            "color": "#b45309"
+          }
+        ]
+      }
+    },
+    "/kon-registry/revocations/check": {
+      "post": {
+        "operationId": "registry.check-kon-revocations",
+        "summary": "Check the installed kons against the registry's revocations now",
+        "description": "Reloads the signed index and lists installed versions that are now revoked or signed by a revoked key. It alerts; it does not switch anything off.",
+        "tags": [
+          "kon-registry",
+          "kon-registry"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Recommended for retries: the same key and body replay the first response instead of running twice.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`KITSUDEN_E_UNAUTHENTICATED`: Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`KITSUDEN_E_FORBIDDEN`: Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`: Idempotency-Key reused with a different request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`KITSUDEN_E_RATE_LIMITED`: Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`KITSUDEN_E_INTERNAL`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`KITSUDEN_E_BAD_GATEWAY`: Bad gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`KITSUDEN_E_UNAVAILABLE`: Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-kitsuden-operation": {
+          "kon": "kon-registry",
+          "id": "check-kon-revocations",
+          "access": "session",
+          "scope": "kon:registry:check-kon-revocations",
+          "grantedBy": [
+            "kon:registry:check-kon-revocations",
+            "registry:*",
+            "admin"
+          ],
+          "roles": [
+            "admin"
+          ],
+          "sensitive": false,
+          "readOnly": false,
+          "idempotent": false,
+          "errors": [
+            "KITSUDEN_E_UNAUTHENTICATED",
+            "KITSUDEN_E_FORBIDDEN",
+            "KITSUDEN_E_IDEMPOTENCY_KEY_REUSED",
+            "KITSUDEN_E_UNAVAILABLE",
+            "KITSUDEN_E_BAD_GATEWAY",
+            "KITSUDEN_E_RATE_LIMITED",
+            "KITSUDEN_E_INTERNAL"
+          ],
+          "mcp": {
+            "tool": "registry__check-kon-revocations"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "@kitsuden/sdk",
+            "source": "import { createKitsuden } from \"@kitsuden/sdk\";\n\nconst kitsuden = createKitsuden(); // KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nconst res = await kitsuden.registry.checkKonRevocations();\nif (res.kind === \"ok\") console.log(res.data);"
+          },
+          {
+            "lang": "python",
+            "label": "kitsuden (Python)",
+            "source": "from kitsuden import KitsudenApi\n\nkitsuden = KitsudenApi()  # KITSUDEN_API_URL, KITSUDEN_API_TOKEN\nres = kitsuden.registry.check_kon_revocations()\nif res.ok:\n    print(res.data)"
           }
         ]
       }

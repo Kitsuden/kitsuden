@@ -179,6 +179,12 @@ const COLLABORATIVE = new Map<string, string>([
     "conn_oauth_states",
     "own RLS in migration 0082: user_id is who started the round trip; system for the callback",
   ],
+  // A kon install plan (0104): the reviewed preview an admin installs from the panel. `created_by` is
+  // who asked for it; any admin may install it. System-only under RLS (rls-system-only.sql).
+  [
+    "kon_install_plans",
+    "system-only under RLS (rls-system-only.sql); created_by is who asked for the plan, which any admin installs",
+  ],
   [
     "content_releases",
     "team work: created_by is who drafted the release, which every admin and editor publishes or reverts; system and team under RLS (rls-system-only.sql)",

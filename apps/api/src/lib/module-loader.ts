@@ -65,7 +65,7 @@ import {
 } from "../../../../packages/engine/src/rls-request";
 
 import { KITSUDEN_VERSION, KONS_SDK_VERSION, mergeKonEventDeclarations } from "@kitsuden/shared";
-import { eq, inArray, sql as sqlTag } from "drizzle-orm";
+import { and, eq, inArray, ne, sql as sqlTag } from "drizzle-orm";
 
 import { db } from "../db";
 import { siteSettings, modules as modulesTable, installedKons } from "../db/schema";
@@ -981,7 +981,9 @@ async function getInstalledKonsFromDB(): Promise<
         path: installedKons.path,
       })
       .from(installedKons)
-      .where(eq(installedKons.enabled, true));
+      // Kons installed from the panel come through `listInstalledKons()` (source `registry`), once
+      // this replica has verified them: never from this table's path.
+      .where(and(eq(installedKons.enabled, true), ne(installedKons.source, "registry")));
 
     return rows;
   } catch {
@@ -1094,7 +1096,9 @@ async function resolveKon(
         manifest: installedKons.manifest,
       })
       .from(installedKons)
-      .where(eq(installedKons.enabled, true));
+      // Kons installed from the panel come through `listInstalledKons()` (source `registry`), once
+      // this replica has verified them: never from this table's path.
+      .where(and(eq(installedKons.enabled, true), ne(installedKons.source, "registry")));
 
     for (const row of dbResult) {
       if (row.konId === name || row.konId === cleanName || row.konId === dirName) {

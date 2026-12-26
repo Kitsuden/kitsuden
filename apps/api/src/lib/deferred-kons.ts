@@ -57,6 +57,7 @@ import { withTransactionalRLS } from "../middleware/transactional-rls";
 import { inProduction } from "./environment";
 import { withHostContext, envForTheKon } from "./host-context";
 import { konMountPathProblem } from "./installed-kons";
+import { inactiveKonBody } from "./kon-activation";
 import { registerKonRouter } from "./kon-routes";
 import { announceKon, bindKonContext } from "./kon-setup";
 import { runAsKon } from "./queue-kon-access";
@@ -109,6 +110,11 @@ export function hotLoadedKonDefinitions(): KonDefinition[] {
   return [...definitions.values()];
 }
 
+/** A kon installed from the panel and mounted hot (lib/hot-kons.ts) joins the API docs too. */
+export function rememberHotKonDefinition(konId: string, definition: KonDefinition): void {
+  definitions.set(konId, definition);
+}
+
 /**
  * Gives a kon's router the same error translator as the API.
  *
@@ -138,7 +144,7 @@ export function hotLoadedKonDefinitions(): KonDefinition[] {
  * Hono, so it is checked carefully and in the worst case it is overwritten with
  * something better than the default 500.
  */
-function withErrorTranslator(router: Hono, konId: string): Hono {
+export function withErrorTranslator(router: Hono, konId: string): Hono {
   router.onError((err, c) => {
     const { envelope, status } = toErrorEnvelope(err, {
       requestId: c.req.header("x-request-id"),
@@ -208,6 +214,9 @@ async function isActive(konId: string): Promise<boolean> {
   return false;
 }
 
+/** Is the kon switched on in the `modules` table? Cached for a few seconds (see above). */
+export const isKonActive = isActive;
+
 /**
  * Imports the kon and builds its router. Only once per process.
  *
@@ -222,91 +231,12 @@ async function load(kon: DeferredKon): Promise<Hono | null> {
   if (inFlight) return inFlight;
 
   const promise = (async (): Promise<Hono | null> => {
-    const { existsSync } = await import("node:fs");
-    const { join } = await import("node:path");
-    const { pathToFileURL } = await import("node:url");
-    const { isHonoRouter, isKonDefinition, createKonContext } = await import("./module-loader");
-
-    const candidates = [
-      join(kon.path, "index.ts"),
-      join(kon.path, "dist", "index.js"),
-      join(kon.path, "dist", "index.cjs"),
-      join(kon.path, "index.js"),
-    ];
-
-    let mod: Record<string, unknown> | null = null;
-    for (const candidate of candidates) {
-      if (!existsSync(candidate)) continue;
-      // In its kon scope, like at startup (lib/queue-kon-access.ts).
-      mod = (await runAsKon(kon.id, () => import(pathToFileURL(candidate).href))) as Record<
-        string,
-        unknown
-      >;
-      break;
-    }
-    if (!mod) throw new Error(`could not import ${kon.id} from ${kon.path}`);
-
-    context = context ?? createKonContext();
-    const exported = mod.kon ?? mod.default;
-
-    if (isKonDefinition(exported)) {
-      // The id in the code is the one its context is bound to (secrets, events, channels): it must be
-      // the installed kon, and the SDK it declares gets the check startup gives it (H47, H49).
-      const { deferredKonCodeProblem } = await import("./installed-kons");
-      const problem = deferredKonCodeProblem(kon.id, exported.id, exported.sdk);
-      if (problem) throw new Error(problem);
-      const { mergeKonEventDeclarations } = await import("@kitsuden/shared");
-      // Tied to this kon, like at startup (lib/kon-setup.ts).
-      const konContext = bindKonContext(context, exported.id);
-      await announceKon(
-        { ...exported, events: mergeKonEventDeclarations(exported.events, kon.manifestEvents) },
-        konContext
-      );
-      const router = runAsKon(exported.id, () => exported.createRouter(konContext));
-      // Kon SDK: its operations, for MCP (the path is the one declared
-      // by the kon or the first of the reserved candidates).
-      if (exported.operations) {
-        const { operationsOf, registerMountedOperations } =
-          await import("../../../../packages/engine/src/operations");
-        registerMountedOperations(
-          kon.id,
-          exported.mountPath ?? kon.mountRoutes[0] ?? `/api/custom/${kon.id}`,
-          runAsKon(exported.id, () => operationsOf(exported, konContext)),
-          router as never
-        );
-      }
-      // `onStartup` runs here and not at startup: for this kon, THIS is its
-      // startup. If it throws, activation fails and nothing is cached.
-      const onStartup = exported.hooks?.onStartup;
-      if (onStartup) await runAsKon(exported.id, () => onStartup(konContext));
-      // Like at startup (module-loader): the route registry tells which kon
-      // serves a path. Without it a kon enabled from the panel was invisible to
-      // `pathKon` until a restart: an agent key's `!<kon>:*` denial did not
-      // cover its legacy routes, and the API docs left its routes out.
-      registerKonRouter(
-        kon.id,
-        exported.mountPath ?? kon.mountRoutes[0] ?? `/api/custom/${kon.id}`,
-        router
-      );
-      withErrorTranslator(router, kon.id);
-      const wrappedItem = withErrorTranslator(withHostContext(router), kon.id);
-      routers.set(kon.id, wrappedItem);
-      definitions.set(kon.id, exported);
-      return wrappedItem;
-    }
-
-    // Legacy kon: exports a bare Hono.
-    for (const value of Object.values(mod)) {
-      if (isHonoRouter(value)) {
-        registerKonRouter(kon.id, kon.mountRoutes[0] ?? `/api/custom/${kon.id}`, value);
-        withErrorTranslator(value, kon.id);
-        const wrappedItem = withErrorTranslator(withHostContext(value), kon.id);
-        routers.set(kon.id, wrappedItem);
-        return wrappedItem;
-      }
-    }
-
-    return null;
+    const built = await buildKonRouter(kon);
+    if (!built.router) return null;
+    const wrappedItem = withErrorTranslator(withHostContext(built.router), kon.id);
+    routers.set(kon.id, wrappedItem);
+    if (built.definition) definitions.set(kon.id, built.definition);
+    return wrappedItem;
   })();
 
   inProgress.set(kon.id, promise);
@@ -315,6 +245,113 @@ async function load(kon: DeferredKon): Promise<Hono | null> {
   } finally {
     inProgress.delete(kon.id);
   }
+}
+
+/** A kon built on the fly: its router (with the error translator), definition and mount. */
+export interface BuiltKon {
+  router: Hono | null;
+  definition: KonDefinition | null;
+  mountPath: string;
+}
+
+/**
+ * Imports a kon from its folder and builds its router, as startup would: its context, its
+ * `onStartup`, its operations for MCP and its entry in the route registry. Shared by the
+ * deferred kons here and the kons installed from the panel (lib/hot-kons.ts).
+ *
+ * `expectedMount`: the mount the caller already checked. A kon whose code declares another
+ * `mountPath` is refused BEFORE anything of it runs beyond its module's top level.
+ */
+export async function buildKonRouter(
+  kon: Pick<DeferredKon, "id" | "path" | "mountRoutes" | "manifestEvents">,
+  options: { expectedMount?: string } = {}
+): Promise<BuiltKon> {
+  const { existsSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { pathToFileURL } = await import("node:url");
+  const { isHonoRouter, isKonDefinition, createKonContext } = await import("./module-loader");
+
+  const candidates = [
+    join(kon.path, "index.ts"),
+    join(kon.path, "dist", "index.js"),
+    join(kon.path, "dist", "index.cjs"),
+    join(kon.path, "index.js"),
+  ];
+
+  let mod: Record<string, unknown> | null = null;
+  for (const candidate of candidates) {
+    if (!existsSync(candidate)) continue;
+    // In its kon scope, like at startup (lib/queue-kon-access.ts).
+    mod = (await runAsKon(kon.id, () => import(pathToFileURL(candidate).href))) as Record<
+      string,
+      unknown
+    >;
+    break;
+  }
+  if (!mod) throw new Error(`could not import ${kon.id} from ${kon.path}`);
+
+  context = context ?? createKonContext();
+  const exported = mod.kon ?? mod.default;
+
+  if (isKonDefinition(exported)) {
+    // The id in the code is the one its context is bound to (secrets, events, channels): it must be
+    // the installed kon, and the SDK it declares gets the check startup gives it (H47, H49).
+    const { deferredKonCodeProblem } = await import("./installed-kons");
+    const problem = deferredKonCodeProblem(kon.id, exported.id, exported.sdk);
+    if (problem) throw new Error(problem);
+    const mountPath = exported.mountPath ?? kon.mountRoutes[0] ?? `/api/custom/${kon.id}`;
+    if (options.expectedMount && mountPath.replace(/\/+$/, "") !== options.expectedMount) {
+      throw new Error(
+        `${kon.id}: its code mounts it at ${mountPath}, not at ${options.expectedMount} as its kon.json says; not mounted`
+      );
+    }
+    const { mergeKonEventDeclarations } = await import("@kitsuden/shared");
+    // Tied to this kon, like at startup (lib/kon-setup.ts).
+    const konContext = bindKonContext(context, exported.id);
+    await announceKon(
+      { ...exported, events: mergeKonEventDeclarations(exported.events, kon.manifestEvents) },
+      konContext
+    );
+    const router = runAsKon(exported.id, () => exported.createRouter(konContext));
+    // Kon SDK: its operations, for MCP (the path is the one declared
+    // by the kon or the first of the reserved candidates).
+    if (exported.operations) {
+      const { operationsOf, registerMountedOperations } =
+        await import("../../../../packages/engine/src/operations");
+      registerMountedOperations(
+        kon.id,
+        mountPath,
+        runAsKon(exported.id, () => operationsOf(exported, konContext)),
+        router as never
+      );
+    }
+    // `onStartup` runs here and not at startup: for this kon, THIS is its
+    // startup. If it throws, activation fails and nothing is cached.
+    const onStartup = exported.hooks?.onStartup;
+    if (onStartup) await runAsKon(exported.id, () => onStartup(konContext));
+    // Like at startup (module-loader): the route registry tells which kon
+    // serves a path. Without it a kon enabled from the panel was invisible to
+    // `pathKon` until a restart: an agent key's `!<kon>:*` denial did not
+    // cover its legacy routes, and the API docs left its routes out.
+    registerKonRouter(kon.id, mountPath, router);
+    withErrorTranslator(router, kon.id);
+    return { router, definition: exported, mountPath };
+  }
+
+  // Legacy kon: exports a bare Hono.
+  const legacyMount = kon.mountRoutes[0] ?? `/api/custom/${kon.id}`;
+  if (options.expectedMount && legacyMount !== options.expectedMount) {
+    throw new Error(`${kon.id}: mounts at ${legacyMount}, not at ${options.expectedMount}`);
+  }
+  for (const value of Object.values(mod)) {
+    if (isHonoRouter(value)) {
+      registerKonRouter(kon.id, legacyMount, value);
+      withErrorTranslator(value, kon.id);
+      return { router: value, definition: null, mountPath: legacyMount };
+    }
+  }
+
+  return { router: null, definition: null, mountPath: legacyMount };
 }
 
 /**
@@ -378,16 +415,7 @@ export function registerDeferredKons(
       env?: unknown;
       get: (key: string) => unknown;
     }) => {
-      if (!(await isActive(kon.id))) {
-        return c.json(
-          {
-            error: "Kon not activated",
-            message: `'${kon.id}' exists but is not activated. Activate it from Kons in the panel.`,
-            kon: kon.id,
-          },
-          404
-        );
-      }
+      if (!(await isActive(kon.id))) return c.json(inactiveKonBody(kon.id), 404);
 
       let router: Hono | null;
       try {
@@ -462,6 +490,16 @@ export function registerDeferredKons(
  * paying for the import. And if the kon is broken, the error comes out in the response
  * of the switch, which is where they are looking.
  */
+/**
+ * Which kons the panel installed and mounted hot (lib/hot-kons.ts sets it). A hook and not an
+ * import: hot-kons builds its kons with this module's `buildKonRouter`.
+ */
+let hotMounted: (konId: string) => boolean = () => false;
+
+export function setHotMountedLookup(fn: (konId: string) => boolean): void {
+  hotMounted = fn;
+}
+
 export async function activateKonHot(
   konId: string
 ): Promise<{ mounted: boolean; reason?: string }> {
@@ -469,6 +507,9 @@ export async function activateKonHot(
 
   const kon = [...deferredItems.values()].find((k) => sameKon(k.id, konId));
   if (!kon) {
+    // Installed from the panel: its routes are already in the hot dispatcher, and the switch
+    // (the `modules` row the dispatcher reads) is all that changed.
+    if (hotMounted(konId)) return { mounted: true };
     // It is not deferred: either it was already loaded at startup, or it does not exist. In both
     // cases there is nothing to mount here.
     return { mounted: false, reason: "not-deferred" };
@@ -495,6 +536,7 @@ export async function hotKonSwitchedOff(konId: string): Promise<boolean> {
 
 /** Does this kon have a reserved path that already responds? For the restart warning. */
 export function konRespondsWithoutRestart(konId: string): boolean {
+  if (hotMounted(konId)) return true;
   for (const [id] of routers) if (sameKon(id, konId)) return true;
   for (const [id] of deferredItems) if (sameKon(id, konId)) return true;
   return false;
@@ -511,5 +553,6 @@ export async function availableKon(
 ): Promise<boolean> {
   if (loadedAtStartup.some((id) => sameKon(id, konId))) return true;
   for (const [id] of deferredItems) if (sameKon(id, konId)) return isActive(id);
+  if (hotMounted(konId)) return isActive(konId);
   return false;
 }

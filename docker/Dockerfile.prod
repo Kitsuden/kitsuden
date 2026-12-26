@@ -237,6 +237,9 @@ COPY --from=builder /app/packages/core ./packages/core
 COPY --from=builder /app/packages/codegen ./packages/codegen
 COPY --from=builder /app/packages/sdk ./packages/sdk
 COPY --from=builder /app/packages/mcp-server ./packages/mcp-server
+# The signed registry client, shared with the CLI: the API installs kons from the panel with it
+# (apps/api/src/lib/kon-registry/registry-code.ts). Only node: built-ins, no dependencies.
+COPY --from=builder /app/packages/cli/src/registry ./packages/cli/src/registry
 # The COPIES of the installed kons (see the `dependencies` stage) and the list
 # the API reads to know what is installed.
 COPY --from=builder /app/packages/kons ./packages/kons

@@ -67,7 +67,11 @@ BEGIN
       ('external_mcp_oauth_states'),
       -- Secrets for kons (0078): who opened which credential, and where kons keep them
       ('secret_access_log'),
-      ('kitsuden_secret_columns')
+      ('kitsuden_secret_columns'),
+      -- Kons installed from the panel (0104): verified packages, reviewed plans, index serials
+      ('kon_packages'),
+      ('kon_install_plans'),
+      ('kon_registry_state')
     ) AS s(table_name)
   LOOP
     IF EXISTS (

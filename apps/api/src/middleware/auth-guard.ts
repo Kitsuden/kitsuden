@@ -305,6 +305,8 @@ export const ADMIN_ONLY_ROUTES: GateRule[] = [
   { prefix: "/api/history" },
   // Content releases (routes/releases.ts): the team; the operations decide.
   { prefix: "/api/releases" },
+  // Kons installed from the panel (routes/kon-registry.ts): administrators only.
+  { prefix: "/api/kon-registry" },
   { prefix: "/api/generate-code" },
   { prefix: "/api/schema" },
   { prefix: "/api/map" },

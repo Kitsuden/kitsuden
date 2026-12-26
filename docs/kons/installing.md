@@ -7,6 +7,10 @@ repository or folder with the same layout (`kons/<kon-id>/` with a `kon.json`) â
 (`kitsuden make kon <name> --standalone` starts one). What is core and what is a kon, and why:
 [core-and-kons.md](core-and-kons.md).
 
+An administrator can also install a kon from the panel (**Kons â†’ Catalog**) when the API is
+configured with a signed registry: no CLI, no restart and no image rebuild. What it accepts and what
+it refuses: [one-click-install.md](one-click-install.md).
+
 ## Finding a kon
 
 Before installing, or building one, search what exists:
@@ -158,6 +162,10 @@ its code when the manifest does not declare it).
 The API image installs the kons listed in the `KITSUDEN_KONS` **build
 argument**, copied from the additional build context `kons` (a checkout of
 kitsuden-kons). With neither, the image is the core only.
+
+A kon installed from the panel ([one-click-install.md](one-click-install.md)) needs no
+rebuild: its signed package is kept in the database and each container unpacks and verifies it
+at start. It can only use npm packages the image already has.
 
 The short way, in your checkout:
 
