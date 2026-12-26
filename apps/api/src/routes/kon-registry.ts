@@ -30,6 +30,7 @@ import { installPlan, removeRegistryKon, type Who } from "../lib/kon-registry/in
 import { brokenRegistryKon } from "../lib/kon-registry/materialize";
 import { makePlan, PlanError } from "../lib/kon-registry/plan";
 import { readPlan, registryKonRows, revocations } from "../lib/kon-registry/store";
+import { mountedKons } from "../lib/kon-routes";
 import { optionalAuth, requireAuth } from "../middleware/auth";
 import type { AgentAuthContext } from "../services/agent-auth";
 
@@ -327,6 +328,9 @@ export const konRegistryOperations: AnyOperation[] = [
     permission: ADMIN,
     handle: async () => {
       const rows = await registryKonRows().catch(() => []);
+      // Mounted here: hot-mounted since this process started, or loaded at startup by the normal
+      // loader (after a restart a registry kon is no longer a hot one, and it still answers).
+      const loaded = new Set(mountedKons().map((k) => k.konId));
       return {
         kons: rows.map((r) => ({
           id: r.konId,
@@ -335,7 +339,7 @@ export const konRegistryOperations: AnyOperation[] = [
           sha256: r.sha256,
           keyId: r.keyId,
           finished: r.enabled,
-          mountedHere: isHotMounted(r.konId),
+          mountedHere: isHotMounted(r.konId) || loaded.has(r.konId),
           unavailableHere: brokenRegistryKon(r.konId),
           installedAt: r.installedAt.toISOString(),
         })),

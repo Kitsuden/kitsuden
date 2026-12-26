@@ -196,6 +196,7 @@ export async function mountHotKon(
     byMount.set(mount, { id, mount, shell });
     unavailable.delete(id);
     if (built.definition) rememberHotKonDefinition(id, built.definition);
+    forgetPanelRegistry();
     return { mounted: true, mount };
   } catch (err) {
     forgetKonHttp(id);
@@ -214,6 +215,22 @@ export function unmountHotKon(id: string): void {
   unavailable.delete(id);
   forgetKonHttp(id);
   unregisterKonRouter(id);
+  forgetPanelRegistry();
+}
+
+/**
+ * The panel lists each kon's views and tables from cached scans (services/admin-registry.ts and
+ * services/scanner.ts). A kon mounted or taken out here changes that list: without this its screens
+ * showed up only after both caches expired or a restart. Imported lazily: they read the kon tree.
+ */
+function forgetPanelRegistry(): void {
+  // Both caches: the registry is built from the package scan, which keeps its own for 30 s.
+  void Promise.all([import("../services/scanner"), import("../services/admin-registry")])
+    .then(([scanner, registry]) => {
+      scanner.clearPackageScanCache();
+      registry.clearAdminRegistryCache();
+    })
+    .catch(() => {});
 }
 
 /** For tests. */

@@ -8,13 +8,16 @@
  * turn it on.
  *
  *   KITSUDEN_KON_REGISTRY_URL          https://…/index.json, or a folder (development)
- *   KITSUDEN_KON_REGISTRY_KEY          the registry's public key (base64 line of its .pub)
+ *   KITSUDEN_KON_REGISTRY_KEY          the registry's public key: the path of its .pub file, the
+ *                                      file's text, or its base64 line
  *   KITSUDEN_KON_REGISTRY_NAME         the name in the install records (default `default`)
  *   KITSUDEN_KON_TRUSTED_PUBLISHERS    optional publisher key ids; anything else is refused
  *   KITSUDEN_KON_HOT_MOUNT             `false`: mount at the next (rolling) restart instead
  *
  * There is no unsigned path on the server: no switch here turns signatures off.
  */
+import { existsSync, readFileSync } from "node:fs";
+
 import { keyIdOf, readPublicKey, type ChosenRegistry } from "./registry-code";
 
 export interface ServerRegistry {
@@ -35,11 +38,21 @@ type Env = Record<string, string | undefined>;
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const KEY_ID = /^[0-9A-F]{16}$/;
 
+/**
+ * The key as text. A value that is not a key but names a file (the `.pub` that `kitsuden kon
+ * keygen` writes, or a mounted secret) is read: that is what an operator usually has at hand.
+ */
+function publicKeyText(value: string): string {
+  if (!value || value.includes("\n") || /^RW[A-Za-z0-9+/=]+$/.test(value)) return value;
+  if (!existsSync(value)) return value;
+  return readFileSync(value, "utf8").trim();
+}
+
 /** The configured registry, `null` when the catalog is off; throws when it is misconfigured. */
 export function serverRegistry(env: Env = process.env): ServerRegistry | null {
   const url = (env.KITSUDEN_KON_REGISTRY_URL ?? "").trim();
   if (!url) return null;
-  const key = (env.KITSUDEN_KON_REGISTRY_KEY ?? "").trim();
+  const key = publicKeyText((env.KITSUDEN_KON_REGISTRY_KEY ?? "").trim());
   if (!key) {
     throw new RegistryConfigError(
       "KITSUDEN_KON_REGISTRY_URL is set but KITSUDEN_KON_REGISTRY_KEY is not: the registry's public key is required (an unsigned registry is never accepted)."

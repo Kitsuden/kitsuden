@@ -786,6 +786,43 @@
                     {t("approvals.openPromotion")}
                   </a>
                 </div>
+              {:else if s.diff.kind === "kon-install"}
+                <!-- What the admin would see on the catalog's review screen: who signed each kon
+                     and what it may do. The hashes in the body pin exactly these packages. -->
+                <div class="inbox-promotion" data-testid="proposal-kon-install">
+                  {#if !s.diff.kons}
+                    <p class="inbox-warning">{t("approvals.konInstallPlanGone")}</p>
+                  {:else}
+                    <p>{t("approvals.konInstallSummary", { count: String(s.diff.kons.length) })}</p>
+                    {#each s.diff.kons as k (k.id)}
+                      <h3 class="inbox-h">{k.id}@{k.version}</h3>
+                      <p class="inbox-dim">
+                        {t("approvals.konInstallSigner", {
+                          publisher: k.publisher ?? "—",
+                          key: k.keyId ?? "—",
+                        })}
+                        · {String(k.sha256 ?? "").slice(0, 12)}
+                      </p>
+                      {#if k.problems?.length}
+                        <ul>
+                          {#each k.problems as p}<li class="inbox-warning">{p}</li>{/each}
+                        </ul>
+                      {/if}
+                      {#if k.diff?.length}<pre class="inbox-pre">{[k.diff]
+                            .flat()
+                            .join("\n")}</pre>{/if}
+                    {/each}
+                    {#if s.diff.expiresAt}
+                      <p class="inbox-dim">
+                        {t("approvals.konInstallExpires", { date: date(s.diff.expiresAt) })}
+                      </p>
+                    {/if}
+                  {/if}
+                </div>
+              {:else if s.diff.kind === "kon-remove"}
+                <p class="inbox-promotion" data-testid="proposal-kon-remove">
+                  {t("approvals.konRemoveSummary", { kon: String(s.diff.kon ?? "—") })}
+                </p>
               {/if}
             {/if}
           </div>

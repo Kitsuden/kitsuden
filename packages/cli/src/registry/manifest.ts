@@ -75,6 +75,9 @@ const MIGRATION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.sql$/;
 /** Kons that come with the core: a dependency on them is satisfied by the core. */
 export const CORE_KONS = new Set(["kon-datasets", "kon-media", "kon-blocks"]);
 
+/** Packages named `@kitsuden/kon-*` that are not kons. */
+const NOT_KONS = new Set(["@kitsuden/kon-sdk"]);
+
 // Well-known SPDX ids. An expression with an id outside this list is accepted
 // with a warning (the full list has 600+ ids); `LicenseRef-*` is always valid.
 const KNOWN_SPDX = new Set([
@@ -351,9 +354,13 @@ export function validateManifest(raw: unknown, o: ValidationOptions = {}): Valid
       else outsideManifest(x, "dependencies.required");
     }
   }
+  // The same rule as dependenciesOf() in kons/installation.ts: @kitsuden/kon-sdk is the server's
+  // surface, not a kon, and an optional peer is a kon this one works better with, not one it needs.
+  const optionalPeers = (pkg?.peerDependenciesMeta ?? {}) as Record<string, { optional?: boolean }>;
   for (const field of ["dependencies", "peerDependencies"]) {
     for (const name of Object.keys(pkg?.[field] ?? {})) {
-      if (!name.startsWith("@kitsuden/kon-")) continue;
+      if (!name.startsWith("@kitsuden/kon-") || NOT_KONS.has(name)) continue;
+      if (field === "peerDependencies" && optionalPeers[name]?.optional) continue;
       const dep = name.slice("@kitsuden/".length);
       if (!KON_ID.test(dep))
         errors.push(`package.json ${field}: invalid kon package ${JSON.stringify(name)}`);
