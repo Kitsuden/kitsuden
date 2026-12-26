@@ -17,6 +17,9 @@
 
 import type { MiddlewareHandler, Context, Next } from "hono";
 
+// Hono's own augmentations before this file's `declare module "hono"`: see the file.
+import type {} from "@/types/hono-own-variables";
+
 import { clientIp } from "@/lib/client-ip";
 import { logger } from "@/lib/logger";
 import type { AgentAuthContext } from "@/services/agent-auth";

@@ -140,6 +140,8 @@ import {
 import { KON_REGISTRY } from "../services/module-registry";
 
 import { invalidateGraphQLCache } from "./graphql";
+// Hono's own augmentations before this file's `declare module "hono"`: see the file.
+import type {} from "../types/hono-own-variables";
 
 // ── Code Generators ──
 

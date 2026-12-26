@@ -15,6 +15,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { concedeScope, canSign, type AgentSigner } from "@kitsuden/shared";
 import { verify as argon2Verify } from "@node-rs/argon2";
 import { and, eq, isNull, ne } from "drizzle-orm";
+import type { MiddlewareHandler, Context, Next } from "hono";
 
 import { db } from "../db";
 import { agentIdentities, agentApiKeys, authUsers } from "../db/schema";
@@ -27,6 +28,8 @@ import {
   isOAuthAccessToken,
   effectiveScopes,
 } from "../lib/oauth/tokens";
+// Hono's own augmentations before this file's `declare module "hono"`: see the file.
+import type {} from "../types/hono-own-variables";
 import { generateAgentApiKey as generateTypedAgentApiKey } from "../utils/id-generator";
 
 import { logAuthSuccess, logAuthFailure, registerAgentAction } from "./agent-audit";
@@ -1208,8 +1211,6 @@ export async function listAgents() {
 // ═══════════════════════════════════════════════════════════════════════════
 // MIDDLEWARE FACTORY
 // ═══════════════════════════════════════════════════════════════════════════
-
-import type { MiddlewareHandler, Context, Next } from "hono";
 
 /**
  * Extends the Hono context with the agent
