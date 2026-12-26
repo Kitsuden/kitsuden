@@ -1533,8 +1533,9 @@ const es = {
     remove: "Quitar",
     removeTitle: "¿Quitar {name}?",
     removeDescription:
-      "Sus rutas se detienen al momento y sus archivos se borran. Sus tablas se quedan: Kons las lista con la opción de borrarlas.",
+      "Sus rutas se detienen al momento y sus archivos se borran. Sus tablas y sus datos se quedan en la base de datos: si lo instalas de nuevo, los encuentra.",
     removed: "{name} se quitó",
+    removedTables: "Estas tablas se quedan en la base de datos: {tables}",
     removeFailed: "No se pudo quitar {name}",
   },
   kons: {

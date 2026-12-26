@@ -74,7 +74,8 @@
     migrations: string[];
     npm: NpmDep[];
     mount: string;
-    diffText: string;
+    /** The diff in words, one line each, as the CLI prints it. */
+    diffText: string[];
     warnings: string[];
     problems: string[];
   }
@@ -193,8 +194,16 @@
     if (!ok) return;
     removing = k.id;
     try {
-      await api.delete(`/kon-registry/installed/${encodeURIComponent(k.id)}`);
-      toast.success(t("konCatalog.removed", { name: k.id }));
+      const r = await api.delete<{ tablesKept?: string[] }>(
+        `/kon-registry/installed/${encodeURIComponent(k.id)}`
+      );
+      const kept = r?.tablesKept ?? [];
+      toast.success(
+        t("konCatalog.removed", { name: k.id }),
+        kept.length
+          ? { description: t("konCatalog.removedTables", { tables: kept.join(", ") }) }
+          : {}
+      );
       await Promise.all([load(), moduleStore.fetchModules()]);
     } catch (err) {
       toast.error(t("konCatalog.removeFailed", { name: k.id }), { description: messageOf(err) });
@@ -422,7 +431,7 @@
           </dd>
         </dl>
         <h4>{t("konCatalog.permissions")}</h4>
-        <pre class="plan-diff">{k.diffText}</pre>
+        <pre class="plan-diff">{k.diffText.join("\n")}</pre>
       </article>
     {/each}
     <p class="catalog-note">{t("konCatalog.untrustedCode")}</p>

@@ -330,9 +330,15 @@ describe("install", () => {
 
 describe("remove", () => {
   it("takes the routes out at once and keeps the tables", async () => {
+    const routes = await import("../../apps/api/src/lib/kon-routes");
+    expect(routes.konMountPath("kon-hello")).toBe("/api/hello");
     const r = await install.removeRegistryKon("kon-hello", who);
     expect(r).toMatchObject({ id: "kon-hello", removed: true, tablesKept: ["hello_notes"] });
     expect((await app.request("/api/hello")).status).toBe(404);
+    // Out of the route catalog too: the API's 404 handler would otherwise answer 405 "this path
+    // exists" for it (found by trying the panel end to end).
+    expect(routes.konMountPath("kon-hello")).toBeNull();
+    expect(routes.suggestRoutes("GET", "/api/hello").allow).toEqual([]);
     expect(await tableExists("hello_notes")).toBe(true);
     expect(await store.registryKonRows()).toEqual([]);
     expect(audit).toContainEqual({ action: "kon_removed", success: true });

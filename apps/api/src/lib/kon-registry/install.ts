@@ -33,6 +33,7 @@ import { registerAgentAction } from "../../services/agent-audit";
 import { invalidateActiveKons } from "../deferred-kons";
 import { announceKonChange, mountHotKon, unmountHotKon, isHotMounted } from "../hot-kons";
 import { listInstalledKons, readManifestSync } from "../installed-kons";
+import { invalidateKonActivation, markKonRemoved } from "../kon-activation";
 import { applyMigrationsAtomically } from "../kon-migrations";
 import { logger } from "../logger";
 
@@ -318,6 +319,8 @@ export async function installPlan(
       });
     }
     invalidateActiveKons();
+    invalidateKonActivation();
+    for (const k of plan.kons) markKonRemoved(k.id, false);
     for (const k of plan.kons) await announceKonChange("installed", k.id);
     await audit("kon_installed", who, {
       plan: planId,
@@ -418,6 +421,9 @@ export async function removeRegistryKon(konId: string, who: Who): Promise<Remove
   if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
   await materializeRegistryKons();
   invalidateActiveKons();
+  invalidateKonActivation();
+  // A kon loaded at startup keeps its routes until a restart; its gate now says it was removed.
+  markKonRemoved(konId);
   await announceKonChange("removed", konId);
   const tables = ((row.manifest as { tables?: string[] } | null)?.tables ?? []).slice();
   await audit("kon_removed", who, { kon: konId, version: row.version, sha256: row.sha256 });

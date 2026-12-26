@@ -73,6 +73,14 @@ export function registerKonRouter(konId: string, mountPath: string, router: unkn
   });
 }
 
+/**
+ * A kon removed from the panel: its routes leave the catalog, so the 404 handler no longer
+ * answers "exists, use another method" and agents are not told about it.
+ */
+export function unregisterKonRouter(konId: string): void {
+  registry.delete(konId);
+}
+
 /** Where the loader mounted this kon (no trailing slash), or `null` if it is not mounted. */
 export function konMountPath(konId: string): string | null {
   return registry.get(konId)?.mountPath ?? null;

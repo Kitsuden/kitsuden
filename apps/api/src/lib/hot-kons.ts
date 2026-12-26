@@ -37,7 +37,7 @@ import {
 import { envForTheKon, withHostContext } from "./host-context";
 import { forgetKonHttp, registerKonHttp } from "./kon-http";
 import { mountProblem, plannedMount } from "./kon-registry/checks";
-import { mountedKons } from "./kon-routes";
+import { mountedKons, unregisterKonRouter } from "./kon-routes";
 import { runAsKon } from "./queue-kon-access";
 
 interface HotKon {
@@ -213,12 +213,14 @@ export function unmountHotKon(id: string): void {
   for (const [mount, kon] of byMount) if (kon.id === id) byMount.delete(mount);
   unavailable.delete(id);
   forgetKonHttp(id);
+  unregisterKonRouter(id);
 }
 
 /** For tests. */
 export function forgetHotKons(): void {
   byMount.clear();
   unavailable.clear();
+  registryAtStart = null;
   app = null;
 }
 
@@ -249,6 +251,9 @@ export async function announceKonChange(
  * takes out what was removed. Kons this process loaded or reserved at startup are left to the
  * loader and `deferred-kons.ts`.
  */
+/** The registry kons installed when this process first synced (the ones loaded at startup). */
+let registryAtStart: Set<string> | null = null;
+
 export async function syncHotKons(): Promise<void> {
   if (syncing) return syncing;
   syncing = (async () => {
@@ -264,6 +269,12 @@ export async function syncHotKons(): Promise<void> {
     }
     const installed = new Set(rows.map((r) => r.konId));
     for (const kon of [...byMount.values()]) if (!installed.has(kon.id)) unmountHotKon(kon.id);
+    // Removed on another replica: a kon this process loaded at startup keeps its routes until a
+    // restart, so its gate is told to answer "removed".
+    const { markKonRemoved, invalidateKonActivation } = await import("./kon-activation");
+    if (registryAtStart === null) registryAtStart = new Set(installed);
+    for (const id of registryAtStart) markKonRemoved(id, !installed.has(id));
+    invalidateKonActivation();
     const startup = new Set(getLoadReport().loaded.map((k) => k.replace(/^kon-/, "")));
     let changed = false;
     for (const row of rows) {
@@ -305,6 +316,14 @@ async function readRawManifestOf(konId: string): Promise<Record<string, unknown>
 /** Listens for installs on other replicas and polls as a fallback. Idempotent. */
 export async function startHotKonSync(): Promise<void> {
   if (timer) return;
+  try {
+    const { registryKonRows } = await import("./kon-registry/store");
+    registryAtStart = new Set(
+      (await registryKonRows()).filter((r) => r.enabled).map((r) => r.konId)
+    );
+  } catch {
+    // no database yet: the first sync takes the snapshot
+  }
   timer = setInterval(() => void syncHotKons().catch(() => {}), POLL_MS);
   (timer as { unref?: () => void }).unref?.();
   try {

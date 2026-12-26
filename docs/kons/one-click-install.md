@@ -357,9 +357,15 @@ automatically; the administrator removes the kon (below).
 `DELETE /api/kon-registry/installed/:id` (the **Remove** button) switches the
 kon off, deletes its install record and its folder, takes its routes out of the
 dispatcher at once and tells the other replicas. It refuses while an installed
-kon depends on it. Its **tables stay**: the existing uninstall and purge flow of
-**Kons** shows what data they hold and drops them. Its code stays in memory until
-a restart.
+kon depends on it. Its **tables stay** with their data, and the answer names them
+(`tablesKept`, which the panel shows): installing the kon again finds them, and
+its migrations are not run twice. **Kons** does not list them for purging: that
+flow only knows kons whose files are on disk. Drop them by hand if you want them
+gone.
+
+Its code stays in memory until a restart. A kon that was loaded at startup keeps
+its routes until then, behind a 404 that says it was removed (`Kon not
+installed`), on every replica; the API refuses to switch it back on.
 
 ## Running someone else's code in the API process
 

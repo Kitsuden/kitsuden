@@ -57,6 +57,7 @@ import { withTransactionalRLS } from "../middleware/transactional-rls";
 import { inProduction } from "./environment";
 import { withHostContext, envForTheKon } from "./host-context";
 import { konMountPathProblem } from "./installed-kons";
+import { inactiveKonBody } from "./kon-activation";
 import { registerKonRouter } from "./kon-routes";
 import { announceKon, bindKonContext } from "./kon-setup";
 import { runAsKon } from "./queue-kon-access";
@@ -414,16 +415,7 @@ export function registerDeferredKons(
       env?: unknown;
       get: (key: string) => unknown;
     }) => {
-      if (!(await isActive(kon.id))) {
-        return c.json(
-          {
-            error: "Kon not activated",
-            message: `'${kon.id}' exists but is not activated. Activate it from Kons in the panel.`,
-            kon: kon.id,
-          },
-          404
-        );
-      }
+      if (!(await isActive(kon.id))) return c.json(inactiveKonBody(kon.id), 404);
 
       let router: Hono | null;
       try {

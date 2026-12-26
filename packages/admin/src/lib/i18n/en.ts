@@ -1527,8 +1527,9 @@ const en = {
     remove: "Remove",
     removeTitle: "Remove {name}?",
     removeDescription:
-      "Its routes stop at once and its files go. Its tables stay: Kons lists them with the option to delete them.",
+      "Its routes stop at once and its files go. Its tables and their data stay in the database: installing it again finds them.",
     removed: "{name} was removed",
+    removedTables: "These tables stay in the database: {tables}",
     removeFailed: "Could not remove {name}",
   },
   kons: {
