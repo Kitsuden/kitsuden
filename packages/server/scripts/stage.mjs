@@ -55,6 +55,9 @@ const SKIP = [
   /(^|\/)\.env(\.|$)/,
   // Scripts that drive the repository's own test databases.
   /^apps\/api\/scripts\/isolated-test\.mjs$/,
+  // Writes the SDK's OpenAPI inside the repository; it sets a placeholder database URL with a
+  // password, which the tarball check refuses.
+  /^apps\/api\/scripts\/sdk-openapi\.ts$/,
 ];
 
 function lsFiles(path, ...which) {

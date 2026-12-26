@@ -32,6 +32,7 @@ import { db } from "../../db";
 import { events } from "../events";
 import { konSecrets } from "../kon-secrets";
 import { logger } from "../logger";
+import { claimTick } from "../schedule-claim";
 
 import { clientFor } from "./client";
 import { connectionFetch } from "./network";
@@ -128,6 +129,25 @@ export async function refreshTick(network: Fetch = connectionFetch, now = new Da
 let timer: ReturnType<typeof setInterval> | null = null;
 let busy = false;
 
+const REFRESH_EVERY_MS = 5 * 60_000;
+
+/**
+ * One pass, on one replica. Every replica runs the timer; the first to claim this five-minute
+ * window refreshes and the others skip it. Two replicas refreshing the same connection at once
+ * lost it with a provider that rotates refresh tokens (Microsoft): the loser got `invalid_grant`,
+ * which marks the connection expired and drops its credentials.
+ */
+export async function connectionsRefreshPass(
+  now: Date = new Date(),
+  claim: (key: string, at: Date) => Promise<boolean> = claimTick,
+  pass: () => Promise<unknown> = () => refreshTick()
+): Promise<boolean> {
+  const window = new Date(Math.floor(now.getTime() / REFRESH_EVERY_MS) * REFRESH_EVERY_MS);
+  if (!(await claim("connections-refresh", window))) return false;
+  await pass();
+  return true;
+}
+
 /** Started once by the API (index.ts); `unref` so it never holds the process open. */
 export function startConnectionsWorker(): void {
   if (timer) return;
@@ -135,7 +155,7 @@ export function startConnectionsWorker(): void {
     if (busy) return;
     busy = true;
     try {
-      await refreshTick();
+      await connectionsRefreshPass();
     } catch (err) {
       logger.warn(
         { err: err instanceof Error ? err.message : String(err) },
@@ -144,7 +164,7 @@ export function startConnectionsWorker(): void {
     } finally {
       busy = false;
     }
-  }, 5 * 60_000);
+  }, REFRESH_EVERY_MS);
   timer.unref?.();
 }
 

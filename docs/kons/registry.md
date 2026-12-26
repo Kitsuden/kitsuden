@@ -476,7 +476,7 @@ scrypt format); public keys and signatures are standard minisign.
 
 | Command                    | What it does                                                                                                                                                                                       |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kon search [text]`        | Kons in the registry (id, latest version, license)                                                                                                                                                 |
+| `kon search [words...]`    | Kons in the registry (id, latest version, license); with no registry, the kon catalog ([installing.md](installing.md#finding-a-kon))                                                               |
 | `kon info <kon>[@range]`   | Versions, yanked/revoked marks, advisories, signer, declared permissions                                                                                                                           |
 | `kon add <kon>[@range]…`   | Resolve, verify, prompt, install, lock, migrate. `--yes`, `--accept-wider`, `--dry-run`, `--allow-unsigned`, `--registry`, `--registry-key`, `--enable`, `--force`, `--no-install`, `--no-migrate` |
 | `kon update [kon…]`        | Re-resolve within the ranges you asked for (all if none given), same prompt rules                                                                                                                  |

@@ -18,6 +18,11 @@ Kitsuden refuses to mount a kon that asks for a newer SDK than it provides.
 
 ## Start a kon
 
+First check that it does not exist: `kitsuden kon search <words>` searches the kon catalog of the
+official repository (or of a kons repository on disk), operations included; see
+[installing.md](installing.md#finding-a-kon). `make kon` itself warns when the catalog has a kon
+with that name or one that looks close, and goes on.
+
 `kitsuden make kon <name>` is the one command. It writes a complete kon with the SDK — operations,
 policy, schema, a migration with its row security, and a test of the real routes — wherever you
 run it:

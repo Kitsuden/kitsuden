@@ -59,7 +59,9 @@
       "minLength": 1
     },
     "category": {
-      "type": "string"
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "description": "Where the kon is listed (a section of a kons repository's README, a marketplace shelf). The core does not read it and names no categories: a kons repository may require it and restrict its values in its own guards."
     },
     "layer": {
       "type": "integer",

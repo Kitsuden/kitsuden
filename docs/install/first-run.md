@@ -66,8 +66,9 @@ beyond loopback (`HOST=0.0.0.0`, `::` or a LAN address) it also needs the one-ti
 **setup token** that the API prints in its log when it starts without an admin.
 Only a development API on 127.0.0.1/`::1` (the default outside production since
 2026-11-04) skips it, and then the panel does not ask for it. A
-restart generates a new one; with several replicas, each prints and accepts its
-own, so scale to one for this step.
+restart generates a new one. With several replicas, each one prints and accepts its own
+unless `KITSUDEN_SETUP_TOKEN` (32 characters or more) sets the one they all accept, and
+then it is not printed ([replicas.md](replicas.md)).
 
 ```bash
 docker compose -f docker-compose.yml logs kitsuden_api | grep -A4 "No administrator"   # the token

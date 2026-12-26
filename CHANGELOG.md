@@ -16,6 +16,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Agents look for an existing kon before building one.** `kitsuden kon search <words>`, with no
+  registry configured, searches the kon catalog that a kons repository publishes (`catalog.json`,
+  and `catalog/<id>.json` for each kon's operations): a local kons repository first, else the
+  official one on GitHub, or `--catalog` / `KITSUDEN_KON_CATALOG`. It ranks the kons by the words
+  they mention in their id, name, keywords, features, tables, description and operations, and
+  works outside a Kitsuden project. `kitsuden make kon <name>` warns, without stopping, when the
+  catalog has a kon with that name or one that looks close. The `kitsuden` skill, `AGENTS.md` and
+  the "Building something new" section of `llms.txt` now say to search first and to propose
+  installing or extending a kon before building a new one. Guide: `docs/kons/installing.md`
+  ("Finding a kon").
+
 - **The fields of each block type, declared once, in `@kitsuden/shared`** (`block-fields.ts`,
   `BLOCK_SPECS` and `blockSpec()`). For each type: the keys of its data (the 0.9 English contract),
   how each one is filled in (`text`, `textarea`, `url`, `select`, `number`, `boolean`, `json`,
@@ -132,6 +143,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `auth:user.deleted` with `{ userId }`, emitted once an account is deleted, so kons erase what
   they keep about the person (docs/kons/events.md).
 
+- **Several API replicas, made explicit** ([docs/install/replicas.md](docs/install/replicas.md)).
+  - `KITSUDEN_CLOUD=true` refuses to start without Valkey, with local storage, or with an
+    unknown `DEFAULT_STORAGE_PROVIDER`. Production without it starts and prints what only works on
+    one replica.
+  - `KITSUDEN_MIGRATE=auto|only|skip` in the container: `only` prepares the database and exits (a
+    migration job), `skip` goes straight to the API (the replicas).
+  - SIGTERM drains: `/ready` answers 503 for `KITSUDEN_DRAIN_MS` (5 s with `KITSUDEN_CLOUD`), the
+    HTTP server stops accepting connections and finishes the requests in flight, then the timers,
+    workers and queue stop. `KITSUDEN_SHUTDOWN_TIMEOUT_MS` (30 s) is the hard limit. Under Node,
+    SIGTERM used to exit at once.
+  - `KITSUDEN_SETUP_TOKEN`: one first-run setup token every replica accepts.
+  - `DATABASE_LOCK_URL`: where session advisory locks are taken, for PgBouncer in transaction
+    mode.
+
 ### Removed
 
 - **The rules the core held for kons that declared none** (`lib/kon-legacy-declarations.ts`): the
@@ -157,6 +182,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   settings stay as they are.
 
 ### Changed
+
+- **One kon-schema.json.** `packages/schemas/kon-schema.json` is the only source. The CLI's
+  kons-repo template carried a copy two releases old (no `http`, `queues`, `events`, `contracts`,
+  `formerIds` or `admin.team`); it is now a byte copy, watched by
+  `tests/unit/kon-schema-one-source.test.ts`, and the template's `scripts/kon-sync.mjs` copies the
+  core's schema into a kons repository (`pnpm kon:sync`, checked by `kon:sync:check`). `category`
+  is documented and takes any short name: the core names no categories, a kons repository
+  restricts them in its own guards.
 
 - **The core names no kon from outside the core.** Three things that knew kons by name now read
   them from each kon's `kon.json`:
@@ -201,6 +234,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Two replicas could refresh the same OAuth connection at once**, and a provider that rotates
+  refresh tokens (Microsoft) then dropped it with `invalid_grant`. The refresh pass is claimed per
+  five-minute window, so one replica runs it.
+- **A cron action edited through one replica kept its old schedule on the others** until they
+  restarted, and a deleted one kept firing there. A change is announced on the bus, and every
+  replica reconciles its jobs with the actions table each minute.
+- **Turning on a kon from two replicas at once could apply its migrations twice.** Kon migrations
+  take the same advisory lock as `scripts/migrate.ts`, and read the history after taking it.
+- **`DEFAULT_STORAGE_PROVIDER=S3` meant S3 in one module and local disk in the other**: the
+  storage layer did not lower-case it. One reading of the variable now serves both.
+- **`.github/workflows/publish.yml` did not publish `@kitsuden/kon-sdk` and `@kitsuden/server`**,
+  which `scripts/release/pack.mjs` packs and `kitsuden` depends on. A test keeps the two lists
+  the same. `KITSUDEN_AUTO_SETUP`, set in the image and read nowhere, is replaced by
+  `KITSUDEN_MIGRATE`.
 - **Claims in kon.json could reach beyond the kon (review of #111).** A former queue name such
   as `"kitsude*"` did not start with `kitsuden` and still covered every core queue, so a kon could
   queue on `kitsuden-email` or `kitsuden-webhooks`; a former name that is or covers a core name is

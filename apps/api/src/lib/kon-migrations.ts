@@ -63,6 +63,7 @@ import {
 } from "./ddl-connection";
 import { installedKon, konRoute } from "./installed-kons";
 import { adoptRenamed, type AppliedRow } from "./migration-history";
+import { withMigrationLock } from "./migration-lock";
 import { readSqlFile, type SqlFile } from "./sql-file";
 
 /** Core agent SQL functions (see the file): before a kon's. */
@@ -338,6 +339,16 @@ export async function applyKonMigrations(
   options: { installPath?: string; declaredTables?: string[] } = {}
 ): Promise<MigrationResult> {
   const files = migrationsOf(konId, options.installPath);
+  // One migration at a time across replicas and the startup runner (lib/migration-lock.ts): the
+  // history is read after the lock, so a file another replica just applied is not run again.
+  return withMigrationLock(() => applyLocked(konId, files, options));
+}
+
+async function applyLocked(
+  konId: string,
+  files: ReturnType<typeof migrationsOf>,
+  options: { installPath?: string; declaredTables?: string[] }
+): Promise<MigrationResult> {
   const { executor, close, type: type } = connectionToMigrate();
 
   const applied: string[] = [];

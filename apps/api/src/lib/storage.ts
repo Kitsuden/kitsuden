@@ -16,6 +16,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
+import { storageProviderName, usesS3Storage } from "./cloud-config";
 import { isPrivateKey, s3PublicUrl } from "./store";
 
 // ── Configuration ────────────────────────────────────────────────
@@ -44,8 +45,9 @@ export function bucketFor(s3Key: string): string {
   return PRIVATE_BUCKET && isPrivateKey(s3Key) ? PRIVATE_BUCKET : BUCKET;
 }
 
-const DEFAULT_STORAGE_PROVIDER = process.env.DEFAULT_STORAGE_PROVIDER || "local";
-const USES_S3_STORAGE = ["s3", "minio"].includes(DEFAULT_STORAGE_PROVIDER);
+// Read as lib/store.ts reads it (trimmed, lower-case): "S3" used to mean S3 there and not here.
+const DEFAULT_STORAGE_PROVIDER = storageProviderName();
+const USES_S3_STORAGE = usesS3Storage();
 
 function requireEnv(name: string): string {
   const value = process.env[name];

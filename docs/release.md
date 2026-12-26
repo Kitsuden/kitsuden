@@ -6,15 +6,17 @@ is the manual path, written for Windows CMD with npm's security-key 2FA.
 
 ## What is published
 
-| npm package            | What it is                                          | Depends on (ours)                |
-| ---------------------- | --------------------------------------------------- | -------------------------------- |
-| `@kitsuden/shared`     | types and Zod schemas shared by the API and clients | none                             |
-| `@kitsuden/codegen`    | frontend code generation for collections            | none                             |
-| `@kitsuden/sdk`        | the typed client (zero runtime dependencies)        | none                             |
-| `@kitsuden/cli`        | the `kitsuden` command                              | `@kitsuden/codegen`              |
-| `@kitsuden/mcp-server` | the MCP server for agents (runs on Bun)             | none                             |
-| `create-kitsuden`      | `npm create kitsuden`                               | none                             |
-| `kitsuden`             | the SDK and the `kitsuden` command in one install   | `@kitsuden/sdk`, `@kitsuden/cli` |
+| npm package            | What it is                                                    | Depends on (ours)                                    |
+| ---------------------- | ------------------------------------------------------------- | ---------------------------------------------------- |
+| `@kitsuden/shared`     | types and Zod schemas shared by the API and clients           | none                                                 |
+| `@kitsuden/kon-sdk`    | what a kon imports: `defineKon`, operations, types            | none                                                 |
+| `@kitsuden/codegen`    | frontend code generation for collections                      | none                                                 |
+| `@kitsuden/sdk`        | the typed client (zero runtime dependencies)                  | none                                                 |
+| `@kitsuden/cli`        | the `kitsuden` command                                        | `@kitsuden/codegen`                                  |
+| `@kitsuden/mcp-server` | the MCP server for agents (runs on Bun)                       | none                                                 |
+| `create-kitsuden`      | `npm create kitsuden`                                         | none                                                 |
+| `@kitsuden/server`     | the API itself, `kitsuden-server start` (runs on Bun)         | `@kitsuden/shared`, `@kitsuden/kon-sdk`              |
+| `kitsuden`             | the SDK, the `kitsuden` command and the server in one install | `@kitsuden/sdk`, `@kitsuden/cli`, `@kitsuden/server` |
 
 Publish them in that order: each one after the ones it depends on.
 
@@ -52,11 +54,13 @@ security key:
 
 ```bat
 npm publish release\kitsuden-shared-0.9.5-beta.tgz --tag beta --access public
+npm publish release\kitsuden-kon-sdk-0.9.5-beta.tgz --tag beta --access public
 npm publish release\kitsuden-codegen-0.9.5-beta.tgz --tag beta --access public
 npm publish release\kitsuden-sdk-0.9.5-beta.tgz --tag beta --access public
 npm publish release\kitsuden-cli-0.9.5-beta.tgz --tag beta --access public
 npm publish release\kitsuden-mcp-server-0.9.5-beta.tgz --tag beta --access public
 npm publish release\create-kitsuden-0.9.5-beta.tgz --tag beta --access public
+npm publish release\kitsuden-server-0.9.5-beta.tgz --tag beta --access public
 npm publish release\kitsuden-0.9.5-beta.tgz --tag beta --access public
 ```
 

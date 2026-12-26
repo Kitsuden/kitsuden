@@ -23,6 +23,7 @@ import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 
 import { listenHost } from "./lib/listen-host";
+import { setHttpStop } from "./lib/shutdown";
 
 import { app } from "./index";
 
@@ -62,6 +63,6 @@ const server = serve(
   }
 );
 
-for (const signal of ["SIGTERM", "SIGINT"] as const) {
-  process.once(signal, () => server.close());
-}
+// The shutdown in index.ts (lib/shutdown.ts) closes it after the drain, then stops the workers and
+// the queue: closing it here on the signal skipped the drain and raced the exit.
+setHttpStop(() => new Promise<void>((resolve) => server.close(() => resolve())));

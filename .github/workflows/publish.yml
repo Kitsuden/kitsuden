@@ -7,9 +7,11 @@ name: Publish to npm
 # environment (add required reviewers there to gate each publication).
 #
 # Published, in this order (the same as scripts/release/pack.mjs): @kitsuden/shared,
-# @kitsuden/codegen, @kitsuden/sdk, @kitsuden/cli, @kitsuden/mcp-server, create-kitsuden
-# and kitsuden. A package goes after the ones it depends on: the CLI needs codegen,
-# `kitsuden` needs the SDK and the CLI. codegen's `publishConfig` swaps the TypeScript
+# @kitsuden/kon-sdk, @kitsuden/codegen, @kitsuden/sdk, @kitsuden/cli, @kitsuden/mcp-server,
+# create-kitsuden, @kitsuden/server and kitsuden. A package goes after the ones it depends on:
+# kon-sdk and the server need shared, the CLI needs codegen, the server needs kon-sdk, and
+# `kitsuden` needs the SDK, the CLI and the server. kon-sdk's `publishConfig` swaps its
+# TypeScript types for the bundled dist/*.d.ts, which only `pnpm publish` applies. codegen's `publishConfig` swaps the TypeScript
 # sources it uses in the workspace for the built dist/, so `npx @kitsuden/cli` runs
 # plain JavaScript. Each package's `prepack` deletes dist/ and rebuilds it, and its
 # `prepublishOnly` runs its tests and scripts/release/dist-check.mjs.
@@ -29,11 +31,13 @@ on:
         options:
           - all
           - shared
+          - kon-sdk
           - codegen
           - cli
           - sdk
           - mcp-server
           - create-kitsuden
+          - server
           - kitsuden
 
 permissions:
@@ -94,8 +98,8 @@ jobs:
           SELECTED: ${{ inputs.package || 'all' }}
         run: |
           case "$SELECTED" in
-            all) echo "names=shared codegen sdk cli mcp-server create-kitsuden kitsuden" >> "$GITHUB_OUTPUT" ;;
-            shared|codegen|cli|sdk|mcp-server|create-kitsuden|kitsuden) echo "names=$SELECTED" >> "$GITHUB_OUTPUT" ;;
+            all) echo "names=shared kon-sdk codegen sdk cli mcp-server create-kitsuden server kitsuden" >> "$GITHUB_OUTPUT" ;;
+            shared|kon-sdk|codegen|cli|sdk|mcp-server|create-kitsuden|server|kitsuden) echo "names=$SELECTED" >> "$GITHUB_OUTPUT" ;;
             *) echo "::error::Unknown package: $SELECTED"; exit 1 ;;
           esac
 
