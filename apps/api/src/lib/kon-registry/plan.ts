@@ -21,12 +21,12 @@ import {
   mountProblem,
   npmDependencies,
   plannedMount,
+  restartReason,
   runtimeProblem,
-  sharedNamesProblem,
 } from "./checks";
-import { asChosen, serverRegistry, type ServerRegistry } from "./config";
+import { asChosen, REGISTRY_SETUP_HINT, serverRegistry, type ServerRegistry } from "./config";
 import { packageCacheDir, stagingRoot } from "./places";
-import type { InstallPlan, PlannedKon } from "./plan-types";
+import type { InstallPlan, PlanIssue, PlannedKon } from "./plan-types";
 import {
   diffText,
   prepareInstall,
@@ -92,7 +92,7 @@ export function requireRegistry(): ServerRegistry {
       "No kon registry is configured, so kons cannot be installed from the panel.",
       503,
       "KITSUDEN_E_UNAVAILABLE",
-      "Set KITSUDEN_KON_REGISTRY_URL and KITSUDEN_KON_REGISTRY_KEY (docs/kons/one-click-install.md#configuration), or install with `kitsuden kon add`.",
+      `${REGISTRY_SETUP_HINT}, or install with \`kitsuden kon add\`.`,
       "registry_off"
     );
   }
@@ -199,18 +199,31 @@ export async function makePlan(
     const index = p.verified.index;
     const taken = new Set(options.taken ? [...options.taken()] : []);
     const kons: PlannedKon[] = [];
+    /** Kons of this plan that are mounted at the next restart: what needs them waits too. */
+    const waiting = new Set<string>();
     for (const k of p.kons) {
       if (k.withoutChanges) continue; // already installed at that version: nothing to do
       const raw = readManifestSync(k.dir) as Record<string, unknown> | null;
       const m = k.manifest;
-      const problems: string[] = [];
+      const issues: PlanIssue[] = [];
+      const refuse = (
+        code: PlanIssue["code"],
+        remedy: PlanIssue["remedy"],
+        message: string,
+        detail?: string[]
+      ) => issues.push({ kon: k.choice.id, code, message, remedy, ...(detail ? { detail } : {}) });
       const npm = npmDependencies(k.dir);
       const missing = npm.filter((d) => !d.ok);
       if (missing.length) {
-        problems.push(
+        refuse(
+          "npm_missing",
+          "image",
           `needs npm packages this image does not have: ${missing
             .map((d) => `${d.name}@${d.range}${d.found ? ` (the image has ${d.found})` : ""}`)
-            .join(", ")}. Install it with \`kitsuden kon add\` and rebuild the image.`
+            .join(
+              ", "
+            )}. Build the image with them (KITSUDEN_KON_PACKAGES, docs/kons/one-click-install.md#the-kons-npm-dependencies), or install it with \`kitsuden kon add\`.`,
+          missing.map((d) => `${d.name}@${d.range}`)
         );
       }
       const sql = (() => {
@@ -220,26 +233,34 @@ export async function makePlan(
           return (err as Error).message;
         }
       })();
-      if (sql) problems.push(sql);
-      const shared = sharedNamesProblem(raw);
-      if (shared) problems.push(shared);
+      if (sql) refuse("migration_not_transactional", "cli", sql);
       const runtime = runtimeProblem(k.dir, options.bun);
-      if (runtime) problems.push(runtime);
+      if (runtime) refuse("runtime_needs_bun", "cli", runtime);
       const mount = plannedMount(k.choice.id, raw);
       // Removed while this process runs, after it loaded at startup: its old routes still hold the
       // mount, and Bun cannot unload them. Say that, not "overlaps itself". (A hot-mounted kon gives
       // its mount back when removed, so it has no clash and installs again with no restart.)
-      const overlap = mountProblem(k.choice.id, mount, taken);
-      const clash =
-        overlap && konRemoved(k.choice.id)
-          ? `${k.choice.id} was removed while the API was running, and its code is still loaded here. Restart the API (a rolling restart with replicas), then install it again.`
-          : overlap;
-      if (clash) problems.push(clash);
+      const clash = mountProblem(k.choice.id, mount, taken);
+      if (clash && konRemoved(k.choice.id))
+        refuse(
+          "removed_until_restart",
+          "restart",
+          `${k.choice.id} was removed while the API was running, and its code is still loaded here. Restart the API (a rolling restart with replicas), then install it again.`
+        );
+      else if (clash) refuse("mount_taken", "none", clash, [mount]);
       taken.add(mount);
+      // Names settled at startup, or a kon it needs that waits: installed now, mounted at the
+      // next restart (never refused for it).
+      const waitsOn = Object.keys(m.dependencies).find((dep) => waiting.has(dep));
+      const restartWhy =
+        restartReason(raw) ??
+        (waitsOn ? `it needs ${waitsOn}, which is mounted at the next restart` : null) ??
+        (reg.hotMount ? null : "KITSUDEN_KON_HOT_MOUNT=false on this installation");
+      if (restartWhy) waiting.add(k.choice.id);
 
       const publisher = index.publishers[k.lockInput.keyId ?? ""];
       if (!k.signature || !k.lockInput.keyId || !publisher) {
-        problems.push("the package is not signed by a publisher the index lists.");
+        refuse("unsigned", "none", "the package is not signed by a publisher the index lists.");
       } else {
         await savePackage(k, publisher.publicKey);
       }
@@ -271,7 +292,10 @@ export async function makePlan(
         diff: k.diff,
         diffText: diffText(k.diff, m),
         warnings,
-        problems,
+        problems: issues.map((i) => i.message),
+        issues,
+        activation: restartWhy ? "restart" : "now",
+        restartReason: restartWhy,
         manifest: m,
       });
     }
@@ -296,7 +320,9 @@ export async function makePlan(
       request: { kon: id, range },
       kons,
       installable: kons.every((k) => k.problems.length === 0),
+      requiresRestart: kons.some((k) => k.activation === "restart"),
       problems: kons.flatMap((k) => k.problems.map((x) => `${k.id}: ${x}`)),
+      issues: kons.flatMap((k) => k.issues),
       warnings: [...p.warnings, ...kons.flatMap((k) => k.warnings.map((x) => `${k.id}: ${x}`))],
       accept: Object.fromEntries(kons.map((k) => [`${k.id}@${k.version}`, k.sha256])),
     };

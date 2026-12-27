@@ -49,7 +49,11 @@ the error each one produces.
 Building something new: first look for a kon that already does it. The index lists the kons
 mounted on this API; `kitsuden kon search <words>` searches every published kon (the kon
 catalog: description, keywords, features, tables and each kon's operations). If one does what was
-asked, propose installing it (`kitsuden kon add <id>`); if it does part, propose extending it.
+asked, propose installing it; if it does part, propose extending it. When `GET API/api/kon-registry`
+answers `configured: true`, install through the API: plan it (`POST /api/kon-registry/plans`), show
+the person what it asks for, then `POST …/plans/<id>/install` with the plan's `accept`. That is
+always `202`: a person approves it, and you do not send it again. The guide's recipe "Install a kon
+that already exists" has every step. Otherwise it is `kitsuden kon add <id>` in the checkout.
 Build only when none fits, or when the person says to build it anyway: a dataset needs no code;
 own tables, rules or routes need a kon (`kitsuden make kon <name>`, then `makemigrations`). See
 the index's "Building something new".

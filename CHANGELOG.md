@@ -16,6 +16,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **More kons install from the panel, and the catalog says which.** Kons → Catalog shows each
+  kon's name, category and maturity, filters by them, and tells before any download whether it
+  installs here, waits for a restart or needs npm packages the image lacks. A kon that claims names
+  settled at startup is no longer refused: it installs and starts answering after the next restart.
+  `KITSUDEN_KON_PACKAGES` builds an API image with the npm packages kons need. After an install the
+  panel keeps on screen what is left to do.
+- **The official kon registry, by name.** Set `KITSUDEN_KON_REGISTRY=official` in the API, or
+  pass `--registry official` to the CLI. This version carries no key for it yet: give it with `KITSUDEN_KON_REGISTRY_KEY`.
+- **Agents install kons end to end.** The agent guide has the recipe; a plan's refusals carry a
+  `code` and a `remedy`; an approval works after the plan's 15 minutes (everything is verified
+  again, for the same hashes); a request that could not be installed is refused instead of proposed;
+  and the result says where the new kon's guide is and which scopes it uses.
 - **Agents look for an existing kon before building one.** `kitsuden kon search <words>`, with no
   registry configured, searches the kon catalog that a kons repository publishes (`catalog.json`,
   and `catalog/<id>.json` for each kon's operations): a local kons repository first, else the

@@ -36,6 +36,16 @@ export {
   diffText,
   type PermissionsDiff,
 } from "../../../../../packages/cli/src/registry/permissions.js";
+export {
+  isOfficialRegistryName,
+  officialRegistry,
+  OFFICIAL_REGISTRY_URL,
+} from "../../../../../packages/cli/src/registry/official.js";
+export {
+  sharedNames,
+  thirdPartyNpm,
+  type KonListing,
+} from "../../../../../packages/cli/src/registry/listing.js";
 export { keyIdOf, readPublicKey } from "../../../../../packages/cli/src/registry/signature.js";
 export {
   extract,

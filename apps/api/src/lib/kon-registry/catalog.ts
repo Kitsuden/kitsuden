@@ -6,11 +6,21 @@
  * and only read. The revocation check ALERTS: an installed version that the registry later revokes
  * keeps running until an administrator removes or updates it (the owner's decision, 2026-12-24).
  */
+import { listInstalledKons } from "../installed-kons";
 import { logger } from "../logger";
 
+import { resolvedNpm, restartReasonFor } from "./checks";
 import { asChosen } from "./config";
+import { konDir } from "./places";
 import { PlanError, requireRegistry } from "./plan";
-import { isRevoked, loadIndex, versionsOf, warningsOf, type VerifiedIndex } from "./registry-code";
+import {
+  isRevoked,
+  loadIndex,
+  versionsOf,
+  warningsOf,
+  type Index,
+  type VerifiedIndex,
+} from "./registry-code";
 import { lockView, raiseSerial, registryKonRows, saveRevocations, sweep } from "./store";
 
 async function verifiedIndex(): Promise<VerifiedIndex> {
@@ -36,8 +46,32 @@ async function verifiedIndex(): Promise<VerifiedIndex> {
   return v;
 }
 
+/**
+ * Can this kon be installed from the panel HERE, as far as the signed index tells? An early
+ * answer for the list, not the decision: the plan checks the package itself (its migrations, its
+ * mount). `unknown`: a version published before the index carried `listing`.
+ */
+export interface PanelInstall {
+  status: "now" | "restart" | "needs_image" | "unknown";
+  /** Why, when it is not `now`. */
+  reason: string | null;
+  /** npm packages this image lacks (`name@range`), of the kon and the kons it brings. */
+  missing: string[];
+}
+
 export interface CatalogKon {
   id: string;
+  /** From the index's `listing`: null (or empty) in versions published before it existed. */
+  name: string | null;
+  category: string | null;
+  maturity: string | null;
+  icon: string | null;
+  keywords: string[];
+  /** Kons it brings along that are not installed yet. */
+  brings: string[];
+  panel: PanelInstall;
+  /** Where the installed copy comes from (`registry`, `file`, `env`, `core`), or null. */
+  installedFrom: string | null;
   description: string | null;
   license: string | null;
   repository: string | null;
@@ -47,33 +81,116 @@ export interface CatalogKon {
   advisories: number;
 }
 
-/** The registry's kons, newest version first, filtered by `q` (id or description). */
+/** The newest version an install would pick: not yanked, not revoked. */
+function latestOf(index: Index, id: string): string | null {
+  const kon = index.kons[id];
+  if (!kon) return null;
+  return (
+    versionsOf(index, id).find((x) => !kon.versions[x]?.yanked && !isRevoked(index, id, x)) ?? null
+  );
+}
+
+/** The kon and everything it brings that is not installed yet, the kon first. */
+function withDependencies(
+  index: Index,
+  id: string,
+  installed: ReadonlyMap<string, unknown>
+): string[] {
+  const out: string[] = [];
+  const visit = (x: string) => {
+    if (out.includes(x) || (x !== id && installed.has(x))) return;
+    const latest = latestOf(index, x);
+    if (!latest) return; // a core kon, or not in this registry: the plan says so
+    out.push(x);
+    for (const dep of Object.keys(index.kons[x]!.versions[latest]!.manifest.dependencies ?? {}))
+      visit(dep);
+  };
+  visit(id);
+  return out;
+}
+
+function panelInstall(index: Index, ids: string[], hotMount: boolean): PanelInstall {
+  const missing: string[] = [];
+  let restart: string | null = null;
+  for (const id of ids) {
+    const listing = index.kons[id]?.versions[latestOf(index, id) ?? ""]?.listing;
+    if (!listing) return { status: "unknown", reason: null, missing: [] };
+    for (const d of resolvedNpm(listing.npm ?? {}, konDir(id)))
+      if (!d.ok) missing.push(`${d.name}@${d.range}`);
+    const why = restartReasonFor(listing.sharedNames ?? []);
+    if (why && !restart) restart = `${id}: ${why}`;
+  }
+  if (missing.length)
+    return {
+      status: "needs_image",
+      reason: `npm packages this image does not have: ${missing.join(", ")}`,
+      missing,
+    };
+  if (!restart && !hotMount) restart = "KITSUDEN_KON_HOT_MOUNT=false on this installation";
+  return restart
+    ? { status: "restart", reason: restart, missing: [] }
+    : { status: "now", reason: null, missing: [] };
+}
+
+/**
+ * The registry's kons by id. `q`: every word must appear in the id, name, description, category
+ * or keywords.
+ */
 export async function catalog(q?: string): Promise<{
   registry: string;
   serial: number;
   generatedAt: string;
   kons: CatalogKon[];
 }> {
+  const reg = requireRegistry();
   const v = await verifiedIndex();
   const rows = await registryKonRows();
-  const needle = (q ?? "").trim().toLowerCase();
+  // Installed any way (the panel, the CLI, the image), not only from here.
+  const installed = new Map(
+    listInstalledKons().map((k) => [
+      k.id,
+      {
+        version: typeof k.manifest?.version === "string" ? k.manifest.version : null,
+        from: k.source as string,
+      },
+    ])
+  );
+  for (const r of rows)
+    if (r.enabled) installed.set(r.konId, { version: r.version, from: "registry" });
+  const words = (q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const kons: CatalogKon[] = [];
   for (const [id, kon] of Object.entries(v.index.kons)) {
-    if (needle && !id.includes(needle) && !(kon.description ?? "").toLowerCase().includes(needle))
-      continue;
-    const latest =
-      versionsOf(v.index, id).find((x) => !kon.versions[x]?.yanked && !isRevoked(v.index, id, x)) ??
-      null;
+    const latest = latestOf(v.index, id);
+    const listing = latest ? kon.versions[latest]?.listing : undefined;
+    const text = [
+      id,
+      listing?.name,
+      kon.description,
+      listing?.category,
+      ...(listing?.keywords ?? []),
+    ]
+      .join(" ")
+      .toLowerCase();
+    if (!words.every((w) => text.includes(w))) continue;
+    const plan = latest ? withDependencies(v.index, id, installed) : [];
     const keyId = latest ? kon.versions[latest]?.keyId : undefined;
     kons.push({
       id,
+      name: listing?.name ?? null,
+      category: listing?.category ?? null,
+      maturity: listing?.maturity ?? null,
+      icon: listing?.icon ?? null,
+      keywords: listing?.keywords ?? [],
+      brings: plan.filter((x) => x !== id),
+      panel: panelInstall(v.index, plan, reg.hotMount),
+      installedFrom: installed.get(id)?.from ?? null,
       description:
         kon.description ?? (latest ? kon.versions[latest]?.manifest.description : null) ?? null,
       license: kon.license ?? (latest ? kon.versions[latest]?.manifest.license : null) ?? null,
       repository: kon.repository ?? null,
       latest,
       publisher: keyId ? (v.index.publishers[keyId]?.name ?? null) : null,
-      installed: rows.find((r) => r.konId === id && r.enabled)?.version ?? null,
+      installed: installed.has(id) ? (installed.get(id)!.version ?? "?") : null,
       advisories: v.index.advisories.filter((a) => a.kon === id).length,
     });
   }

@@ -36,7 +36,12 @@ import {
 } from "./deferred-kons";
 import { envForTheKon, withHostContext } from "./host-context";
 import { forgetKonHttp, registerKonHttp } from "./kon-http";
-import { mountProblem, plannedMount } from "./kon-registry/checks";
+import {
+  konDependenciesOf,
+  mountProblem,
+  plannedMount,
+  restartReason,
+} from "./kon-registry/checks";
 import { mountedKons, unregisterKonRouter } from "./kon-routes";
 import { runAsKon } from "./queue-kon-access";
 
@@ -50,6 +55,17 @@ interface HotKon {
 const byMount = new Map<string, HotKon>();
 /** Installed but not mountable on this replica (verification, import or mount failed), by kon. */
 const unavailable = new Map<string, { mount: string; reason: string }>();
+
+/**
+ * Installed and switched on, but mounted at the next restart: a kon whose kon.json claims names
+ * settled across all kons at startup, and the kons that need it. By kon.
+ */
+const waiting = new Map<string, { mount: string; reason: string }>();
+
+/** Is this kon installed but waiting for a restart to answer? */
+export function waitsForRestart(konId: string): string | null {
+  return waiting.get(konId)?.reason ?? null;
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- any app: its variables are not ours
 let app: Hono<any> | null = null;
@@ -71,7 +87,9 @@ export function isHotMounted(konId: string): boolean {
 }
 
 /** The kon serving this path: the longest mount that is the path or one of its parents. */
-function match(path: string): HotKon | { id: string; mount: string; reason: string } | null {
+function match(
+  path: string
+): HotKon | { id: string; mount: string; reason: string; restart?: true } | null {
   let best: HotKon | null = null;
   for (const [mount, kon] of byMount) {
     if (
@@ -83,6 +101,9 @@ function match(path: string): HotKon | { id: string; mount: string; reason: stri
   if (best) return best;
   for (const [id, u] of unavailable) {
     if (path === u.mount || path.startsWith(`${u.mount}/`)) return { id, ...u };
+  }
+  for (const [id, w] of waiting) {
+    if (path === w.mount || path.startsWith(`${w.mount}/`)) return { id, ...w, restart: true };
   }
   return null;
 }
@@ -99,6 +120,20 @@ type DispatchContext = {
 export async function dispatchHotKon(c: DispatchContext): Promise<Response> {
   const hit = match(c.req.path);
   if (!hit) return c.notFound();
+  if ("reason" in hit && hit.restart) {
+    // Not a 404 either: the kon is installed, and a restart is all it waits for.
+    return c.json(
+      {
+        error: "Kon starts at the next restart",
+        code: "KITSUDEN_E_UNAVAILABLE",
+        reason: "kon_waits_for_restart",
+        message: `'${hit.id}' is installed and switched on, and starts answering when the API next restarts: ${hit.reason}.`,
+        hint: "Restart the API (a rolling restart is enough).",
+        kon: hit.id,
+      },
+      503
+    );
+  }
   if ("reason" in hit) {
     // Not a 404: the route exists on the other replicas, this one could not mount it.
     return c.json(
@@ -145,6 +180,8 @@ export interface MountResult {
   mounted: boolean;
   mount: string;
   reason?: string;
+  /** Not a failure: the kon is mounted by the next restart (see `waiting`). */
+  waitsForRestart?: true;
 }
 
 /**
@@ -158,6 +195,17 @@ export async function mountHotKon(
 ): Promise<MountResult> {
   const mount = plannedMount(id, manifest);
   if (byMount.get(mount)?.id === id) return { mounted: true, mount };
+  // Before anything of the kon is imported: its claims are settled at startup, so it is not
+  // mounted now. A kon that needs one that waits would find it missing, so it waits too.
+  const waitsOn = konDependenciesOf(manifest).find((dep) => waiting.has(dep));
+  const wait =
+    restartReason(manifest) ??
+    (waitsOn ? `it needs ${waitsOn}, which is mounted at the next restart` : null);
+  if (wait) {
+    waiting.set(id, { mount, reason: wait });
+    unavailable.delete(id);
+    return { mounted: false, mount, reason: wait, waitsForRestart: true };
+  }
   const fail = (reason: string): MountResult => {
     unavailable.set(id, { mount, reason });
     return { mounted: false, mount, reason };
@@ -213,6 +261,7 @@ export function markHotKonUnavailable(id: string, mount: string, reason: string)
 export function unmountHotKon(id: string): void {
   for (const [mount, kon] of byMount) if (kon.id === id) byMount.delete(mount);
   unavailable.delete(id);
+  waiting.delete(id);
   forgetKonHttp(id);
   unregisterKonRouter(id);
   forgetPanelRegistry();
@@ -237,6 +286,7 @@ function forgetPanelRegistry(): void {
 export function forgetHotKons(): void {
   byMount.clear();
   unavailable.clear();
+  waiting.clear();
   registryAtStart = null;
   app = null;
 }
@@ -286,6 +336,7 @@ export async function syncHotKons(): Promise<void> {
     }
     const installed = new Set(rows.map((r) => r.konId));
     for (const kon of [...byMount.values()]) if (!installed.has(kon.id)) unmountHotKon(kon.id);
+    for (const id of [...waiting.keys()]) if (!installed.has(id)) unmountHotKon(id);
     // Removed on another replica: a kon this process loaded at startup keeps its routes until a
     // restart, so its gate is told to answer "removed".
     const { markKonRemoved, invalidateKonActivation } = await import("./kon-activation");
@@ -295,7 +346,7 @@ export async function syncHotKons(): Promise<void> {
     const startup = new Set(getLoadReport().loaded.map((k) => k.replace(/^kon-/, "")));
     let changed = false;
     for (const row of rows) {
-      if (isHotMounted(row.konId) || unavailable.has(row.konId)) continue;
+      if (isHotMounted(row.konId) || unavailable.has(row.konId) || waiting.has(row.konId)) continue;
       if (startup.has(row.konId.replace(/^kon-/, "")) || konRespondsWithoutRestart(row.konId))
         continue;
       const manifest = await readRawManifestOf(row.konId);

@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { konMountPathProblem } from "../installed-kons";
 import { readSqlFile } from "../sql-file";
 
-import { satisfies, validRange } from "./registry-code";
+import { satisfies, sharedNames, thirdPartyNpm, validRange } from "./registry-code";
 
 export interface NpmDependency {
   name: string;
@@ -67,15 +67,14 @@ export function resolvedVersion(name: string, fromDir: string): string | null {
  * means an image build (`@kitsuden/*` are the host's own and always count as present).
  */
 export function npmDependencies(konDir: string): NpmDependency[] {
-  const pkg = json(join(konDir, "package.json"));
-  const deps = {
-    ...((pkg?.dependencies as Record<string, string> | undefined) ?? {}),
-    ...((pkg?.optionalDependencies as Record<string, string> | undefined) ?? {}),
-  };
+  return resolvedNpm(thirdPartyNpm(json(join(konDir, "package.json"))), konDir);
+}
+
+/** Packages `{name: range}` against what resolves from `fromDir` (which need not exist yet). */
+export function resolvedNpm(deps: Record<string, string>, fromDir: string): NpmDependency[] {
   const out: NpmDependency[] = [];
-  for (const [name, range] of Object.entries(deps).sort(([a], [b]) => a.localeCompare(b))) {
-    if (name.startsWith("@kitsuden/")) continue;
-    const found = resolvedVersion(name, konDir);
+  for (const [name, range] of Object.entries(deps)) {
+    const found = resolvedVersion(name, fromDir);
     const ok = Boolean(found) && validRange(range) && satisfies(found!, range);
     out.push({ name, range, found, ok });
   }
@@ -139,37 +138,24 @@ export function migrationProblem(konId: string, konDir: string): string | null {
 }
 
 /**
- * kon.json sections that share names with other kons (event namespaces, former queue names,
- * contracts, former ids). They are settled across every installed kon at startup
- * (lib/kon-declarations.ts); a kon switched on hot would run without its claims until a restart.
+ * Why a kon is mounted at the next restart and not at once, or `null` when it mounts at once: it
+ * claims names that lib/kon-declarations.ts settles across every installed kon at startup.
  */
-const SHARED_NAME_SECTIONS: { key: string; inner?: string[] }[] = [
-  { key: "events", inner: ["namespaces"] },
-  { key: "queues", inner: ["formerNames", "coreQueues"] },
-  { key: "contracts" },
-  { key: "formerIds" },
-];
+export function restartReason(manifest: Record<string, unknown> | null): string | null {
+  return restartReasonFor(sharedNames(manifest));
+}
 
-export function sharedNamesProblem(manifest: Record<string, unknown> | null): string | null {
-  if (!manifest) return null;
-  const claimed: string[] = [];
-  for (const { key, inner } of SHARED_NAME_SECTIONS) {
-    const v = manifest[key];
-    if (v === undefined || v === null) continue;
-    if (!inner) {
-      const empty = Array.isArray(v) ? v.length === 0 : Object.keys(v as object).length === 0;
-      if (!empty) claimed.push(key);
-      continue;
-    }
-    for (const k of inner) {
-      const x = (v as Record<string, unknown>)[k];
-      if (Array.isArray(x) ? x.length > 0 : x !== undefined && x !== null)
-        claimed.push(`${key}.${k}`);
-    }
-  }
+export function restartReasonFor(claimed: string[]): string | null {
   return claimed.length
-    ? `its kon.json claims names shared with other kons (${claimed.join(", ")}), which are settled at startup. Install it with \`kitsuden kon add\` and restart.`
+    ? `its kon.json claims names shared with other kons (${claimed.join(", ")}), which are settled at startup`
     : null;
+}
+
+/** The kons a manifest depends on (`dependencies.kons`, as an array or an `{id: range}` object). */
+export function konDependenciesOf(manifest: Record<string, unknown> | null): string[] {
+  const kons = (manifest?.dependencies as { kons?: unknown } | undefined)?.kons;
+  if (Array.isArray(kons)) return kons.filter((x): x is string => typeof x === "string");
+  return kons && typeof kons === "object" ? Object.keys(kons) : [];
 }
 
 /** Where the kon will answer: `mount.path` of its kon.json, else `/api/custom/<id>` (as at startup). */

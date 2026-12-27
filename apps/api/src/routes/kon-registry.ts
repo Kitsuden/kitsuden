@@ -23,10 +23,16 @@ import {
   ProposalNotAdmitted,
 } from "../lib/approvals";
 import { registerCoreOperations } from "../lib/core-operations";
-import { isHotMounted, takenRoutes } from "../lib/hot-kons";
+import { isHotMounted, takenRoutes, waitsForRestart } from "../lib/hot-kons";
 import { checkRevocations, catalog, konDetail } from "../lib/kon-registry/catalog";
-import { serverRegistry } from "../lib/kon-registry/config";
-import { installPlan, removeRegistryKon, type Who } from "../lib/kon-registry/install";
+import { REGISTRY_SETUP_HINT, serverRegistry } from "../lib/kon-registry/config";
+import {
+  checkedPlan,
+  installPlan,
+  planForApproval,
+  removeRegistryKon,
+  type Who,
+} from "../lib/kon-registry/install";
 import { brokenRegistryKon } from "../lib/kon-registry/materialize";
 import { makePlan, PlanError } from "../lib/kon-registry/plan";
 import { readPlan, registryKonRows, revocations } from "../lib/kon-registry/store";
@@ -138,7 +144,7 @@ export const konRegistryOperations: AnyOperation[] = [
         if (!reg) {
           return {
             configured: false,
-            hint: "Set KITSUDEN_KON_REGISTRY_URL and KITSUDEN_KON_REGISTRY_KEY (docs/kons/one-click-install.md#configuration).",
+            hint: `${REGISTRY_SETUP_HINT}.`,
           };
         }
         return {
@@ -161,7 +167,7 @@ export const konRegistryOperations: AnyOperation[] = [
     route: "/kons",
     summary: "Search the kons of the signed registry",
     description:
-      "Loads and verifies the registry's signed index and lists its kons: latest version, license, publisher, and whether each is installed here. Read only.",
+      "Loads and verifies the registry's signed index and lists its kons: name, category, maturity, latest version, publisher, whether each is installed here, and `panel`: whether it can be installed from here (`now`, `restart`, `needs_image`, `unknown`). `q`: every word must match the id, name, description, category or keywords. Read only.",
     tags: ["kon-registry"],
     input: { query: z.object({ q: z.string().max(200).optional() }) },
     output: { schema: Loose },
@@ -205,7 +211,7 @@ export const konRegistryOperations: AnyOperation[] = [
     route: "/plans",
     summary: "Review a kon before installing it",
     description:
-      "Resolves the kon and the kons it needs, downloads and verifies every package (index signature and serial, size, SHA-256, publisher signature, content hash, manifest), and checks what a panel install needs (npm packages the image has, migrations that can run in one transaction, a free mount). Installs nothing and runs no kon code. The plan is valid for 15 minutes; `installable: false` comes with the reasons.",
+      'Resolves the kon and the kons it needs, downloads and verifies every package (index signature and serial, size, SHA-256, publisher signature, content hash, manifest), and checks what a panel install needs (npm packages the image has, migrations that can run in one transaction, a free mount). Installs nothing and runs no kon code. The plan is valid for 15 minutes; `installable: false` comes with the reasons, and `issues` gives each a `code` and a `remedy` (`image`, `cli`, `restart` or `none`). `activation: "restart"` marks a kon that installs now and answers after the next restart.',
     tags: ["kon-registry"],
     input: {
       body: z
@@ -264,7 +270,7 @@ export const konRegistryOperations: AnyOperation[] = [
     route: "/plans/:id/install",
     summary: "Install a reviewed kon",
     description:
-      "Installs exactly the plan: `accept` must repeat its `<id>@<version>` → SHA-256 map. Verifies every package again, runs every migration in one transaction (a failure leaves the database as it was), then mounts the kon without a restart and switches it on. An agent gets 202 KITSUDEN_E_APPROVAL_REQUIRED: a person approves it, always.",
+      "Installs exactly the plan: `accept` must repeat its `<id>@<version>` → SHA-256 map. Verifies every package again, runs every migration in one transaction (a failure leaves the database as it was), then mounts the kon without a restart and switches it on (`waitsForRestart` when it can only be mounted at the next one). `next` of each kon says where its guide is and which scopes it uses. An agent gets 202 KITSUDEN_E_APPROVAL_REQUIRED: a person approves it, always, even after the plan's 15 minutes (it is then verified again, for the same hashes).",
     tags: ["kon-registry"],
     input: {
       params: ParamId,
@@ -284,6 +290,14 @@ export const konRegistryOperations: AnyOperation[] = [
     handle: async ({ params, body }, { c }) => {
       const id = (params as { id: string }).id;
       const accept = (body as { accept: Record<string, string> }).accept;
+      const approved = Boolean(internalExecutionOf(c)?.approval);
+      if (agentOf(c)?.agentId && !approved) {
+        try {
+          await checkedPlan(id, accept);
+        } catch (err) {
+          return problem(c, err);
+        }
+      }
       const stored = await readPlan(id);
       const held = await heldForApproval(
         c,
@@ -301,13 +315,17 @@ export const konRegistryOperations: AnyOperation[] = [
               keyId: k.keyId,
               diff: k.diffText,
               problems: k.problems,
+              activation: k.activation,
+              restartReason: k.restartReason,
             })) ?? null,
-          expiresAt: stored?.plan.expiresAt ?? null,
         }
       );
       if (held) return held;
       try {
-        return await installPlan(id, accept, whoOf(c));
+        const planId = approved
+          ? await planForApproval(id, accept, whoOf(c), { taken: takenRoutes })
+          : id;
+        return await installPlan(planId, accept, whoOf(c));
       } catch (err) {
         return problem(c, err);
       }
@@ -341,6 +359,7 @@ export const konRegistryOperations: AnyOperation[] = [
           finished: r.enabled,
           mountedHere: isHotMounted(r.konId) || loaded.has(r.konId),
           unavailableHere: brokenRegistryKon(r.konId),
+          waitsForRestart: waitsForRestart(r.konId),
           installedAt: r.installedAt.toISOString(),
         })),
       };
