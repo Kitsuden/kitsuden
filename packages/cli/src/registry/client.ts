@@ -27,6 +27,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { isAbsolute, join, resolve } from "node:path";
 
 import { validateManifest, type NormalizedManifest } from "./manifest.js";
+import { isOfficialRegistryName, officialRegistry } from "./official.js";
 import { permissionsDiff, type PermissionsDiff } from "./permissions.js";
 import { readLock, resolver, type Blocking, type Choice, type LockInput } from "./resolver.js";
 import { keyIdOf, readPublicKey } from "./signature.js";
@@ -103,6 +104,14 @@ export function chooseRecord(
     );
   }
   const r = conf.registries[request];
+  // `official` names the official registry even when no file lists it (official.ts).
+  if (!r && isOfficialRegistryName(request)) {
+    const official = officialRegistry(
+      keyText(o.registryKey || process.env.KITSUDEN_KON_REGISTRY_KEY, root)
+    );
+    if (official.key) readPublicKey(official.key);
+    return { name: official.name, url: official.url, key: official.key };
+  }
   const url = r
     ? /^[a-z]+:\/\//i.test(r.url) || isAbsolute(r.url)
       ? r.url

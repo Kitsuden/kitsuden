@@ -85,7 +85,14 @@ function write(path: string, content: string | object) {
 /** A kon folder: kon.json, index.js (a kon definition) and its migrations. */
 function makeKon(
   id: string,
-  o: { sql?: string; tables?: string[]; npm?: Record<string, string>; rateLimit?: number } = {}
+  o: {
+    sql?: string;
+    tables?: string[];
+    npm?: Record<string, string>;
+    rateLimit?: number;
+    /** More kon.json fields (claims, kon dependencies). */
+    manifest?: Record<string, unknown>;
+  } = {}
 ) {
   const dir = join(base, "src", id);
   const bare = id.replace(/^kon-/, "");
@@ -102,6 +109,7 @@ function makeKon(
     permissions: { scopes: [], hosts: [], sensitive: [] },
     tables: o.tables ?? [],
     mount: { path: `/api/${bare}` },
+    ...(o.manifest ?? {}),
   });
   write(join(dir, "package.json"), {
     name: `@test/${id}`,
@@ -174,6 +182,10 @@ beforeAll(async () => {
     makeKon("kon-concurrent", { sql: "CREATE INDEX CONCURRENTLY x ON hello_notes (body);" })
   );
 
+  // Names settled at startup, and a kon that needs that one: installed, mounted at the restart.
+  publishKon(makeKon("kon-claims", { manifest: { formerIds: ["kon-old-claims"] } }));
+  publishKon(makeKon("kon-needs-claims", { manifest: { dependencies: { kons: ["kon-claims"] } } }));
+
   process.env.KITSUDEN_KON_REGISTRY_URL = pathToFileURL(join(registryDir, "index.json")).href;
   process.env.KITSUDEN_KON_REGISTRY_KEY = registryKeys.publicKey;
   process.env.KITSUDEN_KON_REGISTRY_NAME = "test";
@@ -242,6 +254,42 @@ describe("plan", () => {
     expect(p.problems.join("\n")).toMatch(/CONCURRENTLY/i);
   });
 
+  it("gives every refusal a code and a remedy a program can act on", async () => {
+    const npm = await plan.makePlan({ kon: "kon-needs-npm" }, "admin-1", { taken: () => [] });
+    expect(npm.issues).toEqual([
+      expect.objectContaining({
+        kon: "kon-needs-npm",
+        code: "npm_missing",
+        remedy: "image",
+        detail: ["left-pad-that-does-not-exist@^1.0.0"],
+      }),
+    ]);
+    const sql = await plan.makePlan({ kon: "kon-concurrent" }, "admin-1", { taken: () => [] });
+    expect(sql.issues.map((i) => [i.code, i.remedy])).toEqual([
+      ["migration_not_transactional", "cli"],
+    ]);
+    const mount = await plan.makePlan({ kon: "kon-hello" }, "admin-1", {
+      taken: () => ["/api/hello"],
+    });
+    expect(mount.issues.map((i) => i.code)).toEqual(["mount_taken"]);
+    const fine = await plan.makePlan({ kon: "kon-hello" }, "admin-1", { taken: () => [] });
+    expect(fine.issues).toEqual([]);
+    expect(fine.requiresRestart).toBe(false);
+    expect(fine.kons[0]!.activation).toBe("now");
+  });
+
+  it("plans a kon with names settled at startup for the next restart, and what needs it too", async () => {
+    const p = await plan.makePlan({ kon: "kon-needs-claims" }, "admin-1", { taken: () => [] });
+    expect(p.installable).toBe(true);
+    expect(p.requiresRestart).toBe(true);
+    expect(p.kons.map((k) => [k.id, k.activation])).toEqual([
+      ["kon-claims", "restart"],
+      ["kon-needs-claims", "restart"],
+    ]);
+    expect(p.kons[0]!.restartReason).toMatch(/formerIds/);
+    expect(p.kons[1]!.restartReason).toMatch(/kon-claims/);
+  });
+
   it("refuses a mount another route already serves", async () => {
     const p = await plan.makePlan({ kon: "kon-hello" }, "admin-1", {
       taken: () => ["/api/hello"],
@@ -273,6 +321,9 @@ describe("plan", () => {
       });
       expect(p.installable).toBe(false);
       expect(p.problems.join("\n")).toMatch(/removed while the API was running.*Restart the API/);
+      expect(p.issues).toEqual([
+        expect.objectContaining({ code: "removed_until_restart", remedy: "restart" }),
+      ]);
       expect(p.problems.join("\n")).not.toMatch(/overlaps/);
     } finally {
       activation.markKonRemoved("kon-hello", false);
@@ -401,7 +452,8 @@ describe("remove", () => {
 });
 
 describe("an agent", () => {
-  it("gets a proposal for an install, even with approvals switched off", async () => {
+  /** Calls install-kon-plan as an agent; returns what the API answered. */
+  async function asAgent(planId: string, accept: Record<string, string>) {
     const { konRegistryOperations } = await import("../../apps/api/src/routes/kon-registry");
     const op = konRegistryOperations.find((o) => o.id === "install-kon-plan")!;
     const vars: Record<string, unknown> = {
@@ -412,23 +464,160 @@ describe("an agent", () => {
     const c = {
       get: (k: string) => vars[k],
       env: {},
-      req: { method: "POST", path: "/api/kon-registry/plans/x/install", header: () => undefined },
+      req: {
+        method: "POST",
+        path: `/api/kon-registry/plans/${planId}/install`,
+        header: () => undefined,
+      },
       json: (body: unknown, status = 200) => {
         answered = { body, status };
         return new Response(JSON.stringify(body), { status });
       },
+      body: (body: unknown, status = 200) => {
+        answered = { body, status };
+        return new Response(String(body), { status });
+      },
     };
-    await (op as unknown as { handle: (i: unknown, x: unknown) => Promise<unknown> }).handle(
-      { params: { id: "x" }, body: { accept: {} } },
-      { c }
-    );
+    const returned = await (
+      op as unknown as { handle: (i: unknown, x: unknown) => Promise<unknown> }
+    )
+      .handle({ params: { id: planId }, body: { accept } }, { c })
+      .catch((err: unknown) => err);
+    return { answered: answered as { body: unknown; status: number } | null, returned };
+  }
+
+  it("gets a proposal for an install, even with approvals switched off", async () => {
+    const p = await plan.makePlan({ kon: "kon-hello" }, "agent-1", { taken: () => [] });
+    const { answered } = await asAgent(p.id, p.accept);
     expect(answered).toMatchObject({ status: 202, body: { code: "KITSUDEN_E_APPROVAL_REQUIRED" } });
     expect(proposals).toHaveLength(1);
     expect(proposals[0]).toMatchObject({ reason: "sensitive", operationId: "install-kon-plan" });
   });
 
+  it("nobody is asked to approve what could not be installed", async () => {
+    const before = proposals.length;
+    const p = await plan.makePlan({ kon: "kon-needs-npm" }, "agent-1", { taken: () => [] });
+    await asAgent(p.id, p.accept); // not installable
+    await asAgent("00000000-0000-4000-8000-000000000000", {}); // no such plan
+    expect(proposals).toHaveLength(before);
+  });
+
+  describe("approved after the plan's 15 minutes", () => {
+    const expire = (id: string) =>
+      pg.query(
+        `UPDATE kon_install_plans SET expires_at = now() - interval '1 hour',
+           plan = jsonb_set(plan, '{expiresAt}', to_jsonb('2020-01-01T00:00:00.000Z'::text)) WHERE id = $1`,
+        [id]
+      );
+
+    it("is verified again and keeps the approved hashes", async () => {
+      const p = await plan.makePlan({ kon: "kon-hello" }, "agent-1", { taken: () => [] });
+      await expire(p.id);
+      await expect(install.installPlan(p.id, p.accept, who)).rejects.toMatchObject({
+        reason: "plan_expired",
+      });
+      const id = await install.planForApproval(p.id, p.accept, who, { taken: () => [] });
+      expect(id).not.toBe(p.id);
+      expect((await store.readPlan(id))!.plan.accept).toEqual(p.accept);
+    });
+
+    it("does not cover a version yanked meanwhile", async () => {
+      const p = await plan.makePlan({ kon: "kon-hello" }, "agent-1", { taken: () => [] });
+      await expire(p.id);
+      const yank = (undo: boolean) =>
+        pub.withdraw({
+          registryDir,
+          recordKey: sig.readSecretKey(registryKeys.secretKey),
+          id: "kon-hello",
+          version: "1.0.0",
+          undo,
+        });
+      yank(false);
+      try {
+        await expect(
+          install.planForApproval(p.id, p.accept, who, { taken: () => [] })
+        ).rejects.toThrow();
+      } finally {
+        yank(true);
+      }
+    });
+  });
+
   it("a person asking about a plan that does not exist gets 404, not 500", async () => {
     expect(await store.readPlan("not-a-uuid")).toBeNull();
     await expect(install.installPlan("not-a-uuid", {}, who)).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe("the catalog", () => {
+  it("says, before any download, what installs from here and why not", async () => {
+    const { catalog } = await import("../../apps/api/src/lib/kon-registry/catalog");
+    const { kons } = await catalog();
+    const of = (id: string) => kons.find((k) => k.id === id)!;
+    expect(of("kon-hello")).toMatchObject({ name: "Kon hello", panel: { status: "now" } });
+    expect(of("kon-needs-npm").panel).toMatchObject({
+      status: "needs_image",
+      missing: ["left-pad-that-does-not-exist@^1.0.0"],
+    });
+    expect(of("kon-claims").panel.status).toBe("restart");
+    // What it brings along counts too.
+    expect(of("kon-needs-claims")).toMatchObject({
+      brings: ["kon-claims"],
+      panel: { status: "restart" },
+    });
+  });
+
+  it("finds a kon when every word matches somewhere", async () => {
+    const { catalog } = await import("../../apps/api/src/lib/kon-registry/catalog");
+    expect((await catalog("test hello")).kons.map((k) => k.id)).toEqual(["kon-hello"]);
+    expect((await catalog("hello nothing-like-it")).kons).toEqual([]);
+  });
+});
+
+describe("a kon that waits for a restart", () => {
+  it("is installed and switched on, and says a restart is all it waits for", async () => {
+    const p = await plan.makePlan({ kon: "kon-needs-claims" }, "admin-1", { taken: () => [] });
+    const r = await install.installPlan(p.id, p.accept, who);
+    expect(r.requiresRestart).toBe(true);
+    expect(r.kons).toEqual([
+      expect.objectContaining({
+        id: "kon-claims",
+        mounted: false,
+        enabled: true,
+        waitsForRestart: true,
+      }),
+      expect.objectContaining({
+        id: "kon-needs-claims",
+        mounted: false,
+        enabled: true,
+        waitsForRestart: true,
+      }),
+    ]);
+    const rows = await store.registryKonRows();
+    expect(rows.filter((x) => x.konId.includes("claims")).every((x) => x.enabled)).toBe(true);
+    const on = await pg.query<{ key: string; enabled: boolean }>(
+      `SELECT key, enabled FROM modules WHERE key IN ('kon-claims', 'kon-needs-claims') ORDER BY key`
+    );
+    expect(on.rows).toEqual([
+      { key: "kon-claims", enabled: true },
+      { key: "kon-needs-claims", enabled: true },
+    ]);
+    expect(hot.waitsForRestart("kon-claims")).toMatch(/formerIds/);
+    expect(hot.isHotMounted("kon-claims")).toBe(false);
+
+    // Not a 404 (the kon IS installed) and not a failure of this server.
+    const res = await app.request("/api/claims");
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ reason: "kon_waits_for_restart", kon: "kon-claims" });
+  });
+
+  it("another replica leaves it waiting too, and removing it frees the path", async () => {
+    await hot.syncHotKons();
+    expect(hot.isHotMounted("kon-claims")).toBe(false);
+    expect(hot.waitsForRestart("kon-needs-claims")).toMatch(/kon-claims/);
+    await install.removeRegistryKon("kon-needs-claims", who);
+    await install.removeRegistryKon("kon-claims", who);
+    expect(hot.waitsForRestart("kon-claims")).toBeNull();
+    expect((await app.request("/api/claims")).status).toBe(404);
   });
 });

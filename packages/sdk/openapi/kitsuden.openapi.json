@@ -25578,7 +25578,7 @@
       "get": {
         "operationId": "registry.list-registry-kons",
         "summary": "Search the kons of the signed registry",
-        "description": "Loads and verifies the registry's signed index and lists its kons: latest version, license, publisher, and whether each is installed here. Read only.",
+        "description": "Loads and verifies the registry's signed index and lists its kons: name, category, maturity, latest version, publisher, whether each is installed here, and `panel`: whether it can be installed from here (`now`, `restart`, `needs_image`, `unknown`). `q`: every word must match the id, name, description, category or keywords. Read only.",
         "tags": [
           "kon-registry",
           "kon-registry"
@@ -25917,7 +25917,7 @@
       "post": {
         "operationId": "registry.plan-kon-install",
         "summary": "Review a kon before installing it",
-        "description": "Resolves the kon and the kons it needs, downloads and verifies every package (index signature and serial, size, SHA-256, publisher signature, content hash, manifest), and checks what a panel install needs (npm packages the image has, migrations that can run in one transaction, a free mount). Installs nothing and runs no kon code. The plan is valid for 15 minutes; `installable: false` comes with the reasons.",
+        "description": "Resolves the kon and the kons it needs, downloads and verifies every package (index signature and serial, size, SHA-256, publisher signature, content hash, manifest), and checks what a panel install needs (npm packages the image has, migrations that can run in one transaction, a free mount). Installs nothing and runs no kon code. The plan is valid for 15 minutes; `installable: false` comes with the reasons, and `issues` gives each a `code` and a `remedy` (`image`, `cli`, `restart` or `none`). `activation: \"restart\"` marks a kon that installs now and answers after the next restart.",
         "tags": [
           "kon-registry",
           "kon-registry"
@@ -26286,7 +26286,7 @@
       "post": {
         "operationId": "registry.install-kon-plan",
         "summary": "Install a reviewed kon",
-        "description": "Installs exactly the plan: `accept` must repeat its `<id>@<version>` → SHA-256 map. Verifies every package again, runs every migration in one transaction (a failure leaves the database as it was), then mounts the kon without a restart and switches it on. An agent gets 202 KITSUDEN_E_APPROVAL_REQUIRED: a person approves it, always.",
+        "description": "Installs exactly the plan: `accept` must repeat its `<id>@<version>` → SHA-256 map. Verifies every package again, runs every migration in one transaction (a failure leaves the database as it was), then mounts the kon without a restart and switches it on (`waitsForRestart` when it can only be mounted at the next one). `next` of each kon says where its guide is and which scopes it uses. An agent gets 202 KITSUDEN_E_APPROVAL_REQUIRED: a person approves it, always, even after the plan's 15 minutes (it is then verified again, for the same hashes).",
         "tags": [
           "kon-registry",
           "kon-registry"

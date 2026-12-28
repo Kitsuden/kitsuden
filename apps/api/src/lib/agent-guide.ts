@@ -83,8 +83,9 @@ function building(baseUrl: string): string {
 
 - **First: a kon that already does it.** The kons mounted here are listed below. Others exist:
   \`kitsuden kon search <words>\` searches the kon catalog (\`${KON_CATALOG_URL}\`, then
-  \`catalog/<id>.json\` beside it for one kon's operations). Propose installing (\`kitsuden kon add
-  <id>\`) or extending one before building a new one, unless the person says to build it anyway.
+  \`catalog/<id>.json\` beside it for one kon's operations). Propose installing or extending one
+  before building a new one, unless the person says to build it anyway. Install through this API
+  when it has a kon registry (the recipe below); otherwise with \`kitsuden kon add <id>\`.
 - **No code: a dataset.** For records with fields (a catalog, a log, form answers), create a
   dataset: MCP \`kitsuden_create_dataset\` (scope \`mcp:admin\`) or \`POST ${baseUrl}/data-sets\`
   (admin or editor). Its rows are read and written through \`${baseUrl}/items/<slug>\` or the
@@ -120,6 +121,25 @@ function recipes(baseUrl: string): string {
 4. \`GET ${baseUrl}/llms.txt?kon=<name>\` now lists \`GET|POST /api/<name>\` and
    \`GET|PATCH|DELETE /api/<name>/:id\`; over MCP they are \`<name>__list\`, \`<name>__create\`…,
    with scopes \`kon:<name>:<operation>\`.
+
+### Install a kon that already exists
+
+You plan and propose; a person approves. It needs a key of an administrator's agent (\`admin\`).
+
+1. \`GET ${baseUrl}/kon-registry\`: with \`configured: false\`, tell the person its \`hint\` and offer
+   \`kitsuden kon add <id>\` instead.
+2. \`GET ${baseUrl}/kon-registry/kons?q=<words>\`: \`panel.status\` says if it installs from here
+   (\`now\`, or \`restart\`: it answers after the next restart). \`needs_image\` lists the npm packages
+   the image lacks: a person rebuilds it.
+3. \`POST ${baseUrl}/kon-registry/plans\` \`{ "kon": "<id>" }\`: downloads and verifies, installs
+   nothing. With \`installable: false\`, act on each \`issues[].remedy\` (\`image\`, \`cli\`, \`restart\`, \`none\`)
+   and stop. Tell the person what the plan says it may do (\`diffText\`).
+4. \`POST ${baseUrl}/kon-registry/plans/<plan>/install\` \`{ "accept": <the plan's accept> }\`: always
+   \`202 KITSUDEN_E_APPROVAL_REQUIRED\`. Say it waits for approval; do not send it again. The
+   approval still works after the plan's 15 minutes.
+5. \`GET ${baseUrl}/proposals/<id>\`: once it ran, its result has \`kons[].next\`: read
+   \`next.guide\` for the new routes and tools. Your key does not gain \`next.scopes\` by itself: ask
+   the person to grant the ones you need.
 
 ### A sensitive write that needs a human
 

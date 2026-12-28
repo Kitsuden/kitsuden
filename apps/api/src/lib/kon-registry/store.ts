@@ -201,13 +201,14 @@ export async function takePlan(id: string): Promise<boolean> {
 }
 
 /**
- * Deletes expired plans and the packages nothing refers to any more (no install record, no
+ * Deletes plans that expired a month ago (an expired plan is what an approved proposal is made
+ * again from, and a proposal may wait days: `planForApproval`) and the packages nothing refers to any more (no install record, no
  * plan that is still valid). Returns how many packages went.
  */
 export async function sweep(): Promise<number> {
   await db
     .delete(konInstallPlans)
-    .where(sql`${konInstallPlans.expiresAt} < now() - interval '1 day'`);
+    .where(sql`${konInstallPlans.expiresAt} < now() - interval '31 days'`);
   const gone = await db.execute(sql`
     DELETE FROM kon_packages p
      WHERE p.created_at < now() - interval '1 hour'

@@ -263,7 +263,7 @@ class RegistryApi(KonApi):
     def install_kon_plan(self, *, id: Union[str, int], body: InstallKonPlanBody, request_options: Optional[RequestOptions] = None) -> Outcome[InstallKonPlanResult]:
         """Install a reviewed kon
 
-        Installs exactly the plan: `accept` must repeat its `<id>@<version>` → SHA-256 map. Verifies every package again, runs every migration in one transaction (a failure leaves the database as it was), then mounts the kon without a restart and switches it on. An agent gets 202 KITSUDEN_E_APPROVAL_REQUIRED: a person approves it, always.
+        Installs exactly the plan: `accept` must repeat its `<id>@<version>` → SHA-256 map. Verifies every package again, runs every migration in one transaction (a failure leaves the database as it was), then mounts the kon without a restart and switches it on (`waitsForRestart` when it can only be mounted at the next one). `next` of each kon says where its guide is and which scopes it uses. An agent gets 202 KITSUDEN_E_APPROVAL_REQUIRED: a person approves it, always, even after the plan's 15 minutes (it is then verified again, for the same hashes).
 
         REST: `POST /api/kon-registry/plans/{id}/install` · scope `kon:registry:install-kon-plan`
         not idempotent (an Idempotency-Key is sent automatically) · sensitive: may come back as a proposal pending human approval · MCP tool `registry__install-kon-plan`
@@ -288,7 +288,7 @@ class RegistryApi(KonApi):
     def list_registry_kons(self, *, q: Optional[Union[str, int]] = None, request_options: Optional[RequestOptions] = None) -> Outcome[ListRegistryKonsResult]:
         """Search the kons of the signed registry
 
-        Loads and verifies the registry's signed index and lists its kons: latest version, license, publisher, and whether each is installed here. Read only.
+        Loads and verifies the registry's signed index and lists its kons: name, category, maturity, latest version, publisher, whether each is installed here, and `panel`: whether it can be installed from here (`now`, `restart`, `needs_image`, `unknown`). `q`: every word must match the id, name, description, category or keywords. Read only.
 
         REST: `GET /api/kon-registry/kons` · scope `kon:registry:list-registry-kons`
         idempotent (safe to retry) · MCP tool `registry__list-registry-kons`
@@ -299,7 +299,7 @@ class RegistryApi(KonApi):
     def plan_kon_install(self, *, body: PlanKonInstallBody, request_options: Optional[RequestOptions] = None) -> Outcome[PlanKonInstallResult]:
         """Review a kon before installing it
 
-        Resolves the kon and the kons it needs, downloads and verifies every package (index signature and serial, size, SHA-256, publisher signature, content hash, manifest), and checks what a panel install needs (npm packages the image has, migrations that can run in one transaction, a free mount). Installs nothing and runs no kon code. The plan is valid for 15 minutes; `installable: false` comes with the reasons.
+        Resolves the kon and the kons it needs, downloads and verifies every package (index signature and serial, size, SHA-256, publisher signature, content hash, manifest), and checks what a panel install needs (npm packages the image has, migrations that can run in one transaction, a free mount). Installs nothing and runs no kon code. The plan is valid for 15 minutes; `installable: false` comes with the reasons, and `issues` gives each a `code` and a `remedy` (`image`, `cli`, `restart` or `none`). `activation: "restart"` marks a kon that installs now and answers after the next restart.
 
         REST: `POST /api/kon-registry/plans` · scope `kon:registry:plan-kon-install`
         not idempotent (an Idempotency-Key is sent automatically) · MCP tool `registry__plan-kon-install`
@@ -383,7 +383,7 @@ class AsyncRegistryApi(AsyncKonApi):
     async def install_kon_plan(self, *, id: Union[str, int], body: InstallKonPlanBody, request_options: Optional[RequestOptions] = None) -> Outcome[InstallKonPlanResult]:
         """Install a reviewed kon
 
-        Installs exactly the plan: `accept` must repeat its `<id>@<version>` → SHA-256 map. Verifies every package again, runs every migration in one transaction (a failure leaves the database as it was), then mounts the kon without a restart and switches it on. An agent gets 202 KITSUDEN_E_APPROVAL_REQUIRED: a person approves it, always.
+        Installs exactly the plan: `accept` must repeat its `<id>@<version>` → SHA-256 map. Verifies every package again, runs every migration in one transaction (a failure leaves the database as it was), then mounts the kon without a restart and switches it on (`waitsForRestart` when it can only be mounted at the next one). `next` of each kon says where its guide is and which scopes it uses. An agent gets 202 KITSUDEN_E_APPROVAL_REQUIRED: a person approves it, always, even after the plan's 15 minutes (it is then verified again, for the same hashes).
 
         REST: `POST /api/kon-registry/plans/{id}/install` · scope `kon:registry:install-kon-plan`
         not idempotent (an Idempotency-Key is sent automatically) · sensitive: may come back as a proposal pending human approval · MCP tool `registry__install-kon-plan`
@@ -408,7 +408,7 @@ class AsyncRegistryApi(AsyncKonApi):
     async def list_registry_kons(self, *, q: Optional[Union[str, int]] = None, request_options: Optional[RequestOptions] = None) -> Outcome[ListRegistryKonsResult]:
         """Search the kons of the signed registry
 
-        Loads and verifies the registry's signed index and lists its kons: latest version, license, publisher, and whether each is installed here. Read only.
+        Loads and verifies the registry's signed index and lists its kons: name, category, maturity, latest version, publisher, whether each is installed here, and `panel`: whether it can be installed from here (`now`, `restart`, `needs_image`, `unknown`). `q`: every word must match the id, name, description, category or keywords. Read only.
 
         REST: `GET /api/kon-registry/kons` · scope `kon:registry:list-registry-kons`
         idempotent (safe to retry) · MCP tool `registry__list-registry-kons`
@@ -419,7 +419,7 @@ class AsyncRegistryApi(AsyncKonApi):
     async def plan_kon_install(self, *, body: PlanKonInstallBody, request_options: Optional[RequestOptions] = None) -> Outcome[PlanKonInstallResult]:
         """Review a kon before installing it
 
-        Resolves the kon and the kons it needs, downloads and verifies every package (index signature and serial, size, SHA-256, publisher signature, content hash, manifest), and checks what a panel install needs (npm packages the image has, migrations that can run in one transaction, a free mount). Installs nothing and runs no kon code. The plan is valid for 15 minutes; `installable: false` comes with the reasons.
+        Resolves the kon and the kons it needs, downloads and verifies every package (index signature and serial, size, SHA-256, publisher signature, content hash, manifest), and checks what a panel install needs (npm packages the image has, migrations that can run in one transaction, a free mount). Installs nothing and runs no kon code. The plan is valid for 15 minutes; `installable: false` comes with the reasons, and `issues` gives each a `code` and a `remedy` (`image`, `cli`, `restart` or `none`). `activation: "restart"` marks a kon that installs now and answers after the next restart.
 
         REST: `POST /api/kon-registry/plans` · scope `kon:registry:plan-kon-install`
         not idempotent (an Idempotency-Key is sent automatically) · MCP tool `registry__plan-kon-install`

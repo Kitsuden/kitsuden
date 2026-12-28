@@ -40,7 +40,7 @@ import { logger } from "../logger";
 import { konMigrationFiles, migrationProblem } from "./checks";
 import { materializeRegistryKons, verifyStored } from "./materialize";
 import { konDir, konsDir, stagingRoot } from "./places";
-import { PlanError, requireRegistry } from "./plan";
+import { makePlan, PlanError, requireRegistry, type PlanOptions } from "./plan";
 import type { InstallPlan, PlannedKon } from "./plan-types";
 import { extract } from "./registry-code";
 import { readPlan, registryKonRows, storedPackage, takePlan } from "./store";
@@ -51,7 +51,10 @@ export interface InstalledResult {
   mount: string;
   mounted: boolean;
   enabled: boolean;
+  /** Switched on and waiting for a restart to answer: not a failure. */
+  waitsForRestart?: true;
   reason?: string;
+  next: NextSteps;
 }
 
 export interface InstallResult {
@@ -100,12 +103,65 @@ async function audit(
   }
 }
 
-/** Carries out a reviewed plan. Throws a PlanError with the status to answer. */
-export async function installPlan(
+/**
+ * The plan an APPROVED proposal carries out. A person may approve hours after the agent planned,
+ * and the plan's 15 minutes are there so the registry is asked again before an install, not to
+ * race the reviewer. So an expired plan is made again, for the same versions: the index and every
+ * package are verified anew (a version yanked or revoked meanwhile is refused), and it is used
+ * only if its hashes are exactly the approved ones. Returns the id of the plan to install.
+ */
+export async function planForApproval(
   planId: string,
   accept: unknown,
-  who: Who
-): Promise<InstallResult> {
+  who: Who,
+  options: PlanOptions = {}
+): Promise<string> {
+  const stored = await readPlan(planId);
+  // Unknown, used, still valid, or not what was approved: the install itself says so.
+  if (!stored || stored.usedAt || Date.parse(stored.plan.expiresAt) > Date.now()) return planId;
+  if (!acceptMatches(stored.plan, accept)) return planId;
+  const direct = stored.plan.kons.find((k) => k.direct);
+  if (!direct) return planId;
+  const fresh = await makePlan({ kon: direct.id, range: direct.version }, who.userId, options);
+  if (!acceptMatches(fresh, accept)) {
+    throw new PlanError(
+      "What this kon would install changed since the proposal was made, so the approval does not cover it.",
+      409,
+      "KITSUDEN_E_CONFLICT",
+      "Plan it again and propose the new plan.",
+      "plan_mismatch"
+    );
+  }
+  return fresh.id;
+}
+
+/** What to do with a kon just installed: for the person who installed it, and for an agent. */
+export interface NextSteps {
+  /** This kon's part of the agent guide: its routes, MCP tools and scopes. */
+  guide: string;
+  /** Scopes its operations use. A key has them only when a person grants them. */
+  scopes: string[];
+  /** Its settings (`konConfigSchema` in kon.json), to fill in from Kons in the panel. */
+  settings: string[];
+  repository: string | null;
+}
+
+function nextSteps(k: PlannedKon, manifest: Record<string, unknown> | null): NextSteps {
+  const settings = manifest?.konConfigSchema;
+  return {
+    guide: `/llms.txt?kon=${k.id.replace(/^kon-/, "")}`,
+    scopes: (k.permissions?.scopes ?? []).filter((s) => !s.startsWith("!")),
+    settings: settings && typeof settings === "object" ? Object.keys(settings) : [],
+    repository: k.repository?.url ?? null,
+  };
+}
+
+/**
+ * The plan, if it can be installed now with these hashes; a PlanError with the reason if not. An
+ * agent's request passes it BEFORE it becomes a proposal: a person is never asked to approve
+ * something that could not be installed.
+ */
+export async function checkedPlan(planId: string, accept: unknown): Promise<InstallPlan> {
   const reg = requireRegistry();
   const stored = await readPlan(planId);
   if (!stored) throw new PlanError(`No install plan ${planId}.`, 404, "KITSUDEN_E_NOT_FOUND");
@@ -155,6 +211,17 @@ export async function installPlan(
       "plan_mismatch"
     );
   }
+  return plan;
+}
+
+/** Carries out a reviewed plan. Throws a PlanError with the status to answer. */
+export async function installPlan(
+  planId: string,
+  accept: unknown,
+  who: Who
+): Promise<InstallResult> {
+  const plan = await checkedPlan(planId, accept);
+  const reg = requireRegistry();
 
   // 2. Verify every package again and unpack it into a staging folder.
   const staging = join(stagingRoot(), `install-${randomBytes(6).toString("hex")}`);
@@ -295,12 +362,30 @@ export async function installPlan(
           mount: k.mount,
           mounted: false,
           enabled: true,
+          waitsForRestart: true,
+          next: nextSteps(k, raw),
           reason: "KITSUDEN_KON_HOT_MOUNT=false: it is mounted at the next restart",
         });
         requiresRestart = true;
         continue;
       }
       const m = await mountHotKon(k.id, dir, raw);
+      if (m.waitsForRestart) {
+        // Installed and switched on; the next (rolling) restart loads it with its claims settled.
+        await db.update(modules).set({ enabled: true }).where(eq(modules.key, k.id));
+        results.push({
+          id: k.id,
+          version: k.version,
+          mount: m.mount,
+          mounted: false,
+          enabled: true,
+          waitsForRestart: true,
+          next: nextSteps(k, raw),
+          reason: `it is mounted at the next restart: ${m.reason}`,
+        });
+        requiresRestart = true;
+        continue;
+      }
       if (m.mounted) {
         await db.update(modules).set({ enabled: true }).where(eq(modules.key, k.id));
       } else if (m.reason !== "the kon exposes no API routes") {
@@ -315,6 +400,7 @@ export async function installPlan(
         mount: m.mount,
         mounted: m.mounted,
         enabled: m.mounted || m.reason === "the kon exposes no API routes",
+        next: nextSteps(k, raw),
         ...(m.reason ? { reason: m.reason } : {}),
       });
     }

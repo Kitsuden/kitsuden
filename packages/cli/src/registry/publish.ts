@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { dirManifest } from "./client.js";
+import { listingOf } from "./listing.js";
 import { CORE_KONS, type NormalizedManifest } from "./manifest.js";
 import { parse, validRange } from "./semver.js";
 import {
@@ -27,7 +28,14 @@ import {
   verifySignature,
   type SecretKey,
 } from "./signature.js";
-import { packFiles, filesToPackage, filesFingerprint, readPackage, sha256 } from "./tar.js";
+import {
+  packFiles,
+  filesToPackage,
+  filesFingerprint,
+  readPackage,
+  sha256,
+  type PackageFile,
+} from "./tar.js";
 
 import {
   RecordError,
@@ -86,6 +94,12 @@ export interface PublishOptions {
   /** Let the registry key holder add this publisher as a new owner of an existing kon. */
   addOwner?: boolean;
   dryRun?: boolean;
+}
+
+/** A JSON file at the root of the package, or `null` (the manifest was validated before). */
+function packagedJson(files: PackageFile[], path: string): Record<string, unknown> | null {
+  const file = files.find((f) => f.path === path);
+  return file ? (JSON.parse(file.data.toString("utf8")) as Record<string, unknown>) : null;
 }
 
 /** Pack, sign and add one kon folder to the registry. */
@@ -169,6 +183,7 @@ export function publish(o: PublishOptions): PublishResult {
     contentHash,
     keyId,
     manifest: m,
+    listing: listingOf(m.id, packagedJson(files, "kon.json"), packagedJson(files, "package.json")),
     publishedAt: new Date().toISOString(),
     yanked: false,
     yankReason: null,

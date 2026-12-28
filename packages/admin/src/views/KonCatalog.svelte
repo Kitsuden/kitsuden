@@ -2,11 +2,14 @@
   Kons → Catalog: install a kon from the signed registry, in one click, after reviewing it
   (docs/kons/one-click-install.md). Administrators only; the API checks it too.
 
-    1. search the registry (its index is verified on every load);
+    1. browse the registry (its index is verified on every load): search and filter here, with
+       each card saying whether the kon installs from this panel BEFORE anything is downloaded;
     2. Review → the API downloads and verifies the package and what it needs, runs nothing, and
        answers a PLAN: what each kon may do (the permission diff), its tables and migrations, its
        npm packages, its mount, and why it cannot be installed from here, if so;
-    3. Install sends the plan's hashes back: what installs is exactly what was reviewed.
+    3. Install sends the plan's hashes back: what installs is exactly what was reviewed;
+    4. what is left to do stays on screen until closed: the settings, the scopes to grant, or the
+       restart a kon waits for.
 
   The kons installed from here are listed with Remove (their tables stay). A version the registry
   revokes later is flagged here; it keeps running until someone removes it.
@@ -19,12 +22,14 @@
     CardContent,
     CardFooter,
     Input,
+    Select,
     Sheet,
     Spinner,
     toast,
   } from "tallao";
   import {
     AlertTriangle,
+    CheckCircle2,
     Download,
     PackageSearch,
     RefreshCw,
@@ -34,6 +39,7 @@
   import { onMount } from "svelte";
 
   import { api, type ApiError } from "$lib/api";
+  import KonIcon from "$lib/components/KonIcon.svelte";
   import { confirmDialog } from "$lib/confirm.svelte";
   import { t } from "$lib/i18n";
   import { moduleStore } from "$lib/states/modules.svelte";
@@ -45,8 +51,22 @@
     registry?: { name: string; url: string; keyId: string; hotMount: boolean };
     revoked?: { id: string; version: string; reason: string }[];
   }
+  /** Whether it installs from here, told by the signed index before any download. */
+  interface PanelInstall {
+    status: "now" | "restart" | "needs_image" | "unknown";
+    reason: string | null;
+    missing: string[];
+  }
   interface CatalogKon {
     id: string;
+    name: string | null;
+    category: string | null;
+    maturity: string | null;
+    icon: string | null;
+    keywords: string[];
+    brings: string[];
+    panel: PanelInstall;
+    installedFrom: string | null;
     description: string | null;
     license: string | null;
     latest: string | null;
@@ -76,15 +96,26 @@
     mount: string;
     /** The diff in words, one line each, as the CLI prints it. */
     diffText: string[];
+    permissions: { scopes: string[]; hosts: string[]; sensitive: string[] } | null;
     warnings: string[];
     problems: string[];
+    activation: "now" | "restart";
+    restartReason: string | null;
+  }
+  interface PlanIssue {
+    kon: string;
+    code: string;
+    remedy: "cli" | "image" | "restart" | "none";
+    detail?: string[];
   }
   interface Plan {
     id: string;
     expiresAt: string;
     kons: PlannedKon[];
     installable: boolean;
+    requiresRestart: boolean;
     problems: string[];
+    issues: PlanIssue[];
     warnings: string[];
     accept: Record<string, string>;
   }
@@ -96,9 +127,18 @@
     finished: boolean;
     mountedHere: boolean;
     unavailableHere: string | null;
+    waitsForRestart: string | null;
   }
   interface InstallResult {
-    kons: { id: string; version: string; mounted: boolean; enabled: boolean; reason?: string }[];
+    kons: {
+      id: string;
+      version: string;
+      mounted: boolean;
+      enabled: boolean;
+      waitsForRestart?: true;
+      reason?: string;
+      next: { guide: string; scopes: string[]; settings: string[]; repository: string | null };
+    }[];
     requiresRestart: boolean;
   }
 
@@ -114,6 +154,40 @@
   let installing = $state(false);
   let removing = $state<string | null>(null);
   let checking = $state(false);
+  /** The last install, on screen until closed: what is left to do. */
+  let done = $state<InstallResult | null>(null);
+
+  let category = $state("");
+  let availability = $state("");
+  const categories = $derived(
+    [...new Set(kons.map((k) => k.category).filter((c): c is string => c !== null))].sort()
+  );
+  // The whole index is here already: filtering does not ask the server again.
+  const shown = $derived.by(() => {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return kons.filter((k) => {
+      if (category && k.category !== category) return false;
+      if (availability === "ready" && (k.installed || k.panel.status === "needs_image"))
+        return false;
+      if (availability === "installed" && !k.installed) return false;
+      const text = [k.id, k.name, k.description, k.category, ...k.keywords].join(" ").toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+  });
+  const filtering = $derived(Boolean(query.trim() || category || availability));
+  const clearFilters = () => {
+    query = "";
+    category = "";
+    availability = "";
+  };
+  const categoryLabel = (c: string) => c.charAt(0).toUpperCase() + c.slice(1);
+
+  /** What to build the image with, when npm packages are all that is missing. */
+  const imagePackages = $derived([
+    ...new Set(
+      plan?.issues.filter((i) => i.code === "npm_missing").flatMap((i) => i.detail ?? []) ?? []
+    ),
+  ]);
 
   const messageOf = (err: unknown) => {
     const e = err as ApiError;
@@ -124,13 +198,14 @@
   const revokedOf = (id: string) => info?.revoked?.find((r) => r.id === id) ?? null;
 
   async function load() {
-    loading = true;
+    // Only the first load blanks the view: after an install or a removal the list stays put.
+    loading = info === null;
     loadError = null;
     try {
       info = await api.get<RegistryInfo>("/kon-registry");
       const list = await api.get<{ kons: InstalledKon[] }>("/kon-registry/installed");
       installed = list.kons;
-      if (info.configured) await search();
+      if (info.configured) await loadCatalog();
     } catch (err) {
       loadError = messageOf(err);
     } finally {
@@ -138,10 +213,9 @@
     }
   }
 
-  async function search() {
+  async function loadCatalog() {
     try {
-      const q = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : "";
-      kons = (await api.get<{ kons: CatalogKon[] }>(`/kon-registry/kons${q}`)).kons;
+      kons = (await api.get<{ kons: CatalogKon[] }>("/kon-registry/kons")).kons;
       loadError = null;
     } catch (err) {
       loadError = messageOf(err);
@@ -168,15 +242,7 @@
         accept: plan.accept,
       });
       plan = null;
-      for (const k of r.kons) {
-        if (k.mounted || k.enabled)
-          toast.success(t("konCatalog.installed", { name: `${k.id}@${k.version}` }));
-        else
-          toast.warning(t("konCatalog.installedNotMounted", { name: `${k.id}@${k.version}` }), {
-            description: k.reason ?? "",
-          });
-      }
-      if (r.requiresRestart) toast.info(t("konCatalog.restartNeeded"));
+      done = r;
       await Promise.all([load(), moduleStore.fetchModules()]);
     } catch (err) {
       toast.error(t("konCatalog.installFailed"), { description: messageOf(err) });
@@ -271,6 +337,47 @@
       </div>
     {/if}
 
+    {#if done}
+      <div class="catalog-done" role="status">
+        <CheckCircle2 size={18} aria-hidden="true" />
+        <div>
+          {#each done.kons as k}
+            <h2>
+              {#if !k.enabled}
+                {t("konCatalog.installedNotMounted", { name: `${k.id}@${k.version}` })}
+              {:else if k.waitsForRestart}
+                {t("konCatalog.installedWaits", { name: `${k.id}@${k.version}` })}
+              {:else}
+                {t("konCatalog.installed", { name: `${k.id}@${k.version}` })}
+              {/if}
+            </h2>
+            {#if k.reason && !k.mounted}<p>{k.reason}</p>{/if}
+            <ul>
+              {#if k.next.settings.length}
+                <li>{t("konCatalog.nextSettings", { settings: k.next.settings.join(", ") })}</li>
+              {/if}
+              {#if k.next.scopes.length}
+                <li>
+                  <details>
+                    <summary>{t("konCatalog.nextScopes", { n: k.next.scopes.length })}</summary>
+                    <code class="catalog-scopes">{k.next.scopes.join("\n")}</code>
+                  </details>
+                </li>
+              {/if}
+              <li>{t("konCatalog.nextGuide")} <code>{k.next.guide}</code></li>
+            </ul>
+          {/each}
+          {#if done.requiresRestart}<p><strong>{t("konCatalog.restartNeeded")}</strong></p>{/if}
+          <div class="catalog-actions">
+            <Button size="sm" href="/kons">{t("konCatalog.openKons")}</Button>
+            <Button size="sm" variant="ghost" onclick={() => (done = null)}>
+              {t("common.close")}
+            </Button>
+          </div>
+        </div>
+      </div>
+    {/if}
+
     <!-- Installed from here: empty states stay visible. -->
     <section>
       <div class="catalog-head">
@@ -293,6 +400,10 @@
               {:else if k.unavailableHere}
                 <Badge variant="error" title={k.unavailableHere}>
                   {t("konCatalog.unavailableHere")}
+                </Badge>
+              {:else if k.waitsForRestart}
+                <Badge variant="warning" title={k.waitsForRestart}>
+                  {t("konCatalog.waitsForRestart")}
                 </Badge>
               {:else if revokedOf(k.id)}
                 <Badge variant="error">{t("konCatalog.revoked")}</Badge>
@@ -317,38 +428,75 @@
     <section>
       <div class="catalog-head">
         <h2>{t("konCatalog.registryTitle")}</h2>
-        <Badge variant="secondary">{kons.length}</Badge>
+        <Badge variant="secondary">
+          {filtering ? `${shown.length} / ${kons.length}` : kons.length}
+        </Badge>
       </div>
-      <form
-        class="catalog-search"
-        onsubmit={(e) => {
-          e.preventDefault();
-          void search();
-        }}
-      >
+      <div class="catalog-search" role="search">
         <Input
+          type="search"
           bind:value={query}
           placeholder={t("konCatalog.searchPlaceholder")}
           aria-label={t("konCatalog.searchPlaceholder")}
         />
-        <Button type="submit" variant="ghost">{t("konCatalog.search")}</Button>
-      </form>
+        <Select bind:value={category} aria-label={t("konCatalog.category")}>
+          <option value="">{t("konCatalog.allCategories")}</option>
+          {#each categories as c}<option value={c}>{categoryLabel(c)}</option>{/each}
+        </Select>
+        <Select bind:value={availability} aria-label={t("konCatalog.availability")}>
+          <option value="">{t("konCatalog.anyAvailability")}</option>
+          <option value="ready">{t("konCatalog.readyToInstall")}</option>
+          <option value="installed">{t("konCatalog.alreadyInstalled")}</option>
+        </Select>
+      </div>
       {#if loadError}
         <p class="catalog-error" role="alert">{loadError}</p>
-      {:else if kons.length === 0}
-        <p class="catalog-note">{t("konCatalog.registryEmpty")}</p>
+      {:else if shown.length === 0}
+        <p class="catalog-note">
+          {t("konCatalog.registryEmpty")}
+          {#if filtering}
+            <Button variant="ghost" size="sm" onclick={clearFilters}>
+              {t("konCatalog.clearFilters")}
+            </Button>
+          {/if}
+        </p>
       {/if}
       <div class="catalog-grid">
-        {#each kons as k}
+        {#each shown as k (k.id)}
           <Card>
             <CardContent class="catalog-card">
-              <h3>{k.id}</h3>
+              <div class="catalog-title">
+                <KonIcon name={k.icon} size={18} />
+                <h3>{k.name ?? k.id}</h3>
+                {#if k.maturity && k.maturity !== "stable"}
+                  <Badge variant={k.maturity === "experimental" ? "error" : "warning"}>
+                    {k.maturity === "experimental" ? t("kons.experimental") : t("kons.beta")}
+                  </Badge>
+                {/if}
+              </div>
               <p class="catalog-meta">
+                {#if k.name}<code>{k.id}</code> ·{/if}
                 {k.latest ?? t("konCatalog.noVersion")}
-                {#if k.license}· {k.license}{/if}
+                {#if k.category}· {categoryLabel(k.category)}{/if}
                 {#if k.publisher}· {k.publisher}{/if}
               </p>
-              {#if k.description}<p class="catalog-desc">{k.description}</p>{/if}
+              {#if k.description}<p class="catalog-desc" title={k.description}>
+                  {k.description}
+                </p>{/if}
+              {#if !k.installed}
+                {#if k.brings.length}
+                  <p class="catalog-meta">
+                    {t("konCatalog.brings", { kons: k.brings.join(", ") })}
+                  </p>
+                {/if}
+                {#if k.panel.status === "restart"}
+                  <p class="catalog-meta">{t("konCatalog.panelRestart")}</p>
+                {:else if k.panel.status === "needs_image"}
+                  <p class="catalog-meta">
+                    {t("konCatalog.panelNeedsImage", { packages: k.panel.missing.join(", ") })}
+                  </p>
+                {/if}
+              {/if}
               {#if k.advisories > 0}
                 <Badge variant="warning">{t("konCatalog.advisories", { v: k.advisories })}</Badge>
               {/if}
@@ -361,11 +509,15 @@
               {:else}
                 <Button
                   size="sm"
+                  variant={k.panel.status === "needs_image" ? "ghost" : "primary"}
                   loading={planning === k.id}
                   disabled={planning !== null || !k.latest}
                   onclick={() => review(k.id)}
+                  ariaLabel={t("konCatalog.reviewNamed", { name: k.name ?? k.id })}
                 >
-                  {t("konCatalog.review")}
+                  {k.panel.status === "needs_image"
+                    ? t("konCatalog.howTo")
+                    : t("konCatalog.review")}
                 </Button>
               {/if}
             </CardFooter>
@@ -395,8 +547,20 @@
           <ul>
             {#each plan.problems as p}<li>{p}</li>{/each}
           </ul>
+          {#if imagePackages.length}
+            <p>{t("konCatalog.buildWith")}</p>
+            <pre class="plan-diff">--build-arg KITSUDEN_KON_PACKAGES="{imagePackages.join(
+                " "
+              )}"</pre>
+          {/if}
         </div>
       </div>
+    {/if}
+    {#if plan.installable && plan.requiresRestart}
+      <p class="catalog-restart">
+        <RefreshCw size={14} aria-hidden="true" />
+        {t("konCatalog.planRestart")}
+      </p>
     {/if}
     {#if plan.warnings.length}
       <ul class="catalog-warnings">
@@ -409,29 +573,58 @@
           <h3>{k.name} <code>{k.id}@{k.version}</code></h3>
           {#if !k.direct}<Badge variant="secondary">{t("konCatalog.dependency")}</Badge>{/if}
         </header>
-        <dl>
-          <dt>{t("konCatalog.publisher")}</dt>
-          <dd>{k.publisher ?? "—"} <code>{k.keyId}</code></dd>
-          <dt>{t("konCatalog.license")}</dt>
-          <dd>{k.license ?? "—"}</dd>
-          <dt>{t("konCatalog.package")}</dt>
-          <dd><code title={k.sha256}>{short(k.sha256)}</code></dd>
-          <dt>{t("konCatalog.mount")}</dt>
-          <dd><code>{k.mount}</code></dd>
-          <dt>{t("konCatalog.tables")}</dt>
-          <dd>{k.tables.length ? k.tables.join(", ") : "—"}</dd>
-          <dt>{t("konCatalog.migrations")}</dt>
-          <dd>{k.migrations.length ? k.migrations.join(", ") : "—"}</dd>
-          <dt>{t("konCatalog.npm")}</dt>
-          <dd>
-            {#if k.npm.length === 0}—{/if}
-            {#each k.npm as d}
-              <span class:bad={!d.ok}><code>{d.name}@{d.range}</code></span>
-            {/each}
-          </dd>
-        </dl>
-        <h4>{t("konCatalog.permissions")}</h4>
-        <pre class="plan-diff">{k.diffText.join("\n")}</pre>
+        <ul class="plan-summary">
+          <li>{t("konCatalog.sumRoutes", { mount: k.mount })}</li>
+          <li>
+            {k.tables.length
+              ? t("konCatalog.sumTables", { n: k.tables.length })
+              : t("konCatalog.sumNoTables")}
+          </li>
+          <li>
+            {k.permissions?.hosts.length
+              ? t("konCatalog.sumHosts", { hosts: k.permissions.hosts.join(", ") })
+              : t("konCatalog.sumNoHosts")}
+          </li>
+          {#if k.permissions?.sensitive.length}
+            <li>
+              <details>
+                <summary>
+                  {t("konCatalog.sumSensitive", { n: k.permissions.sensitive.length })}
+                </summary>
+                <span class="catalog-meta">{k.permissions.sensitive.join(", ")}</span>
+              </details>
+            </li>
+          {/if}
+          {#if k.restartReason && plan.kons.length > 1}
+            <li>{t("konCatalog.panelRestart")}</li>
+          {/if}
+        </ul>
+        <details>
+          <summary>{t("konCatalog.details")}</summary>
+          <dl>
+            <dt>{t("konCatalog.publisher")}</dt>
+            <dd>{k.publisher ?? "—"} <code>{k.keyId}</code></dd>
+            <dt>{t("konCatalog.license")}</dt>
+            <dd>{k.license ?? "—"}</dd>
+            <dt>{t("konCatalog.package")}</dt>
+            <dd><code title={k.sha256}>{short(k.sha256)}</code></dd>
+            <dt>{t("konCatalog.mount")}</dt>
+            <dd><code>{k.mount}</code></dd>
+            <dt>{t("konCatalog.tables")}</dt>
+            <dd>{k.tables.length ? k.tables.join(", ") : "—"}</dd>
+            <dt>{t("konCatalog.migrations")}</dt>
+            <dd>{k.migrations.length ? k.migrations.join(", ") : "—"}</dd>
+            <dt>{t("konCatalog.npm")}</dt>
+            <dd>
+              {#if k.npm.length === 0}—{/if}
+              {#each k.npm as d}
+                <span class:bad={!d.ok}><code>{d.name}@{d.range}</code></span>
+              {/each}
+            </dd>
+          </dl>
+          <h4>{t("konCatalog.permissions")}</h4>
+          <pre class="plan-diff">{k.diffText.join("\n")}</pre>
+        </details>
       </article>
     {/each}
     <p class="catalog-note">{t("konCatalog.untrustedCode")}</p>
@@ -440,7 +633,9 @@
     <Button variant="ghost" onclick={() => (plan = null)}>{t("common.cancel")}</Button>
     <Button disabled={!plan?.installable || installing} loading={installing} onclick={install}>
       <Download size={14} aria-hidden="true" />
-      {t("konCatalog.install")}
+      {plan && plan.kons.length > 1
+        ? t("konCatalog.installMany", { n: plan.kons.length })
+        : t("konCatalog.install")}
     </Button>
   {/snippet}
 </Sheet>
@@ -550,17 +745,87 @@
     color: rgb(var(--ta-text-dim));
   }
   .catalog-search {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
     gap: 0.5rem;
     margin-bottom: 0.75rem;
-    max-width: 32rem;
+    max-width: 48rem;
+  }
+  @media (max-width: 40rem) {
+    .catalog-search {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .catalog-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .catalog-title h3 {
+    flex: 1;
+    min-width: 0;
+  }
+  .catalog-done {
+    display: flex;
+    gap: 0.75rem;
+    padding: 1rem;
+    border: 1px solid rgb(var(--ta-border));
+    border-radius: var(--ta-radius-lg);
+    background: rgb(var(--ta-surface));
+    font-size: 0.8125rem;
+  }
+  .catalog-done > div {
+    min-width: 0;
+  }
+  .catalog-done h2 {
+    margin: 0;
+    font-size: 0.9375rem;
+  }
+  .catalog-done p {
+    margin: 0.25rem 0;
+  }
+  .catalog-done ul,
+  .plan-summary {
+    list-style: disc;
+    margin: 0.375rem 0 0.75rem;
+    padding-inline-start: 1.1rem;
+  }
+  .plan-summary {
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+  .catalog-scopes {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .catalog-actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+  .catalog-restart {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: 0.875rem;
+  }
+  summary {
+    cursor: pointer;
   }
   .catalog-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
     gap: 1rem;
   }
+  /* The footers of a row line up whatever each card says. */
+  .catalog-grid > :global(.ta-card) {
+    display: flex;
+    flex-direction: column;
+  }
   :global(.catalog-card) {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 0.375rem;
@@ -575,6 +840,14 @@
     margin: 0;
     font-size: 0.8125rem;
     color: rgb(var(--ta-text-dim));
+  }
+  /* The whole text is in the title and in the review. */
+  .catalog-desc {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
   }
   .plan-kon {
     padding-block: 1rem;

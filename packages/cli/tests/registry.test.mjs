@@ -95,6 +95,25 @@ describe("manifest spec v1", () => {
     assert.ok(manifest.validateManifest(PUBLISHABLE, { forPublish: true }).ok);
   });
 
+  it("the kon SDK and an optional peer are not kon dependencies", () => {
+    const pkg = {
+      peerDependencies: {
+        "@kitsuden/kon-sdk": "^1.0.0",
+        "@kitsuden/kon-optional": "^1.0.0",
+        "@kitsuden/kon-needed": "^1.0.0",
+      },
+      peerDependenciesMeta: { "@kitsuden/kon-optional": { optional: true } },
+    };
+    const r = manifest.validateManifest(PUBLISHABLE, { forPublish: true, package: pkg });
+    assert.equal(r.ok, false);
+    assert.deepEqual(
+      r.errors.filter((e) => e.includes("dependencies.kons")),
+      ["package.json peerDependencies: kon-needed must also be listed in dependencies.kons"]
+    );
+    delete pkg.peerDependencies["@kitsuden/kon-needed"];
+    assert.ok(manifest.validateManifest(PUBLISHABLE, { forPublish: true, package: pkg }).ok);
+  });
+
   it("rejects bad ids, versions, SPDX, ranges, scopes and hosts", () => {
     const bad = (extra) =>
       manifest.validateManifest({ ...PUBLISHABLE, ...extra }, { forPublish: true });

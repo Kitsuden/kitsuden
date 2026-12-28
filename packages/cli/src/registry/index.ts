@@ -32,6 +32,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import type { KonListing } from "./listing.js";
 import type { NormalizedManifest } from "./manifest.js";
 import { satisfies, sortDesc } from "./semver.js";
 import {
@@ -60,6 +61,8 @@ export interface PublishedVersion {
   contentHash: string;
   keyId: string;
   manifest: NormalizedManifest;
+  /** What a catalog shows before a download (listing.ts); absent in versions published before it. */
+  listing?: KonListing;
   publishedAt: string;
   yanked?: boolean;
   yankReason?: string | null;

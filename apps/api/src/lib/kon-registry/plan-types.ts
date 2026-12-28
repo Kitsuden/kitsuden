@@ -2,6 +2,32 @@
 import type { NpmDependency } from "./checks";
 import type { NormalizedManifest, PermissionsDiff } from "./registry-code";
 
+/**
+ * Why a kon cannot be installed from the panel, for a program: the `code` says which rule, and
+ * `remedy` what gets it installed anyway.
+ *
+ *   cli     install it with `kitsuden kon add` (and restart)
+ *   image   build an image that has what it needs, then review it again
+ *   restart restart the API, then review it again
+ *   none    nothing an installation can do: the package or the registry is at fault
+ */
+export type PlanIssueCode =
+  | "npm_missing"
+  | "migration_not_transactional"
+  | "runtime_needs_bun"
+  | "mount_taken"
+  | "removed_until_restart"
+  | "unsigned";
+
+export interface PlanIssue {
+  kon: string;
+  code: PlanIssueCode;
+  message: string;
+  remedy: "cli" | "image" | "restart" | "none";
+  /** What is missing or taken, when the rule names things (npm packages, a mount). */
+  detail?: string[];
+}
+
 export interface PlannedKon {
   id: string;
   version: string;
@@ -33,6 +59,14 @@ export interface PlannedKon {
   warnings: string[];
   /** Why it cannot be installed from the panel. Any problem disables Install. */
   problems: string[];
+  /** The same problems with a code and a remedy each. */
+  issues: PlanIssue[];
+  /**
+   * When it starts answering: `now` (mounted by the install) or `restart` (installed and switched
+   * on, mounted when the API next starts). `restartReason` says why.
+   */
+  activation: "now" | "restart";
+  restartReason: string | null;
   /** The normalized manifest, the baseline of a later diff. */
   manifest: NormalizedManifest;
 }
@@ -48,8 +82,12 @@ export interface InstallPlan {
   /** In install order: dependencies first. */
   kons: PlannedKon[];
   installable: boolean;
+  /** Does any kon of the plan wait for a restart to answer? */
+  requiresRestart: boolean;
   /** Problems of the whole plan, plus every kon's, as `<id>: <reason>`. */
   problems: string[];
+  /** Every kon's problems, with a code and a remedy each. */
+  issues: PlanIssue[];
   warnings: string[];
   /** What the Install call must send back: `<id>@<version>` → SHA-256. */
   accept: Record<string, string>;

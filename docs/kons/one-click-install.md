@@ -79,16 +79,13 @@ Panel: Install ──► POST /api/kon-registry/plans/:id/install   (sensitive, 
   core), or already installed from the registry: updating is the CLI's job for
   now (`kitsuden kon update`);
 - a third-party npm dependency is not in the image at a version that fits (see
-  [dependencies](#the-kons-npm-dependencies));
+  [dependencies](#the-kons-npm-dependencies), and how to build an image that has it);
 - a migration has a statement that can't run inside a transaction
   (`CONCURRENTLY`, `VACUUM`, `ALTER SYSTEM`, `CREATE`/`DROP DATABASE`,
   `TABLESPACE`, a top-level `BEGIN`/`COMMIT`/`ROLLBACK`/`SAVEPOINT`), or a
   migration file name without its 4-digit prefix;
 - its mount is not a valid kon mount (`konMountPathProblem`) or overlaps a route
   the core, a loaded kon or a hot-installed kon already serves;
-- it declares claims that are settled across all kons at startup (event
-  namespaces, queue `formerNames`/`coreQueues`, `contracts`, `formerIds`): those
-  need a restart, so the CLI;
 - the API runs under Node and the kon ships no `index.js` (Bun loads the
   TypeScript source; Node does not);
 - the package is unsigned, or signed by a key outside
@@ -96,6 +93,25 @@ Panel: Install ──► POST /api/kon-registry/plans/:id/install   (sensitive, 
   failure (index signature, serial older than one already seen, expired index,
   size, SHA-256, publisher signature, content hash, manifest) answers `502` and
   stores nothing.
+
+Each refusal is in `problems` in words and in `issues` for a program: `kon`,
+`code` (`npm_missing`, `migration_not_transactional`, `runtime_needs_bun`,
+`mount_taken`, `removed_until_restart`, `unsigned`), `remedy` (`image`: build an image that has it;
+`cli`: `kitsuden kon add`; `restart`: restart the API; `none`) and, where it names things, `detail`.
+
+**Not a refusal: a kon that waits for a restart.** A kon that claims names
+settled across all kons at startup (event namespaces, queue
+`formerNames`/`coreQueues`, `contracts`, `formerIds`) installs like any other:
+verified, migrated and switched on. It is not imported or mounted until the API
+next starts, because its claims would be missing until then; nor is a kon that
+needs it. The plan says so (`activation: "restart"`, `restartReason`,
+`requiresRestart`), and until the restart its paths answer `503` with
+`reason: "kon_waits_for_restart"`.
+
+**Before the plan**, the catalog already tells what to expect (`panel.status`:
+`now`, `restart`, `needs_image`, `unknown`), from the `listing` the signed index
+carries for each version: name, category, maturity, icon, keywords, npm packages
+and claimed names. It is an early answer; the plan checks the package itself.
 
 Errors use the shared catalog codes (`KITSUDEN_E_CONFLICT`,
 `KITSUDEN_E_UNAVAILABLE`, `KITSUDEN_E_BAD_GATEWAY`, `KITSUDEN_E_NOT_FOUND`…)
@@ -179,7 +195,22 @@ what is missing and the way out: `kitsuden kon add` and an image rebuild. On the
 kons of `Kitsuden/kitsuden-kons` today, the third-party packages are mostly
 `@paralleldrive/cuid2` and `@hono/zod-validator`, which the image has; a few
 (`exceljs`, `pdfkit`, `decimal.js`, `dayjs`, `date-fns`, `re2js`) are not in the
-core and are refused.
+core, so the kons that use them need an image built with them.
+
+### An image with the packages a kon needs
+
+Name them when building the API image:
+
+```bash
+docker build -f docker/Dockerfile.prod --target api \
+  --build-arg KITSUDEN_KON_PACKAGES="exceljs@^4.4.0 pdfkit@^0.14.0" .
+```
+
+They are installed at build time, with no lifecycle scripts, into
+`/app/apps/node_modules`, which a kon's folder reaches after the core's own
+packages: one the core already has always wins. The review screen gives the exact
+argument for the kon being reviewed. Empty by default, so the public image does
+not change.
 
 ## Mounting without a restart
 
@@ -308,9 +339,19 @@ off:
   `id@version → sha256` map, with the plan's kons, publishers and permission
   diff as what the reviewer sees, and answers `202` with
   `KITSUDEN_E_APPROVAL_REQUIRED`;
-- when a human approves, the request is replayed and checked like any install:
-  if the plan expired or was used in the meantime, it fails with the reason and
-  the agent plans again.
+- a request that could not be installed anyway (no such plan, expired, other
+  hashes, `installable: false`) is refused at once: nobody is asked to approve it;
+- when a human approves, the request is replayed and checked like any install.
+  An approval may come days later (proposals wait 7 days by default), so an
+  expired plan is made again for the same versions: the index and every package
+  are verified anew, a version yanked or revoked meanwhile is refused, and the
+  install goes on only if every hash is the approved one (`planForApproval`).
+  Expired plans are kept 31 days for this.
+
+The agent reads the result in its proposal (`GET /api/proposals/:id`). Each kon
+there, as in the panel's answer, has `next`: where its part of the agent guide is,
+the scopes its operations use (a key gets them only when a person grants them),
+and its settings.
 
 An agent with an admin key can search the catalog and make a plan, which only
 downloads and verifies. Only a human can approve the proposal, under the existing
@@ -419,6 +460,7 @@ don't trust.
 
 | Variable                          | Meaning                                                                                         |
 | --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `KITSUDEN_KON_REGISTRY`           | `official`: the official registry's URL, by name. An explicit URL wins.                         |
 | `KITSUDEN_KON_REGISTRY_URL`       | `https://…/index.json` (or `file://…` for a folder on the server). Unset: the catalog is off.   |
 | `KITSUDEN_KON_REGISTRY_KEY`       | The registry's public key: the path of its `.pub` file, its text, or its base64 line. Required. |
 | `KITSUDEN_KON_REGISTRY_NAME`      | Name used in the records. Default `default`.                                                    |
@@ -431,8 +473,8 @@ don't trust.
 - **Updating** a kon from the panel. Bun keeps the old code in memory, so an
   update needs a restart. It will reuse the same plan and diff, plus the widening
   rule the CLI has (`--accept-wider` becomes a second confirmation).
-- Kons that need npm packages the image doesn't have, a build step, or (under
-  Node) TypeScript sources only; kons that declare claims settled at startup.
+- Installing npm packages at runtime (they go into the image, see above), kons
+  that need a build step, or (under Node) TypeScript sources only.
 - Git or folder sources from the panel. Those stay CLI-only.
 - Hosting a public registry, and publishing. Both stay the owner's.
 - Applying declared rate limits to today's deferred kons hot. The shell makes
@@ -481,7 +523,14 @@ folder with the CLI's own `publish` and runs on PGlite:
 - an agent gets `202 KITSUDEN_E_APPROVAL_REQUIRED` with approvals switched off;
 - an id that is not a plan's gets 404, not 500.
 
+- a kon with names settled at startup installs, waits (503 with its reason), and so
+  does the kon that needs it; every refusal has its code and remedy;
+- the catalog says what installs from here before any download;
+- an approval after the plan's 15 minutes is verified again and refused if the
+  version was yanked; an agent's request that could not be installed makes no
+  proposal.
+
 Not covered by an automated test yet: the approved replay of an agent's proposal
-end to end, a second process materializing from an empty cache at startup, the
+through HTTP, a second process materializing from an empty cache at startup, the
 normal loader mounting the kon after a restart, a stale serial, a yanked version,
 `KITSUDEN_KON_TRUSTED_PUBLISHERS`, and the kon's gate.

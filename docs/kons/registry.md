@@ -4,9 +4,14 @@ Kons can be installed from a **source folder** (`kitsuden kon add blog --from
 ../kitsuden-kons`, see [installing.md](installing.md)) or from a **registry**:
 a signed index of immutable, versioned packages that anyone can host and
 anyone can publish to with their own key. This page is for both sides:
-[users](#installing-from-a-registry) and [publishers](#publishing). No public
-registry is running yet: the examples use made-up URLs, and today you either
-host one yourself or install from a source folder.
+[users](#installing-from-a-registry) and [publishers](#publishing).
+
+**The official registry** goes by the name `official` (`--registry official`, or
+`KITSUDEN_KON_REGISTRY=official`): `Kitsuden/kitsuden-kons` publishes its kons to
+its `registry` branch. Its public key is not built into this version yet, so it
+needs `--registry-key` (or `KITSUDEN_KON_REGISTRY_KEY`) once that branch exists;
+until then, host a registry yourself or install from a source folder. The
+examples below use made-up URLs.
 
 The API can also install from a registry by itself, from the admin panel, with the same
 verification: see [one-click-install.md](one-click-install.md).
