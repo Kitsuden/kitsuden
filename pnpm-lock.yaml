@@ -26,6 +26,8 @@ overrides:
   css-select@6: ^7.0.0
   minimatch@10: ^11.0.8
   deepmerge: link:./packages/deepmerge
+  '@kitsuden/kon-sdk': workspace:*
+  '@kitsuden/shared': workspace:*
   body-parser@2: ^2.4.0
   qs@6: ^6.16.1
   fast-xml-parser@5: ^5.7.0
@@ -693,10 +695,10 @@ importers:
         specifier: 0.32.0
         version: 0.32.0
       '@kitsuden/kon-sdk':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../kon-sdk
       '@kitsuden/shared':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../shared
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.1
