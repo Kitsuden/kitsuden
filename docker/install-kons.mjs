@@ -29,6 +29,8 @@ import { basename, join } from "node:path";
 const origin = process.argv[2];
 const root = process.cwd();
 const CORE = new Set(["kon-datasets", "kon-media", "kon-blocks"]);
+/** Packages named `@kitsuden/kon-*` that are not kons: the server's own surface. */
+const NOT_KONS = new Set(["@kitsuden/kon-sdk"]);
 const NOT_COPIED = new Set(["node_modules", "dist", ".git", "coverage"]);
 // Same rules as `kitsuden kon add` (packages/cli/src/kons/installation.ts).
 const KON_ID = /^kon-[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -97,11 +99,41 @@ function dependencies(dir, m) {
       for (const x of list) if (typeof x === "string" && x.startsWith("kon-")) deps.add(konIdOf(x));
   }
   const pkg = readJson(join(dir, "package.json")) ?? {};
+  const optional = pkg.peerDependenciesMeta ?? {};
   for (const field of ["dependencies", "peerDependencies"]) {
-    for (const n of Object.keys(pkg[field] ?? {}))
-      if (n.startsWith("@kitsuden/kon-")) deps.add(konIdOf(n));
+    for (const n of Object.keys(pkg[field] ?? {})) {
+      if (!n.startsWith("@kitsuden/kon-") || NOT_KONS.has(n)) continue;
+      // An optional peer is a kon this one works better with, not one it needs
+      if (field === "peerDependencies" && optional[n]?.optional) continue;
+      deps.add(konIdOf(n));
+    }
   }
   return [...deps].filter((x) => !CORE.has(x) && x !== konIdOf(m.id));
+}
+
+/**
+ * Takes the optional kons that are not in the image out of the copy's package.json. pnpm
+ * installs a workspace package's own peers, optional ones included, and its devDependencies:
+ * it would look for them in the workspace and on npm, and stop.
+ */
+function dropAbsentOptionalKons(dir, installed) {
+  const route = join(dir, "package.json");
+  const pkg = readJson(route);
+  if (!pkg) return;
+  const isAbsent = (n) => {
+    if (!n.startsWith("@kitsuden/kon-") || NOT_KONS.has(n)) return false;
+    const id = konIdOf(n);
+    return !CORE.has(id) && !installed.includes(id);
+  };
+  let changed = false;
+  // A required peer never gets here absent: the check above stops the build
+  for (const field of ["devDependencies", "peerDependencies", "peerDependenciesMeta"]) {
+    for (const n of Object.keys(pkg[field] ?? {}).filter(isAbsent)) {
+      delete pkg[field][n];
+      changed = true;
+    }
+  }
+  if (changed) writeFileSync(route, JSON.stringify(pkg, null, 2) + "\n");
 }
 
 const requests = [
@@ -150,6 +182,7 @@ if (requests.length) {
       recursive: true,
       filter: (src) => !NOT_COPIED.has(basename(src)) && !src.endsWith(".tsbuildinfo"),
     });
+    dropAbsentOptionalKons(target, requests);
     const pkg = readJson(join(p.dir, "package.json")) ?? {};
     kons[p.id] = {
       source: "docker:kons",

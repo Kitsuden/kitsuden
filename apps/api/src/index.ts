@@ -1796,6 +1796,9 @@ export type { KitsudenRpcType } from "./rpc";
 export default {
   port,
   hostname,
+  // Seconds a request may stay with no byte sent. Bun defaults to 10 and closes the socket with
+  // no status: a heavy read on a busy server was lost that way (tests/unit/api-idle-timeout.test.ts).
+  idleTimeout: 60,
   fetch: async (req: Request, server: any): Promise<Response> => {
     if (!httpStopSet && typeof server?.stop === "function") {
       httpStopSet = true;

@@ -246,6 +246,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An image with kons could not be built.** `docker/install-kons.mjs` took `@kitsuden/kon-sdk`
+  for a kon, and optional peers for required ones, and stopped with «missing dependencies». It now
+  follows the rule of `kitsuden kon add`, and takes an optional kon that is not in the image out
+  of the copy, so pnpm does not look for it. `@kitsuden/kon-sdk` and `@kitsuden/shared` always
+  resolve to this repository's own packages, so installing kons does not look for them on npm.
+- **The API dropped answers that took more than 10 seconds**, with no status and nothing in the
+  log: it was Bun's default idle limit. It is now 60 seconds.
 - **Two replicas could refresh the same OAuth connection at once**, and a provider that rotates
   refresh tokens (Microsoft) then dropped it with `invalid_grant`. The refresh pass is claimed per
   five-minute window, so one replica runs it.
