@@ -468,6 +468,10 @@ don't trust.
 | `KITSUDEN_KON_HOT_MOUNT`          | `true` (default), or `false` to mount at the next (rolling) restart instead.                    |
 | `KITSUDEN_KON_REGISTRY_DIR`       | Where the cache, staging and kon folders go. Default `apps/api/.kitsuden`.                      |
 
+With `KITSUDEN_KON_REGISTRY=official`, `KITSUDEN_KON_REGISTRY_KEY` is not needed:
+the official registry's public key (key id `EAB2AEC68F688986`) is built into the
+core, and a key given here never replaces it.
+
 ## Out of scope for this version
 
 - **Updating** a kon from the panel. Bun keeps the old code in memory, so an

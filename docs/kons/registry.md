@@ -8,10 +8,11 @@ anyone can publish to with their own key. This page is for both sides:
 
 **The official registry** goes by the name `official` (`--registry official`, or
 `KITSUDEN_KON_REGISTRY=official`): `Kitsuden/kitsuden-kons` publishes its kons to
-its `registry` branch. Its public key is not built into this version yet, so it
-needs `--registry-key` (or `KITSUDEN_KON_REGISTRY_KEY`) once that branch exists;
-until then, host a registry yourself or install from a source folder. The
-examples below use made-up URLs.
+its `registry` branch. Its public key (key id `EAB2AEC68F688986`) is built into
+the core, so the name is enough: no `--registry-key`. Its kons are signed by the
+publisher `20681DA55E2C5AEF`; to accept nobody else, set
+`KITSUDEN_KON_TRUSTED_PUBLISHERS=20681DA55E2C5AEF`. The examples below use
+made-up URLs.
 
 The API can also install from a registry by itself, from the admin panel, with the same
 verification: see [one-click-install.md](one-click-install.md).

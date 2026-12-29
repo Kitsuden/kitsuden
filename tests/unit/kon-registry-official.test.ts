@@ -16,7 +16,7 @@ import {
   OFFICIAL_REGISTRY_URL,
   officialRegistry,
 } from "../../packages/cli/src/registry/official";
-import { generateKeys } from "../../packages/cli/src/registry/signature";
+import { generateKeys, keyIdOf, readPublicKey } from "../../packages/cli/src/registry/signature";
 
 const key = generateKeys().publicKey;
 
@@ -25,18 +25,31 @@ describe("the registry named official", () => {
     expect(serverRegistry({})).toBeNull();
   });
 
-  it("gives the official URL and name, with the installation's key until one is built in", () => {
-    const r = serverRegistry({ KITSUDEN_KON_REGISTRY: "official", KITSUDEN_KON_REGISTRY_KEY: key });
+  it("gives the official URL and name", () => {
+    const r = serverRegistry({ KITSUDEN_KON_REGISTRY: "official" });
     expect(r?.url).toBe(OFFICIAL_REGISTRY_URL);
     expect(r?.name).toBe("official");
-    expect(r?.keyId).toMatch(/^[0-9A-F]{16}$/);
   });
 
-  it("refuses to run without a key, and says which one is missing", () => {
-    if (OFFICIAL_REGISTRY_KEY) return; // a built-in key makes `official` enough on its own
-    expect(() => serverRegistry({ KITSUDEN_KON_REGISTRY: "official" })).toThrow(
-      /carries no key for the official registry/
-    );
+  it("needs no key of the installation: the official one is built in", () => {
+    const r = serverRegistry({ KITSUDEN_KON_REGISTRY: "official" });
+    expect(r?.url).toBe(OFFICIAL_REGISTRY_URL);
+    expect(r?.keyId).toBe("EAB2AEC68F688986");
+  });
+
+  it("the built-in key is the registry's minisign public key, EAB2AEC68F688986", () => {
+    expect(keyIdOf(readPublicKey(OFFICIAL_REGISTRY_KEY).keyId)).toBe("EAB2AEC68F688986");
+  });
+
+  it("the installation's key never replaces the built-in one", () => {
+    const r = serverRegistry({ KITSUDEN_KON_REGISTRY: "official", KITSUDEN_KON_REGISTRY_KEY: key });
+    expect(r?.keyId).toBe("EAB2AEC68F688986");
+  });
+
+  it("a URL of its own still needs a key, and says which one is missing", () => {
+    expect(() =>
+      serverRegistry({ KITSUDEN_KON_REGISTRY_URL: "https://kons.example.org/index.json" })
+    ).toThrow(/KITSUDEN_KON_REGISTRY_KEY is not/);
   });
 
   it("an explicit URL wins over the name", () => {
@@ -55,7 +68,7 @@ describe("the registry named official", () => {
 
   it("a built-in key is never replaced by the installation's", () => {
     const given = officialRegistry("given-key");
-    expect(given.key).toBe(OFFICIAL_REGISTRY_KEY || "given-key");
+    expect(given.key).toBe(OFFICIAL_REGISTRY_KEY);
   });
 
   it("the official URL is https, on the kons repository's registry branch", () => {
