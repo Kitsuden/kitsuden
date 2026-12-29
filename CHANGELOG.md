@@ -23,7 +23,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `KITSUDEN_KON_PACKAGES` builds an API image with the npm packages kons need. After an install the
   panel keeps on screen what is left to do.
 - **The official kon registry, by name.** Set `KITSUDEN_KON_REGISTRY=official` in the API, or
-  pass `--registry official` to the CLI. This version carries no key for it yet: give it with `KITSUDEN_KON_REGISTRY_KEY`.
+  pass `--registry official` to the CLI. Its public key is built in (key id EAB2AEC68F688986), so
+  the name is enough; `KITSUDEN_KON_REGISTRY_KEY` never replaces it.
 - **Agents install kons end to end.** The agent guide has the recipe; a plan's refusals carry a
   `code` and a `remedy`; an approval works after the plan's 15 minutes (everything is verified
   again, for the same hashes); a request that could not be installed is refused instead of proposed;
