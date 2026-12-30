@@ -493,7 +493,6 @@ export class MarkedValues {
   private link(v: string, keys: readonly string[], record: number): void {
     let recs = this.recordsOf.get(v);
     if (!recs) this.recordsOf.set(v, (recs = new Set()));
-    if (recs.has(record)) return;
     recs.add(record);
     let own = this.recordKeys.get(record);
     if (!own) this.recordKeys.set(record, (own = new Set()));
@@ -518,12 +517,10 @@ export class MarkedValues {
       const raw = String(value);
       const v = normalize(raw);
       if (v.length < this.min) return;
-      if (this.read.has(v)) {
-        // Already tracked; remember that this record holds it too.
-        if (!this.recordsOf.get(v)?.has(rec)) this.link(v, MarkedValues.keysOf(v, raw), rec);
-        return;
-      }
-      if (this.read.size >= MAX_TRACKED_VALUES) {
+      // A value already read may come written another way (a line break where there was a
+      // space): its escaped form and its digests are other keys. `track` skips the known ones.
+      const known = this.read.has(v);
+      if (!known && this.read.size >= MAX_TRACKED_VALUES) {
         this.overflow = true;
         return;
       }
@@ -531,7 +528,7 @@ export class MarkedValues {
       const keys = MarkedValues.keysOf(v, raw);
       this.longest = Math.max(this.longest, raw.length, ...keys.map((k) => k.length));
       const digits = digitsOnly(v);
-      if (digits) this.digits.set(digits, label);
+      if (digits && !known) this.digits.set(digits, label);
       // A value that is only digits is matched on whole digit groups, not inside
       // a longer number (an id, a timestamp).
       if (!(digits && digits === v)) this.track(v, label);

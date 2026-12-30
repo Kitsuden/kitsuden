@@ -334,6 +334,44 @@ describe("a tool result that is not JSON", () => {
   });
 });
 
+describe("one value read written in several ways", () => {
+  const PLAIN = "Main Street 12 Springfield";
+  const BROKEN = "Main Street 12\nSpringfield";
+  /** The value inside a text that is not JSON, as an encoder escapes it. */
+  const escaped = (s: string) => `row: ${JSON.stringify(s)} end`;
+
+  for (const order of [
+    [PLAIN, BROKEN],
+    [BROKEN, PLAIN],
+  ]) {
+    test(`${JSON.stringify(order[0])} first: every form is found`, () => {
+      const m = new MarkedValues(catalog);
+      m.collect(order.map((full_name) => ({ full_name })));
+      expect(m.size).toBe(1);
+      for (const value of order) {
+        expect(m.redactText(escaped(value)).text).toBe(`row: "${REDACTED}" end`);
+        expect(m.find(`id ${hash("sha256", value, "hex")}`)).not.toBeNull();
+      }
+    });
+  }
+
+  test("also when one record holds both, and the record's own forms are excused", () => {
+    const m = new MarkedValues(catalog);
+    m.collect({ full_name: [PLAIN, BROKEN] });
+    expect(m.redactText(escaped(BROKEN)).text).toBe(`row: "${REDACTED}" end`);
+    expect(m.find(escaped(BROKEN), undefined, m.ownRecordOf(PLAIN))).toBeNull();
+  });
+
+  test("a cut looks as far around as the longest form", () => {
+    const m = new MarkedValues(catalog);
+    const long = `Main Street 12${"\n".repeat(400)}Springfield`;
+    m.collect([{ full_name: PLAIN }, { full_name: long }]);
+    const text = `row: ${JSON.stringify(long)} end`;
+    const start = text.indexOf("Main");
+    expect(m.cutPoint(text, text.indexOf("ngfield"))).toBe(start);
+  });
+});
+
 describe("where to cut a long text", () => {
   const m = new MarkedValues(catalog);
   m.collect([{ full_name: "Beatriz Ortega" }, entry({ phone: "+34 600 111 222" })]);
