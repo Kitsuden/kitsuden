@@ -79,6 +79,7 @@ export class OpenAIProvider implements LLMProviderAdapter {
         model: response.model,
         provider: this.name,
         finishReason: choice?.finish_reason || null,
+        ...(message?.refusal ? { refusal: message.refusal } : {}),
         toolCalls: message?.tool_calls
           ?.filter((tc) => tc.type === "function")
           .map((tc) => {
@@ -126,6 +127,7 @@ export class OpenAIProvider implements LLMProviderAdapter {
       );
 
       let content = "";
+      let refusal = "";
       let finishReason: string | null = null;
       let modelName = model;
       let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
@@ -148,6 +150,7 @@ export class OpenAIProvider implements LLMProviderAdapter {
           content += delta.content;
           onText(delta.content);
         }
+        if (delta?.refusal) refusal += delta.refusal;
         for (const tc of delta?.tool_calls ?? []) {
           const call = calls.get(tc.index) ?? { id: "", name: "", arguments: "" };
           if (tc.id) call.id = tc.id;
@@ -170,6 +173,7 @@ export class OpenAIProvider implements LLMProviderAdapter {
         model: modelName,
         provider: this.name,
         finishReason,
+        ...(refusal ? { refusal } : {}),
         toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
       };
     } finally {

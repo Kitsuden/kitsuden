@@ -229,11 +229,11 @@ describe("what leaves a run without data", () => {
     const agent = await newAgent({
       processors: [{ id: "token-limit", strategy: "block", maxTokens: 1000 }],
     });
-    const dear = { usage: { in: 1000, out: 1 } };
+    const dear = { usage: { in: 1000, out: 1 }, model: "the-last-to-answer" };
     for (const [turns, calls] of [
       [[{ ...TOOL, ...dear }], 1],
       [[TOOL, { ...TEXT, ...dear }], 2],
-      [[TOOL, TEXT, WRONG], 3],
+      [[TOOL, TEXT, { ...WRONG, model: dear.model }], 3],
     ] as const) {
       const result = await run(agent, [...turns, SHAPED]);
       without(result, /token limit \(1000\)/);
@@ -245,17 +245,36 @@ describe("what leaves a run without data", () => {
       expect(llm!.requests).toHaveLength(calls);
       const spent = turns.reduce((n, t) => n + t.usage!.in, 0);
       expect(result.tokensIn).toBe(spent);
+      // Who wrote what there is, also when no attempt was made.
+      expect(result.model).toBe(dear.model);
       expect((await stored(result.traceId)).trace.tokensIn).toBe(spent);
     }
   });
 
   it("the model declined: it is not asked for the shape of a refusal", async () => {
     if (!dbAvailable) return;
-    const declined: FakeTurn = { text: "I will not.", finishReason: "refusal" };
-    const result = await run(await newAgent(), [declined, SHAPED]);
-    without(result, /declined/);
-    expect(result.response).toBe("I will not.");
-    expect(llm!.requests).toHaveLength(1);
+    const agent = await newAgent();
+    for (const [declined, response] of [
+      [{ text: "I will not.", finishReason: "refusal" }, "I will not."],
+      [{ refusal: "I will not." }, "I will not."],
+      [{ text: "Half of", finishReason: "content_filter" }, "The model declined to answer."],
+    ] as const) {
+      const result = await run(agent, [declined, SHAPED]);
+      without(result, /declined/);
+      expect(result.response).toBe(response);
+      expect(llm!.requests).toHaveLength(1);
+    }
+  });
+
+  it("without an output, those answers are what they were", async () => {
+    if (!dbAvailable) return;
+    const agent = await newAgent();
+    const plain = { output: undefined };
+    const filtered: FakeTurn = { text: "Half of", finishReason: "content_filter" };
+    expect((await run(agent, [filtered], plain)).response).toBe("Half of");
+    const refused = await run(agent, [{ refusal: "I will not." }], plain);
+    expect(refused.response).toBe("");
+    expect(refused).not.toHaveProperty("outputError");
   });
 
   it("no attempt in shape: the last text", async () => {
@@ -280,8 +299,29 @@ describe("what is refused before the model is asked", () => {
     const huge = z.object({ a: z.string().describe("x".repeat(33 * 1024)) });
     await refused({ output: { name: "x", schema: huge } }, /32 KB/);
     await refused({ output: { name: "x", schema: z.date() } }, /JSON Schema/);
+    for (const bad of [null, "x", 0]) await refused({ output: bad as never }, /output\.name/);
     const traces = await db.select().from(agentTraces).where(eq(agentTraces.agentId, agent));
     expect(traces).toEqual([]);
+  });
+});
+
+describe("an output the kon got wrong", () => {
+  it("rejects its run instead of giving it one without data", async () => {
+    if (!dbAvailable) return;
+    const agentId = await newAgent();
+    const kon = bindKonContext(createKonContext(), KON);
+    llm = startFakeLlm([TEXT]);
+    const jsonSchema = { type: "object", properties: { ok: { type: "boolean" } } };
+    for (const [options, why] of [
+      [{ output: null }, /output\.name/],
+      [{ output: { name: "status", schema: jsonSchema } }, /not a Zod 4 schema/],
+      [{ output: { name: "status", schema: undefined } }, /not a Zod 4 schema/],
+      [{ output, resume: { queue: "answers" } }, /output.*resume/],
+    ] as const) {
+      const run = kon.agents!.run({ agentId, message: "ok?", ...options } as never);
+      await expect(run).rejects.toThrow(why);
+    }
+    expect(llm.requests).toHaveLength(0);
   });
 });
 

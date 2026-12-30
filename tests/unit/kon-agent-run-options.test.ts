@@ -86,16 +86,31 @@ describe("a run that returns data", () => {
     expect(optionsOf({ output }).output).toStrictEqual({ name: "contact", schema });
   });
 
-  it("only if its schema can check an answer", () => {
-    for (const output of [
-      undefined,
-      null,
-      "x",
-      { name: "x" },
-      { name: "x", schema: { type: "object" } },
-    ]) {
-      expect(optionsOf({ output })).not.toHaveProperty("output");
+  it("one that is not valid goes on as it is, for the engine to refuse: it is not ignored", () => {
+    const jsonSchema = { type: "object" };
+    const nothing = { name: undefined, schema: undefined };
+    for (const [output, passed] of [
+      [null, nothing],
+      ["x", nothing],
+      [
+        { name: "x", schema: undefined },
+        { name: "x", schema: undefined },
+      ],
+      [
+        { name: "x", schema: jsonSchema },
+        { name: "x", schema: jsonSchema },
+      ],
+    ] as const) {
+      expect(optionsOf({ output }).output, JSON.stringify(output)).toStrictEqual(passed);
     }
+    expect(optionsOf({ output: undefined })).not.toHaveProperty("output");
+  });
+
+  it("does not hide a resume it cannot be combined with", () => {
+    const output = { name: "x", schema: z.string() };
+    const options = optionsOf({ output, resume: { queue: "answers" } });
+    expect(options).toHaveProperty("output");
+    expect(options).toHaveProperty("resume");
   });
 });
 

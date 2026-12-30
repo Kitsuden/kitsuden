@@ -28,6 +28,8 @@ import {
 } from "../lib/customer-data";
 import { encodeResponse } from "../lib/formats";
 import { executeSandbox, type SandboxInput, type SandboxResponse } from "../lib/worker-sandbox";
+import type { LLMMessage } from "../services/llm";
+import { toAnthropicMessages } from "../services/llm/anthropic-provider";
 
 setDefaultTimeout(60_000);
 
@@ -263,6 +265,34 @@ describe("redacting free text (model prompts)", () => {
     expect(JSON.stringify(messages)).not.toContain("ana.gil");
     expect(messages[0]!.content).toBe("You help.");
     expect(redacted).toEqual(["dataset:clients.email (customer)"]);
+  });
+
+  test("a final answer sent back to Claude carries the redacted text, not its original blocks", () => {
+    const m = reading();
+    const thinking = { type: "thinking", thinking: "hm", signature: "s" };
+    const answer = (text: string) => ({
+      role: "assistant" as const,
+      content: text,
+      providerContent: [thinking, { type: "text", text }],
+    });
+    const call = {
+      ...answer("Asking ana.gil@example.com"),
+      toolCalls: [
+        { id: "c1", type: "function" as const, function: { name: "t", arguments: "{}" } },
+      ],
+    };
+    const sent = (message: LLMMessage) =>
+      toAnthropicMessages({ messages: redactPromptMessages(m, [message]).messages }).messages[0];
+
+    expect(sent(answer("It is ana.gil@example.com"))).toEqual({
+      role: "assistant",
+      content: `It is ${REDACTED}`,
+    });
+    // Nothing cut: as the provider wrote it.
+    const clean = answer("It is somebody");
+    expect(sent(clean)).toEqual({ role: "assistant", content: clean.providerContent } as never);
+    // With tool calls, its blocks have to go back unchanged.
+    expect(sent(call)).toEqual({ role: "assistant", content: call.providerContent } as never);
   });
 
   test("text without tracked values is returned as it was", () => {

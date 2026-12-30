@@ -15,6 +15,10 @@ export interface FakeTurn {
   before?: () => void | Promise<void>;
   /** What this answer cost. Default: one token each way (not reported when streamed). */
   usage?: { in: number; out: number };
+  /** The model declines with this text, as OpenAI reports it: with no content (not when streamed). */
+  refusal?: string;
+  /** The model it says answered (when not streamed). Default: the one asked for. */
+  model?: string;
   /** Why the model stopped, instead of the usual `stop` or `tool_calls`. */
   finishReason?: string;
 }
@@ -77,13 +81,14 @@ export function startFakeLlm(turns: FakeTurn[]) {
         id: `chatcmpl-${n}`,
         object: "chat.completion",
         created: 0,
-        model: body.model,
+        model: turn.model ?? body.model,
         choices: [
           {
             index: 0,
             message: {
               role: "assistant",
               content: turn.text ?? null,
+              ...(turn.refusal === undefined ? {} : { refusal: turn.refusal }),
               ...(toolCalls ? { tool_calls: toolCalls } : {}),
             },
             finish_reason: turn.finishReason ?? (toolCalls ? "tool_calls" : "stop"),

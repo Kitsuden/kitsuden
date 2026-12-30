@@ -39,7 +39,7 @@ const CONVERSATION: LLMMessage[] = [
   { role: "assistant", content: "It is Ada, who is 36.", providerContent: [{ type: "text" }] },
 ];
 
-type Turn = string | { content: string; finishReason?: string; tokens?: number };
+type Turn = string | { content: string; finishReason?: string; refusal?: string; tokens?: number };
 
 /** A provider that answers `turns` in order, and keeps a copy of what it was sent. */
 function fake(turns: Turn[], structuredMode: LLMProviderAdapter["structuredMode"] = "json_schema") {
@@ -56,11 +56,13 @@ function fake(turns: Turn[], structuredMode: LLMProviderAdapter["structuredMode"
       const {
         content,
         finishReason = "stop",
+        refusal,
         tokens = 10,
       } = typeof turn === "string" ? { content: turn } : turn;
       return {
         content,
         finishReason,
+        ...(refusal === undefined ? {} : { refusal }),
         model: "answered",
         provider: "openai",
         usage: { promptTokens: tokens, completionTokens: 5, totalTokens: tokens + 5 },
@@ -84,6 +86,7 @@ function ask(
     sendable: (messages) => messages,
     processors: [],
     tokensSpent: 0,
+    answeredBy: "the-loops",
     ...rest,
   });
 }
@@ -159,6 +162,18 @@ describe("a provider that only takes the schema in the prompt", () => {
     expect(llm.requests[0]).not.toHaveProperty("responseSchema");
     expect(llm.requests[0]!.messages[0]!.content).toContain('"array"');
   });
+
+  it("asks for an object only when the schema is one", async () => {
+    const array = fake(["none", '["a"]'], "prompt");
+    await ask(array, { schema: z.array(z.string()) });
+    expect(contents(array.requests[1]!)).toContain("valid JSON value");
+    expect(contents(array.requests[1]!)).toContain("only with the JSON value.");
+    expect(contents(array.requests[1]!)).not.toMatch(/JSON object/);
+    const object = fake(["none", GOOD], "prompt");
+    await ask(object);
+    expect(contents(object.requests[1]!)).toContain("valid JSON object");
+    expect(contents(object.requests[1]!)).toContain("only with the JSON object.");
+  });
 });
 
 describe("an answer out of shape", () => {
@@ -188,6 +203,18 @@ describe("an answer out of shape", () => {
     const llm = fake(['{"link":"nowhere"}', '{"link":"https://example.com/a"}']);
     expect((await ask(llm, { schema })).data).toEqual({ link: "example.com" });
     expect(contents(llm.requests[1]!)).toContain("Invalid URL");
+  });
+
+  it("a check that has to wait is waited for, also after the filters", async () => {
+    const schema = Contact.refine(async (c) => c.name !== "Ada", "nobody by that name");
+    const llm = fake([GOOD, '{"name":"leo@example.com","age":3}']);
+    const answer = await ask(llm, {
+      schema,
+      processors: [{ id: "personal-data", strategy: "redact" }],
+    });
+    expect(answer.data).toEqual({ name: "[email removed]", age: 3 });
+    expect(contents(llm.requests[1]!)).toContain("nobody by that name");
+    expect(llm.requests).toHaveLength(2);
   });
 });
 
@@ -225,6 +252,22 @@ describe("an answer that cannot be used", () => {
     expect(answer.outputError).toMatch(/declined/);
     expect(answer.response).toBe("The model declined.");
     expect(answer).toMatchObject({ tokensIn: 20, tokensOut: 10 });
+  });
+
+  it("nor is one as OpenAI reports it", async () => {
+    for (const [turn, response] of [
+      [{ content: "", refusal: "I will not." }, "I will not."],
+      [
+        { content: '{"name":"half', finishReason: "content_filter" },
+        "The model declined to answer.",
+      ],
+    ] as const) {
+      const llm = fake([turn]);
+      const answer = await ask(llm);
+      expect(llm.requests).toHaveLength(1);
+      expect(answer).toMatchObject({ response, outputError: "The model declined to answer." });
+      expect(answer).not.toHaveProperty("data");
+    }
   });
 });
 
@@ -307,7 +350,12 @@ describe("the run's token limit", () => {
   it("already passed: the model is not called", async () => {
     const llm = fake([]);
     const answer = await ask(llm, { processors: limit("block"), tokensSpent: 101 });
-    expect(answer).toMatchObject({ ...stopped, tokensIn: 0, tokensOut: 0 });
+    expect(answer).toMatchObject({
+      ...stopped,
+      tokensIn: 0,
+      tokensOut: 0,
+      model: "the-loops",
+    });
     expect(answer).not.toHaveProperty("data");
     expect(llm.requests).toHaveLength(0);
   });

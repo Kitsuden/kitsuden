@@ -85,6 +85,13 @@ export interface StructuredOptions {
   system?: string;
   /** JSON Schema dialect sent to the provider. Default `openapi-3.0`. */
   schemaTarget?: SchemaTarget;
+  /**
+   * What the schema throws on an answer (a transform of a bad value) is a failed attempt,
+   * and its asynchronous checks are awaited. Default: off, whatever it throws rejects the call.
+   */
+  tolerateSchemaErrors?: boolean;
+  /** What the prompts call the answer: `value` for a schema whose root is not an object. Default `object`. */
+  rootKind?: "object" | "value";
 }
 
 export type SchemaTarget = "openapi-3.0" | "draft-2020-12";
@@ -204,16 +211,20 @@ function describeIssues(error: z.ZodError): string {
     .join("\n");
 }
 
-/** Checks a candidate. A schema that throws (a transform of a bad value) has not accepted it. */
-export function checkAnswer<S extends ZodTypeAny>(
+type Checked<T> = { ok: true; data: T } | { ok: false; error: string };
+
+const checkedBy = <T>(parsed: z.ZodSafeParseResult<T>): Checked<T> =>
+  parsed.success
+    ? { ok: true, data: parsed.data }
+    : { ok: false, error: describeIssues(parsed.error) };
+
+/** Checks a candidate as `tolerateSchemaErrors` does: a schema that throws has not accepted it. */
+export async function checkAnswer<S extends ZodTypeAny>(
   schema: S,
   candidate: unknown
-): { ok: true; data: z.infer<S> } | { ok: false; error: string } {
+): Promise<Checked<z.infer<S>>> {
   try {
-    const parsed = schema.safeParse(candidate);
-    return parsed.success
-      ? { ok: true, data: parsed.data }
-      : { ok: false, error: describeIssues(parsed.error) };
+    return checkedBy(await schema.safeParseAsync(candidate));
   } catch (err) {
     return { ok: false, error: `- (root): ${err instanceof Error ? err.message : String(err)}` };
   }
@@ -244,6 +255,7 @@ export async function generateStructured<S extends ZodTypeAny>(
 ): Promise<StructuredResult<z.infer<S>>> {
   const maxRetries = options.maxRetries ?? 2;
   const schemaName = input.schemaName ?? "Output";
+  const rootKind = options.rootKind ?? "object";
   const jsonSchema = await toJsonSchema(input.schema, schemaName, options.schemaTarget);
 
   const messages = [...input.messages];
@@ -257,7 +269,7 @@ export async function generateStructured<S extends ZodTypeAny>(
     messages.unshift({
       role: "system",
       content:
-        "Reply ONLY with a valid JSON object that matches this JSON Schema. " +
+        `Reply ONLY with a valid JSON ${rootKind} that matches this JSON Schema. ` +
         "No explanations, no code blocks, only the JSON.\n\n" +
         JSON.stringify(jsonSchema, null, 2),
     });
@@ -302,13 +314,15 @@ export async function generateStructured<S extends ZodTypeAny>(
         { role: "assistant", content: response.text },
         {
           role: "user",
-          content: `That is not valid JSON (${lastError}). Reply only with the JSON object.`,
+          content: `That is not valid JSON (${lastError}). Reply only with the JSON ${rootKind}.`,
         }
       );
       continue;
     }
 
-    const checked = checkAnswer(input.schema, candidate);
+    const checked = options.tolerateSchemaErrors
+      ? await checkAnswer(input.schema, candidate)
+      : checkedBy(input.schema.safeParse(candidate));
     if (checked.ok) {
       return { ok: true, data: checked.data, attempts: attempt, tokensIn, tokensOut, raw };
     }

@@ -834,10 +834,15 @@ export class MarkedValues {
  * The messages of a model request with tracked values cut out of their text
  * and of the tool-call arguments. Copies; `redacted` lists the labels (never
  * values) of what was cut.
+ *
+ * `providerContent`, the turn as the provider wrote it, is sent instead of `content`
+ * where there is one: a redacted answer loses it, or the value would leave with it. A
+ * turn with tool calls keeps it even so: its thinking blocks have to go back unchanged.
  */
 export function redactPromptMessages<
   T extends {
     content: string;
+    providerContent?: unknown;
     toolCalls?: Array<{ function: { name: string; arguments: string } }>;
   },
 >(marked: MarkedValues, messages: T[]): { messages: T[]; redacted: string[] } {
@@ -846,7 +851,12 @@ export function redactPromptMessages<
   const out = messages.map((m) => {
     const content = marked.redactText(m.content ?? "");
     content.redacted.forEach((l) => redacted.add(l));
-    if (!m.toolCalls?.length) return content.redacted.length ? { ...m, content: content.text } : m;
+    if (!m.toolCalls?.length) {
+      if (!content.redacted.length) return m;
+      const copy = { ...m, content: content.text };
+      delete copy.providerContent;
+      return copy;
+    }
     const toolCalls = m.toolCalls.map((tc) => {
       const args = marked.redactText(tc.function.arguments ?? "");
       args.redacted.forEach((l) => redacted.add(l));

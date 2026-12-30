@@ -88,6 +88,8 @@ export interface LLMResponse {
   model: string;
   provider: LLMProviderName;
   finishReason: string | null;
+  /** The model declined, with this text, in a provider that reports it apart from the answer (OpenAI). */
+  refusal?: string;
   /** The assistant turn in the provider's own shape, to send back as `LLMMessage.providerContent`. */
   providerContent?: unknown;
   /**

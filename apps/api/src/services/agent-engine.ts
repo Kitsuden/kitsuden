@@ -56,6 +56,7 @@ import {
   DECLINED,
   outputJsonSchema,
   outputProblem,
+  refusalText,
   structuredAnswer,
   tokenLimitNotice,
   type AgentOutput,
@@ -317,7 +318,7 @@ async function runWithOwnCredential(options: AgentEngineOptions): Promise<AgentE
 }
 
 /** Refuses a run whose `output` cannot be asked for, before anything is spent on it. */
-async function checkOutput(output: AgentOutput, resume?: ResumeRequest): Promise<void> {
+async function checkOutput(output: unknown, resume?: ResumeRequest): Promise<void> {
   if (resume) throw new Error("A run with an output cannot resume after an approval.");
   const problem = outputProblem(output, await outputJsonSchema(output));
   if (problem) throw new Error(problem);
@@ -644,8 +645,10 @@ async function runAgentWithCredential(
     totalTokensOut += response.usage.completionTokens;
     const final = !response.toolCalls || response.toolCalls.length === 0;
     // With an output, the final answer is asked for again in its shape. A refusal is final as it is.
+    const declined = final && options.output ? refusalText(response) : undefined;
+    if (declined !== undefined) response.content = declined;
     const shaped =
-      final && options.output && response.finishReason !== "refusal"
+      final && options.output && declined === undefined
         ? await structuredAnswer({
             provider: {
               name: provider.name,
@@ -672,6 +675,7 @@ async function runAgentWithCredential(
             sendable: prompt.sendable,
             processors,
             tokensSpent: totalTokensIn + totalTokensOut,
+            answeredBy: response.model,
           })
         : undefined;
     // The answer as the person may read it (services/agent-processors.ts): only a final answer is filtered.
@@ -791,7 +795,7 @@ async function runAgentWithCredential(
       return {
         response: response.content,
         ...(shaped && "data" in shaped ? { data: shaped.data } : {}),
-        ...(options.output && !shaped ? { outputError: DECLINED } : {}),
+        ...(declined !== undefined ? { outputError: DECLINED } : {}),
         ...(shaped?.outputError !== undefined ? { outputError: shaped.outputError } : {}),
         ...(output?.tripwire ? { blocked: { ...output.tripwire, where: "answer" as const } } : {}),
         traceId: trace.id,

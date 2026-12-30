@@ -192,10 +192,8 @@ export function konAgentRunOptions(options: KonAgentRun, konId?: string) {
     // Filters a kon adds for its runs (a public bot): stricter than the agent's, never weaker.
     ...(Array.isArray(processors) ? { processors: readProcessors(processors) } : {}),
     ...(delegated ? { onBehalfOf: resolveRequester(asRequester, konId ?? "") } : {}),
-    // Not `instanceof`: a kon may bring its own copy of Zod. The engine checks the rest (services/agent-output.ts).
-    ...(typeof output?.schema?.safeParse === "function"
-      ? { output: { name: output.name, schema: output.schema } }
-      : {}),
+    // Valid or not: the engine refuses a bad one (services/agent-output.ts), and ignoring it would hide the mistake.
+    ...(output === undefined ? {} : { output: { name: output?.name, schema: output?.schema } }),
     enableMemory: false,
     enableBrainSearch: false,
   };

@@ -10,7 +10,8 @@
  * These calls belong to the run: they spend from its token limit, their tokens are
  * counted, and the customer-data guard sees each of them. Everything returned here
  * is content (an error too: Zod quotes keys, and a schema's own messages may quote
- * values), so the agent's filters cover all of it.
+ * values). The agent's filters go over its texts and the objects' keys, not over
+ * numbers: a phone in a numeric field is not found.
  */
 
 import { z, type ZodTypeAny } from "zod";
@@ -52,9 +53,9 @@ export const DECLINED = "The model declined to answer.";
 export const tokenLimitNotice = (maxTokens: number) =>
   `The run stopped at its token limit (${maxTokens}) before finishing.`;
 
-/** `output.schema` as the providers get it. */
-export const outputJsonSchema = (output: AgentOutput) =>
-  toJsonSchema(output.schema, output.name, SCHEMA_TARGET);
+/** `output.schema` as the providers get it. Never fails, whatever `output` is: `outputProblem` judges it. */
+export const outputJsonSchema = (output: unknown) =>
+  toJsonSchema((output as AgentOutput | null)?.schema as ZodTypeAny, "output", SCHEMA_TARGET);
 
 /**
  * Why a run cannot have this output; `null` if it can. `jsonSchema` is
@@ -68,7 +69,7 @@ export function outputProblem(output: unknown, jsonSchema: Record<string, unknow
     return "output.name must be 1 to 64 lowercase letters, digits or hyphens.";
   }
   // By its parts, never `instanceof`: another copy of Zod 4 is as good as this one.
-  if (!schema?._zod || typeof schema.safeParse !== "function") {
+  if (!schema?._zod || typeof schema.safeParseAsync !== "function") {
     return "output.schema is not a Zod 4 schema (import z from @kitsuden/kon-sdk/zod).";
   }
   try {
@@ -82,11 +83,17 @@ export function outputProblem(output: unknown, jsonSchema: Record<string, unknow
   return null;
 }
 
-/** Why an answer cannot be used, whatever it says; undefined if it can be read. */
+/** What a person reads when the model declined, however the provider says it; undefined if it did not. */
+export function refusalText({ finishReason, refusal, content }: LLMResponse): string | undefined {
+  if (refusal) return refusal;
+  if (finishReason === "refusal") return content || DECLINED;
+  // What was written before the provider's filter stopped it is not an answer.
+  return finishReason === "content_filter" ? DECLINED : undefined;
+}
+
+/** Why an answer that is not a refusal cannot be used, whatever it says; undefined if it can be read. */
 function discarded({ finishReason, content }: LLMResponse): DiscardedAnswer | undefined {
   switch (finishReason) {
-    case "refusal":
-      return { reason: DECLINED, final: true };
     case "schema_enforcement_failed":
       return { reason: "it did not follow the schema" };
     case "length":
@@ -169,17 +176,19 @@ export async function structuredAnswer(args: {
   processors: ProcessorConfig[];
   /** What the run has spent so far, both ways: its token limit covers these calls too. */
   tokensSpent: number;
+  /** The model that wrote the run's answer: reported if none is asked here. */
+  answeredBy: string;
 }): Promise<StructuredAnswer> {
   const { provider, conversation, tools, output, limits, processors } = args;
   const tokenLimit = tokenLimitOf(processors);
   // Native modes take only an object as the root: any other goes in the prompt.
-  const native =
-    provider.structuredMode === "json_schema" && (await outputJsonSchema(output)).type === "object";
+  const rootKind = (await outputJsonSchema(output)).type === "object" ? "object" : "value";
+  const native = provider.structuredMode === "json_schema" && rootKind === "object";
 
   const answer = conversation.at(-1);
   let lastText = answer?.role === "assistant" && !answer.toolCalls?.length ? answer.content : "";
   let stopped: string | undefined;
-  const used = { tokensIn: 0, tokensOut: 0, model: provider.defaultModel };
+  const used = { tokensIn: 0, tokensOut: 0, model: args.answeredBy };
 
   const model: StructuredProvider = {
     name: provider.name,
@@ -202,9 +211,12 @@ export async function structuredAnswer(args: {
       used.tokensIn += tokensIn;
       used.tokensOut += tokensOut;
       used.model = response.model;
-      const unusable = discarded(response);
+      const declined = refusalText(response);
+      const unusable =
+        declined === undefined ? discarded(response) : { reason: DECLINED, final: true };
       // A refusal's text is for people to read; what else is discarded is not.
-      if (!unusable || unusable.final) lastText = response.content;
+      if (declined !== undefined) lastText = declined;
+      else if (!unusable) lastText = response.content;
       return { text: response.content, tokensIn, tokensOut, discarded: unusable };
     },
   };
@@ -223,7 +235,7 @@ export async function structuredAnswer(args: {
       schema: output.schema,
       schemaName: output.name,
     },
-    { schemaTarget: SCHEMA_TARGET }
+    { schemaTarget: SCHEMA_TARGET, rootKind, tolerateSchemaErrors: true }
   );
 
   if (stopped !== undefined) {
@@ -255,7 +267,7 @@ export async function structuredAnswer(args: {
   if (blocked) return withheld(blocked, findings);
   const response = JSON.stringify(value);
   // What a filter changed has to fit the schema as well.
-  const checked = findings.length > 0 ? checkAnswer(output.schema, value) : result;
+  const checked = findings.length > 0 ? await checkAnswer(output.schema, value) : result;
   if (!checked.ok) {
     return {
       response,

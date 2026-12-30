@@ -58,6 +58,40 @@ function openAiCompatible(Provider: typeof OpenAIProvider | typeof DeepSeekProvi
   return { provider, bodies };
 }
 
+describe("an OpenAI refusal", () => {
+  const choice = { index: 0, finish_reason: "stop" };
+  const refusing = (refusal?: string) => {
+    const provider = new OpenAIProvider({ apiKey: "test" });
+    const create = async (body: Body) =>
+      body.stream
+        ? (async function* () {
+            for (const piece of refusal?.split(/(?= )/) ?? []) {
+              yield { model: "m", choices: [{ index: 0, delta: { refusal: piece } }] };
+            }
+            yield { model: "m", choices: [{ ...choice, delta: {} }] };
+          })()
+        : { model: "m", choices: [{ ...choice, message: { content: null, refusal } }] };
+    inject(provider, { chat: { completions: { create } } });
+    return provider;
+  };
+
+  it("is told apart, whole or streamed, and the rest of the answer is as it was", async () => {
+    const before = { content: "", finishReason: "stop" };
+    for (const ask of [
+      (p: OpenAIProvider) => p.complete(options),
+      (p: OpenAIProvider) => p.completeStream(options, () => {}),
+    ]) {
+      expect(await ask(refusing("I will not."))).toMatchObject({
+        ...before,
+        refusal: "I will not.",
+      });
+      const plain = await ask(refusing());
+      expect(plain).toMatchObject(before);
+      expect(plain).not.toHaveProperty("refusal");
+    }
+  });
+});
+
 function ollama() {
   const bodies: Body[] = [];
   const provider = new OllamaProvider();
