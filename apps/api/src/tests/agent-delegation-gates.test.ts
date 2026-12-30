@@ -4,6 +4,9 @@
  * application role: as the superuser, row security would filter nothing.
  */
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import type { OperationContext } from "@kitsuden/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
@@ -27,6 +30,7 @@ import {
   type McpResult,
   type SessionAgent,
 } from "../lib/operations-mcp";
+import { splitStatements } from "../lib/sql-file";
 import { ADMIN_ONLY_ROUTES } from "../middleware/auth-guard";
 import { humansOnly } from "../routes/approvals";
 import { flushAgentAudit, logToolCall } from "../services/agent-audit";
@@ -96,7 +100,7 @@ definePolicy<Row>("qa-rule", {
   change: (u) => u?.role === "admin",
 });
 
-/** Operations about rules, in a kon of their own: `hosted` breaks the list of an agent as itself. */
+/** Operations about rules, in a kon of their own: the list of an agent leaves `hosted` out, with a warning. */
 const ruleOperations: AnyOperation[] = [
   reads("public-rule", { permission: { policy: { resource: "qa-rule", action: "anyone" } } }),
   reads("in-handler-rule", {
@@ -541,6 +545,39 @@ describe("on behalf of a person: the datasets the agent is denied", () => {
         if (readAccess === "admin") expect(withPolicy).toEqual([1, 1, 0, 0, 0, 1, 0, 1, 0]);
       });
     }
+  });
+
+  it("is the same policy from migration 0106 and from rls-policies.sql, applied in one statement", async () => {
+    if (!dbAvailable) return;
+    const NAME = "data_entries_acting_agent_denied";
+    const about = (file: string) =>
+      splitStatements(readFileSync(join(import.meta.dir, "../db", file), "utf8")).filter((s) =>
+        s.includes(NAME)
+      );
+    // Each statement is a transaction of its own there: with two, the denial is missing in between.
+    const shipped = about("rls-policies.sql");
+    expect(shipped).toHaveLength(1);
+    await undone(async (tx) => {
+      const policy = async () =>
+        (
+          (await tx.execute(
+            sql`SELECT permissive, roles::text, cmd, qual, with_check FROM pg_policies
+                WHERE tablename = 'data_entries' AND policyname = ${NAME}`
+          )) as unknown as { rows: Record<string, unknown>[] }
+        ).rows;
+      const apply = async (statements: string[]) => {
+        for (const s of statements) await tx.execute(sql.raw(s));
+        return policy();
+      };
+      await tx.execute(sql.raw(`DROP POLICY ${NAME} ON data_entries`));
+      const migrated = await apply(about("migrations/0106_acting_agent_dataset_denials.sql"));
+      expect(migrated).toMatchObject([{ permissive: "RESTRICTIVE", cmd: "SELECT" }]);
+      // Over what the migration left, twice, and on a database without it.
+      expect(await apply(shipped)).toEqual(migrated);
+      expect(await apply(shipped)).toEqual(migrated);
+      await tx.execute(sql.raw(`DROP POLICY ${NAME} ON data_entries`));
+      expect(await apply(shipped)).toEqual(migrated);
+    });
   });
 
   it("a dataset the check cannot see is closed", async () => {

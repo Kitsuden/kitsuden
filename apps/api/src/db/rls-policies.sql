@@ -320,19 +320,27 @@ CREATE POLICY data_entries_dataset_read ON data_entries
 --
 -- It lists the datasets that are allowed, not the denied ones: a dataset the subquery cannot see
 -- is closed. As in data_entries_dataset_read, the subquery does not depend on the row.
-DROP POLICY IF EXISTS data_entries_acting_agent_denied ON data_entries;
+--
+-- One DO block: this file runs on every migrate, each statement on its own. Between a DROP and a
+-- CREATE apart, a live server would have no denial: without a permissive policy rows are missing,
+-- without this one they are shown.
+DO $POLICY$
+BEGIN
+    DROP POLICY IF EXISTS data_entries_acting_agent_denied ON data_entries;
 
-CREATE POLICY data_entries_acting_agent_denied ON data_entries
-    AS RESTRICTIVE
-    FOR SELECT
-    TO PUBLIC
-    USING (
-        COALESCE(current_setting('app.acting_agent_scopes', true), '') = ''
-        OR data_set_id IN (
-            SELECT ds.id FROM data_sets ds
-            WHERE NOT kitsuden_acting_agent_denied('datasets:' || ds.slug || ':read')
-        )
-    );
+    CREATE POLICY data_entries_acting_agent_denied ON data_entries
+        AS RESTRICTIVE
+        FOR SELECT
+        TO PUBLIC
+        USING (
+            COALESCE(current_setting('app.acting_agent_scopes', true), '') = ''
+            OR data_set_id IN (
+                SELECT ds.id FROM data_sets ds
+                WHERE NOT kitsuden_acting_agent_denied('datasets:' || ds.slug || ':read')
+            )
+        );
+END
+$POLICY$;
 
 CREATE OR REPLACE FUNCTION kitsuden_agent_opens_by_policy(p_data_set_id uuid, p_action text)
 RETURNS boolean LANGUAGE plpgsql STABLE AS $FN$
