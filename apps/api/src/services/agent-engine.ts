@@ -143,6 +143,11 @@ export interface AgentEngineOptions {
   /** Filters for this run on top of the agent's own (services/agent-processors.ts): stricter, never weaker. */
   processors?: ProcessorConfig[];
   /**
+   * The core wrote `message` from its own data: the filters do not run on it, only on the
+   * answer. Set only by `resumeRun`; `konAgentRunOptions` drops it.
+   */
+  messageFromCore?: boolean;
+  /**
    * The person this run acts for (services/agent-delegation.ts). Set only by
    * `konAgentRunOptions`, from a handle the core issued to that kon. Such a run has
    * the kons' delegable operations and no other tool, no memory, no notes, no cache
@@ -385,7 +390,8 @@ async function runAgentWithCredential(
     readProcessors(agent.processors),
     readProcessors(options.processors ?? [])
   );
-  const input = processInput(options.message, processors);
+  // Not on a decision the core wrote: an id in it may read as a phone number.
+  const input = processInput(options.message, options.messageFromCore ? [] : processors);
   if (input.text !== options.message) options = { ...options, message: input.text };
   const tokenLimit = tokenLimitOf(processors);
 

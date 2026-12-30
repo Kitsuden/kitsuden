@@ -15,6 +15,7 @@ import { konAgentRunOptions } from "../lib/kon-setup";
 import { effectiveLimits, type RunSettings } from "../lib/run-settings";
 import { createAgent } from "../services/agent-auth";
 import { cacheIdentity, runAgent, type AgentEngineOptions } from "../services/agent-engine";
+import type { ProcessorConfig } from "../services/agent-processors";
 import { rememberPausedRun, resumeRun, type ResumableRunOptions } from "../services/agent-resume";
 
 import { startFakeLlm, type FakeTurn } from "./helpers/fake-llm";
@@ -222,11 +223,21 @@ describe("a run that continues after a decision", () => {
   });
 
   /** A run paused with these options, as an earlier version may have stored them. */
-  async function pausedWith(runOptions: ResumableRunOptions) {
+  async function pausedWith(
+    runOptions: ResumableRunOptions,
+    { id, own }: { id?: string; own?: ProcessorConfig[] } = {}
+  ) {
     const agentId = await newAgent();
+    if (own) {
+      await db
+        .update(agentIdentities)
+        .set({ processors: own })
+        .where(eq(agentIdentities.id, agentId));
+    }
     const [proposal] = await db
       .insert(agentProposals)
       .values({
+        ...(id ? { id } : {}),
         agentId,
         channel: "mcp",
         method: "POST",
@@ -280,6 +291,83 @@ describe("a run that continues after a decision", () => {
     llm = startFakeLlm([{ text: "done" }]);
     await resumeRun({ proposalId, decision: "rejected" });
     expect(offered()).toEqual([]);
+  });
+
+  /** An id that reads as a phone number, as one in eight does. */
+  const LIKE_A_PHONE = "72068857-a68e-4f57-a178-548bf3a1f46a";
+  const mail = "somebody@example.com";
+  const filters = (strategy: "block" | "redact"): ProcessorConfig[] => [
+    { id: "personal-data", strategy },
+    { id: "injection", strategy },
+  ];
+  /** The last message the model got. */
+  const asked = () => JSON.stringify(llm!.requests[0].messages.at(-1));
+
+  describe.each(["block", "redact"] as const)("with filters that %s", (strategy) => {
+    it.each(["the caller's", "the agent's"])(
+      "%s do not run on the decision, which the core writes, but do on the answer",
+      async (whose) => {
+        if (!dbAvailable) return;
+        const list = filters(strategy);
+        const forget = async () => {
+          await db.delete(agentRunResumes).where(eq(agentRunResumes.proposalId, LIKE_A_PHONE));
+          await db.delete(agentProposals).where(eq(agentProposals.id, LIKE_A_PHONE));
+        };
+        for (const [text, delivered] of [
+          ["done", "done"],
+          [
+            `write to ${mail}`,
+            strategy === "redact"
+              ? "write to [email removed]"
+              : "The answer was withheld by a filter (personal-data: email).",
+          ],
+        ] as const) {
+          await forget();
+          try {
+            const proposalId = await (whose === "the caller's"
+              ? pausedWith({ processors: list }, { id: LIKE_A_PHONE })
+              : pausedWith({}, { id: LIKE_A_PHONE, own: list }));
+            llm = startFakeLlm([{ text }]);
+            const resumed = await resumeRun({
+              proposalId,
+              decision: "executed",
+              result: { status: 201, id: LIKE_A_PHONE },
+            });
+            expect(resumed!.response).toBe(delivered);
+            expect(llm.requests).toHaveLength(1);
+            expect(asked()).toContain(`your proposal ${LIKE_A_PHONE} (`);
+            expect(asked()).toContain(`it wrote the record ${LIKE_A_PHONE}.`);
+          } finally {
+            llm?.stop();
+            await forget();
+          }
+        }
+      }
+    );
+
+    it("a person's message is filtered, also in a run that may be resumed, whatever the kon passes", async () => {
+      if (!dbAvailable) return;
+      const agentId = await newAgent();
+      llm = startFakeLlm([{ text: "done" }]);
+      const smuggled = { messageFromCore: true };
+      const result = await runAgent(
+        konAgentRunOptions({
+          agentId,
+          message: `what about ${LIKE_A_PHONE}?`,
+          processors: filters(strategy),
+          resume: { queue: "x" },
+          ...smuggled,
+        })
+      );
+      if (strategy === "block") {
+        expect(result.blocked).toMatchObject({ processor: "personal-data", where: "message" });
+        expect(llm.requests).toHaveLength(0);
+      } else {
+        expect(result.response).toBe("done");
+        expect(asked()).toContain("[phone removed]");
+        expect(asked()).not.toContain(LIKE_A_PHONE);
+      }
+    });
   });
 });
 

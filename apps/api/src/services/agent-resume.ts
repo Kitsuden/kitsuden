@@ -139,18 +139,26 @@ function summaryOf(view: Record<string, unknown>): { status?: number; id?: strin
   };
 }
 
-/** The message the continued run starts from. */
+/** An id as the core or a kon makes them. Anything else in that place may be a text somebody wrote. */
+const ID = /^[\w.:-]{1,100}$/;
+
+/**
+ * The message the continued run starts from. No filter runs on it (`messageFromCore`), so all it carries is
+ * the core's: the proposal's id, the name of a registered tool, a status and, if it is shaped like one, an id.
+ */
 export function decisionMessage(input: {
   proposalId: string;
   toolName: string;
   decision: string;
   result?: { status?: number; id?: string };
 }): string {
+  const { status, id } = input.result ?? {};
+  const record = typeof id === "string" && ID.test(id) ? id : undefined;
   const what = `your proposal ${input.proposalId} (${input.toolName})`;
   const outcome =
     input.decision === "executed"
-      ? `A person approved ${what} and it ran${input.result?.status ? ` (HTTP ${input.result.status})` : ""}${
-          input.result?.id ? `; it wrote the record ${input.result.id}` : ""
+      ? `A person approved ${what} and it ran${status ? ` (HTTP ${status})` : ""}${
+          record ? `; it wrote the record ${record}` : ""
         }.`
       : input.decision === "rejected"
         ? `A person rejected ${what}. Do not try it again another way.`
@@ -186,6 +194,7 @@ export async function resumeRun(job: {
       ...options,
       toolset: storedToolset(options.toolset),
       processors: readProcessors(options.processors),
+      messageFromCore: true,
       // Nobody waits on this run as it happens; a person may still decide what it proposes next.
       unattended: options.unattended ?? false,
       enableMemory: false,

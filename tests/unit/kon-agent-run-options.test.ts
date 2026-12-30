@@ -79,6 +79,15 @@ describe("a run on behalf of the person who asks", () => {
   });
 });
 
+describe("a run whose message the core wrote", () => {
+  it("is not something a kon can say: its messages are filtered", () => {
+    const resume = { queue: "answers" };
+    for (const extra of [{}, { resume }, { asRequester: handleOf("u1") }]) {
+      expect(optionsOf({ ...extra, messageFromCore: true })).not.toHaveProperty("messageFromCore");
+    }
+  });
+});
+
 describe("a run that returns data", () => {
   it("carries the output's name and schema, and nothing else of it", () => {
     const schema = z.object({ a: z.string() });

@@ -307,6 +307,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A run continued after an approval lost the filters its caller had set** (`processors` in
   `ctx.agents.run`), so its answer could go out without them. It keeps them now, like its tools and limits. A
   run paused before the update has none stored: it continues with the agent's own filters.
+- **A filter could stop a run from continuing after an approval.** The `personal-data` filter also ran on the
+  message the core writes with the decision, and took some of its ids for phone numbers: with `block` the agent
+  was not called, with `redact` it did not get the id. The message filters no longer run on that message; what
+  a person writes and every answer are filtered as before. It names the record written only if its id is
+  letters, digits and `_ - . :`, up to 100.
 - **The customer-data guard missed two forms of a value.** One written with escapes inside JSON or TOON
   text (a line break as `\n`, a quote as `\"`) is now found, also when the same value was read before written
   another way. And a redacted answer was sent back to Claude with its original blocks in the next turn; it
