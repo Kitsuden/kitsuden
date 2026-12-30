@@ -22,14 +22,14 @@ import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { can, definePolicy } from "../../packages/engine/src/authz";
+import { can, defineGate, definePolicy } from "../../packages/engine/src/authz";
 import {
   agentCan,
   agentCanInKon,
   isEffectiveAdmin,
   isEffectiveStaff,
 } from "../../packages/engine/src/effective-actor";
-import { opensWholeKon } from "../../packages/shared/src/agent-permission";
+import { denialThatCovers, opensWholeKon } from "../../packages/shared/src/agent-permission";
 
 const DB = resolve(__dirname, "../../apps/api/src/db");
 const FUNCTIONS = readFileSync(resolve(DB, "agent-functions.sql"), "utf8");
@@ -147,11 +147,61 @@ describe("what was promised", () => {
     expect(await can(ag("!test-ea-open:view"), "view", {}, "test-ea-open")).toBe(false);
   });
 
-  it("the three functions copied from rls-policies.sql stay identical", () => {
+  it("`can()`: for a person an agent acts for, the agent's scopes only take away", async () => {
+    definePolicy("test-acting", { delete: (u) => u?.role === "admin" });
+    defineGate("test-acting-gate", () => true);
+    const person = (role: string, ...scopes: string[]) => ({
+      id: "p",
+      role,
+      actingAgent: { id: "a", scopes },
+    });
+    const canDelete = (u: ReturnType<typeof person>) => can(u, "delete", {}, "test-acting");
+    expect(await canDelete(person("admin", "mcp:read"))).toBe(true);
+    expect(await canDelete(person("admin", "admin", "!test-acting:delete"))).toBe(false);
+    expect(await canDelete(person("admin", "!test-acting:*"))).toBe(false);
+    expect(await canDelete(person("admin", "!test-acting:view"))).toBe(true);
+    expect(await canDelete(person("editor", "admin", "test-acting:delete"))).toBe(false);
+    expect(await can(person("admin"), "test-acting-gate")).toBe(true);
+    expect(await can(person("admin", "!gate:*"), "test-acting-gate")).toBe(false);
+  });
+
+  it("the denials of an agent acting for a person, in SQL: the same, and only from its setting", async () => {
+    const asked = async (setting: string, scopes: string[], required: string) =>
+      pg.transaction(async (tx) => {
+        await tx.query("select set_config($1, $2, true)", [setting, scopes.join(",")]);
+        const { rows } = await tx.query(
+          "select kitsuden_acting_agent_denied($1) as acting, kitsuden_agent_denied($1) as itself",
+          [required]
+        );
+        return rows[0];
+      });
+    for (const { scopes } of CASES) {
+      for (const p of REQUESTS) {
+        const denied = denialThatCovers(scopes, [p]) !== null;
+        const name = `${JSON.stringify(scopes)} ${p}`;
+        expect(await asked("app.acting_agent_scopes", scopes, p), name).toEqual({
+          acting: denied,
+          itself: false,
+        });
+        expect(await asked("app.agent_scopes", scopes, p), name).toEqual({
+          acting: false,
+          itself: denied,
+        });
+      }
+    }
+  });
+
+  it("the functions copied from rls-policies.sql stay identical", () => {
     const norm = (s: string) => s.replace(/\r\n/g, "\n");
     const rls = norm(readFileSync(resolve(DB, "rls-policies.sql"), "utf8"));
     const ours = norm(FUNCTIONS);
-    for (const f of ["kitsuden_pattern_covers", "kitsuden_agent_grants", "kitsuden_agent_denied"]) {
+    for (const f of [
+      "kitsuden_pattern_covers",
+      "kitsuden_agent_grants",
+      "kitsuden_scopes_deny",
+      "kitsuden_agent_denied",
+      "kitsuden_acting_agent_denied",
+    ]) {
       const chunk = (t: string) => {
         const i = t.indexOf(`CREATE OR REPLACE FUNCTION ${f}(`);
         expect(i, f).toBeGreaterThan(-1);

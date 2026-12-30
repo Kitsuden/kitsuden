@@ -284,6 +284,7 @@ export const BROAD_CORE_SCOPES = [
   "promotion:propose",
   "mail:send",
   "user:act",
+  "user:on-behalf",
   "kon:*",
   "datasets:*:read",
   "datasets:*:write",
@@ -311,8 +312,9 @@ export function agentActsAsUser(scopes: readonly string[] | undefined): boolean 
  * The agent may run operations on behalf of the person who asks, seeing what
  * that person sees. Only its exact name grants it: an `admin` agent was not
  * given it by being one, and neither was one whose key was derived from an
- * agent that no longer has it. There is no SQL counterpart: no row rule asks
- * for it, and such a run does not set `app.agent_scopes`.
+ * agent that no longer has it. SQL does not know this exception: no row rule
+ * asks for the scope, and such a run does not set `app.agent_scopes`
+ * (tests/unit/scopes-parity.test.ts).
  */
 export const SCOPE_ON_BEHALF = "user:on-behalf";
 

@@ -110,6 +110,10 @@ describe("user:on-behalf", () => {
     expect(normalizeScopes([SCOPE_ON_BEHALF])).toEqual([SCOPE_ON_BEHALF]);
     expect(() => normalizeScopes([...BROAD_CORE_SCOPES])).not.toThrow();
   });
+
+  it("is offered by the panel, since nothing else grants it", () => {
+    expect(BROAD_CORE_SCOPES).toContain(SCOPE_ON_BEHALF);
+  });
 });
 
 describe("delegateOf", () => {

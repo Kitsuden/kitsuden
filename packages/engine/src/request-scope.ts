@@ -27,7 +27,14 @@ export interface RequestScope {
   /** Active RLS transaction, if withTransactionalRLS set it. */
   tx?: unknown;
   /** Authenticated user of the request (optional). */
-  user?: { id?: string; role?: string; scopes?: string[]; keyId?: string } | null;
+  user?: {
+    id?: string;
+    role?: string;
+    scopes?: string[];
+    keyId?: string;
+    /** The agent running on behalf of this person, if one is. */
+    actingAgent?: { id: string; scopes: string[] };
+  } | null;
   /** Correlation with the trace. */
   requestId?: string;
   traceId?: string;

@@ -9,15 +9,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test"
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { definePolicy } from "../../../../packages/engine/src/authz";
-import { isEffectiveAdmin } from "../../../../packages/engine/src/effective-actor";
+import { can, definePolicy } from "../../../../packages/engine/src/authz";
+import { actsAsUserIn } from "../../../../packages/engine/src/effective-actor";
 import {
   operationsRouter,
   registerMountedOperations,
   type AnyOperation,
 } from "../../../../packages/engine/src/operations";
 import { useUser } from "../../../../packages/engine/src/request-scope";
-import { theRequestDb } from "../../../../packages/engine/src/rls-request";
+import { inRlsTransaction, theRequestDb } from "../../../../packages/engine/src/rls-request";
 import { db } from "../db";
 import { agentAuditLogs, agentIdentities, authUsers, dataEntries, dataSets } from "../db/schema";
 import {
@@ -30,6 +30,7 @@ import {
 import { createTestKonContext } from "../lib/test-kon-context";
 import { requireAuth, optionalAuth } from "../middleware/auth";
 import { ADMIN_ONLY_ROUTES } from "../middleware/auth-guard";
+import { humansOnly } from "../routes/approvals";
 import { flushAgentAudit, logToolCall } from "../services/agent-audit";
 import { createAgent } from "../services/agent-auth";
 import { delegateOf, type Delegate } from "../services/agent-delegation";
@@ -40,6 +41,8 @@ const KON = "kon-qa-delegation";
 const ADMIN_KON = "kon-qa-delegation-admin";
 const MOUNT = "/api/qa-delegation";
 const ADMIN_MOUNT = "/api/qa-delegation-admin";
+const RULES_KON = "kon-qa-rules";
+const RULES_MOUNT = "/api/qa-rules";
 const T = "qa-delegation__";
 
 const requestDb = theRequestDb(db);
@@ -107,6 +110,48 @@ definePolicy("qa-delegation-row", {
   open: (u, row: { owner_id?: string }) => row.owner_id === u?.id,
 });
 
+type Row = { private?: boolean; host?: { id: string } };
+definePolicy<Row>("qa-rule", {
+  anyone: () => true,
+  notPrivate: (_u, row: Row) => !row.private,
+  actAsUser: actsAsUserIn("qa-rules"),
+  // Throws without a resource, which is how a permission is asked before the handler.
+  hosted: (u, row: Row) => row.host!.id === u?.id,
+  change: (u) => u?.role === "admin",
+});
+
+/** Operations about rules, in a kon of their own: `hosted` breaks the list of an agent as itself. */
+const ruleOperations: AnyOperation[] = [
+  reads("public-rule", { permission: { policy: { resource: "qa-rule", action: "anyone" } } }),
+  reads("in-handler-rule", {
+    permission: { policy: { resource: "qa-rule", action: "notPrivate", inHandler: true } },
+  }),
+  reads("as-user", { permission: { policy: { resource: "qa-rule", action: "actAsUser" } } }),
+  reads("hosted", { permission: { policy: { resource: "qa-rule", action: "hosted" } } }),
+  reads("plain", {}),
+  reads("people-only", { before: [humansOnly] }),
+  reads("may-change", {
+    permission: { ...byScope, policy: { resource: "qa-rule", action: "anyone" } },
+    handle: async (_i, h) => ({
+      asked: await h.can({}, "change"),
+      byRule: await can(h.user, "change", {}, "qa-rule"),
+    }),
+  }),
+  reads("other-transaction", {
+    handle: () =>
+      inRlsTransaction(db, useUser(), async () => {
+        const [settings] = await rows(sql`SELECT
+          current_setting('app.current_user_id', true) AS user_id,
+          coalesce(current_setting('app.agent_scopes', true), '') AS agent_scopes,
+          current_setting('app.acting_agent_id', true) AS acting_id`);
+        const entries = await rows(
+          sql`SELECT id FROM data_entries WHERE data_set_id = ${datasetId}::uuid`
+        );
+        return { settings, entries: entries.length };
+      }),
+  }),
+];
+
 const operations: AnyOperation[] = [
   reads("list-rows", { guide: { whenToUse: "To see the rows." } }),
   reads("admin-rows", { permission: { scopes: ["qa-delegation:read"], roles: ["admin"] } }),
@@ -153,6 +198,7 @@ const ctx = createTestKonContext({
 });
 const router = operationsRouter(KON, operations, ctx);
 const adminRouter = operationsRouter(ADMIN_KON, adminOperations, ctx);
+const rulesRouter = operationsRouter(RULES_KON, ruleOperations, ctx);
 
 let dbAvailable = false;
 const people = {} as Record<"editor" | "other" | "admin", Delegate>;
@@ -384,6 +430,191 @@ describe("on behalf of a person: a prefix only administrators enter", () => {
   });
 });
 
+describe("on behalf of a person: rules of the kon", () => {
+  const R = "qa-rules__";
+
+  beforeAll(() => registerMountedOperations(RULES_KON, RULES_MOUNT, ruleOperations, rulesRouter));
+  afterAll(() => registerMountedOperations(RULES_KON, RULES_MOUNT, [], rulesRouter));
+
+  const offered = async (a: SessionAgent) =>
+    (await operationTools(a)).map((t) => t.name).filter((n) => n.startsWith(R));
+
+  it("a public rule is not a grant to the agent", async () => {
+    if (!dbAvailable) return;
+    await refused(`${R}public-rule`, agent(["user:on-behalf"], people.admin));
+    // The scope of the rule's own action is.
+    const scopes = ["qa-rule:anyone"];
+    expect(ids(await allowed(`${R}public-rule`, agent(scopes, people.editor)))).toEqual([
+      "of-the-editor",
+    ]);
+    expect(await offered(agent(scopes, people.editor))).toEqual([
+      `${R}public-rule`,
+      `${R}may-change`,
+    ]);
+  });
+
+  it("nor is a rule the handler decides", async () => {
+    if (!dbAvailable) return;
+    await refused(`${R}in-handler-rule`, agent(["user:on-behalf"], people.admin));
+  });
+
+  it("what only a rule opens is not offered", async () => {
+    if (!dbAvailable) return;
+    expect(await offered(agent(["user:on-behalf", "mcp:read"], people.admin))).toEqual([]);
+  });
+
+  it("the scope of another operation does not make the agent act as a user", async () => {
+    if (!dbAvailable) return;
+    const other = ["kon:qa-rules:plain"];
+    // As itself it does: that is what `actsAsUserIn` is for.
+    await allowed(`${R}as-user`, agent(other));
+    await refused(`${R}as-user`, agent(other, people.admin));
+    await allowed(`${R}as-user`, agent(["kon:qa-rules:as-user"], people.admin));
+  });
+
+  it("a rule that throws without a resource hides its operation, not the others", async () => {
+    if (!dbAvailable) return;
+    const list = await offered(agent(["qa-rules:*"], people.editor));
+    expect(list).toContain(`${R}plain`);
+    expect(list).toContain(`${R}public-rule`);
+    expect(list).not.toContain(`${R}hosted`);
+  });
+
+  it("the agent's denial of an action is kept when the handler asks for it", async () => {
+    if (!dbAvailable) return;
+    const ask = (scopes: string[]) => allowed(`${R}may-change`, agent(scopes, people.admin));
+    expect(await ask(["admin"])).toEqual({ asked: true, byRule: true });
+    for (const denial of ["!qa-rule:change", "!*:change"]) {
+      expect(await ask(["admin", denial])).toEqual({ asked: false, byRule: false });
+    }
+  });
+
+  it("the agent's grants give the person nothing", async () => {
+    if (!dbAvailable) return;
+    const scopes = ["qa-delegation:read", "qa-rule:change"];
+    const seen = await allowed(`${R}may-change`, agent(scopes, people.editor));
+    expect(seen.byRule).toBe(false);
+  });
+
+  it("an operation only for people is closed to it", async () => {
+    if (!dbAvailable) return;
+    await refused(`${R}people-only`, agent(["admin"]));
+    await refused(`${R}people-only`, agent(["admin"], people.admin));
+  });
+
+  it("another transaction the kon opens for the user is still the agent's too", async () => {
+    if (!dbAvailable) return;
+    const open = (scopes: string[]) =>
+      allowed(`${R}other-transaction`, agent(scopes, people.admin));
+    const settings = { user_id: people.admin.userId, agent_scopes: "", acting_id: agentId };
+    expect(await open(["admin"])).toEqual({ settings, entries: 1 });
+    expect(await open(["admin", `!datasets:${DATASET}:*`])).toEqual({ settings, entries: 0 });
+  });
+});
+
+describe("on behalf of a person: the datasets the agent is denied", () => {
+  it("stay closed to it, though the administrator reads them", async () => {
+    if (!dbAvailable) return;
+    for (const denial of [`!datasets:${DATASET}:*`, "!datasets:*"]) {
+      expect(await allowed(`${T}dataset`, agent(["admin", denial]))).toEqual([]);
+      expect(await allowed(`${T}dataset`, agent(["admin", denial], people.admin))).toEqual([]);
+    }
+    const noReading = agent(["admin", `!datasets:${DATASET}:read`], people.admin);
+    expect(await allowed(`${T}dataset`, noReading)).toEqual([]);
+  });
+
+  it("without a denial of reading that dataset, its rows are there", async () => {
+    if (!dbAvailable) return;
+    for (const denials of [
+      [],
+      [`!datasets:${DATASET}:write`],
+      ["!datasets:another:*"],
+      ["!crm:*"],
+    ]) {
+      const a = agent(["admin", ...denials], people.admin);
+      expect(await allowed(`${T}dataset`, a)).toHaveLength(1);
+    }
+  });
+
+  type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+  /** Entries of the dataset that Postgres gives with these settings, as the application. */
+  async function entries(tx: Tx, settings: Record<string, string>): Promise<number> {
+    for (const name of [
+      "current_user_id",
+      "current_user_role",
+      "agent_scopes",
+      "acting_agent_scopes",
+    ]) {
+      await tx.execute(sql`SELECT set_config(${`app.${name}`}, ${settings[name] ?? ""}, true)`);
+    }
+    await tx.execute(sql`SET LOCAL ROLE kitsuden_app`);
+    const found = await tx.execute(
+      sql`SELECT id FROM data_entries WHERE data_set_id = ${datasetId}::uuid`
+    );
+    await tx.execute(sql`RESET ROLE`);
+    return found.rows.length;
+  }
+  /** Runs `body` and undoes everything it did. */
+  async function undone(body: (tx: Tx) => Promise<void>): Promise<void> {
+    const undo = new Error("undo");
+    await db
+      .transaction(async (tx) => {
+        await body(tx);
+        throw undo;
+      })
+      .catch((err: unknown) => {
+        if (err !== undo) throw err;
+      });
+  }
+
+  it("nobody else sees more or less than without the policy", async () => {
+    if (!dbAvailable) return;
+    const person = (role: string) => ({ current_user_id: `qa-${role}`, current_user_role: role });
+    const itself = (scopes: string) => ({ ...person("agent"), agent_scopes: scopes });
+    const callers: Record<string, string>[] = [
+      {},
+      person("admin"),
+      person("editor"),
+      person("user"),
+      { current_user_role: "anonymous" },
+      itself(`datasets:${DATASET}:read`),
+      itself("mcp:read"),
+      itself("admin"),
+      itself(`admin,!datasets:${DATASET}:*`),
+    ];
+    for (const readAccess of ["admin", "authenticated", "public"]) {
+      await undone(async (tx) => {
+        const policy = JSON.stringify({ readAccess, writeAccess: "admin" });
+        await tx.execute(
+          sql`UPDATE data_sets SET policy_json = ${policy}::jsonb WHERE id = ${datasetId}::uuid`
+        );
+        const seen = async () => {
+          const counts: number[] = [];
+          for (const caller of callers) counts.push(await entries(tx, caller));
+          return counts;
+        };
+        const withPolicy = await seen();
+        await tx.execute(sql`DROP POLICY data_entries_acting_agent_denied ON data_entries`);
+        expect(withPolicy, readAccess).toEqual(await seen());
+        if (readAccess === "admin") expect(withPolicy).toEqual([1, 1, 0, 0, 0, 1, 0, 1, 0]);
+      });
+    }
+  });
+
+  it("a dataset the check cannot see is closed", async () => {
+    if (!dbAvailable) return;
+    await undone(async (tx) => {
+      const admin = { current_user_id: people.admin.userId, current_user_role: "admin" };
+      const acting = { ...admin, acting_agent_scopes: "admin,!crm:*" };
+      expect(await entries(tx, acting)).toBe(1);
+      // With no policy of its own, the application no longer sees any dataset.
+      await tx.execute(sql`ALTER TABLE data_sets ENABLE ROW LEVEL SECURITY`);
+      expect(await entries(tx, acting)).toBe(0);
+      expect(await entries(tx, admin)).toBe(1);
+    });
+  });
+});
+
 describe("on behalf of a person: only what is marked", () => {
   it("another GET and a POST are refused, and run for the agent as itself", async () => {
     if (!dbAvailable) return;
@@ -450,7 +681,11 @@ describe("on behalf of a person: what the kon sees", () => {
       actingAgent: { agentId, agentName: "QA delegation", scopes: KEPT },
       roleIds: ["editor"],
       env: [],
-      requestUser: { id: editor.userId, role: "editor" },
+      requestUser: {
+        id: editor.userId,
+        role: "editor",
+        actingAgent: { id: agentId, scopes: KEPT },
+      },
     });
   });
 

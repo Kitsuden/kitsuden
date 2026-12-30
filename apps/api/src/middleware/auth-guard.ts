@@ -530,13 +530,19 @@ function denialResponse(c: Context, reason: string): Response {
 /**
  * Is an agent calling? An agent key (`agent` in the context), the synthetic
  * user it leaves (`role: "agent"`) or a legacy `kitsuden_sk_*` key
- * (`machine-…`, already retired). The same rule as `humansOnly`
- * (routes/approvals.ts).
+ * (`machine-…`, already retired). Also one acting for a person (`actingAgent`):
+ * there the user is that person, and the caller is still the agent. `humansOnly`
+ * (routes/approvals.ts) asks this.
  */
 export function callerIsAgent(c: Context): boolean {
   const get = c.get as (k: string) => unknown;
   const user = get("user") as { id?: string; role?: string } | null | undefined;
-  return !!get("agent") || user?.role === "agent" || !!user?.id?.startsWith("machine-");
+  return (
+    !!get("agent") ||
+    !!get("actingAgent") ||
+    user?.role === "agent" ||
+    !!user?.id?.startsWith("machine-")
+  );
 }
 
 /**

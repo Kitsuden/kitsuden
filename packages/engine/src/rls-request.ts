@@ -73,6 +73,7 @@ import {
   setRequestTx,
   DB_METRICS_SERVICE,
   useRequest,
+  type RequestScope,
 } from "./request-scope";
 import { sharedState } from "./shared-state";
 
@@ -575,8 +576,9 @@ export async function setRlsContext(
  * The rows are the person's. `app.agent_scopes` is NOT set: the
  * `data_entries_agent_*` policies look only at it, and Postgres adds them to the
  * person's, who would then read what is open only to the agent. The agent goes
- * under names no core policy reads, `app.acting_agent_id` and
- * `app.acting_agent_scopes`, so that a kon can narrow further for agents.
+ * under other names, `app.acting_agent_id` and `app.acting_agent_scopes`. The
+ * core reads only the denials in them (`data_entries_acting_agent_denied`), and
+ * a kon can narrow further for agents.
  *
  * No queries here: with the lazy pool, what is sent before the
  * first real query is stored and answered empty.
@@ -820,12 +822,14 @@ export async function inRlsTransaction<T>(
   return result as T;
 }
 
-type RequestScopeUser = { id?: string; role?: string; scopes?: string[]; keyId?: string } | null;
+type RequestScopeUser = Exclude<RequestScope["user"], undefined>;
 
 /**
  * Publishes in the request-scope WHO is asking (if nobody did before): what
  * `useUser()` returns and what `queue.dispatch()` stores as the job's actor.
- * Only id, role, scopes and the agent's key: nothing from the session.
+ * Only id, role, scopes and the agent's key: nothing from the session. And the
+ * agent acting for them: a kon that opens another transaction with this user
+ * (`inRlsTransaction`) must keep what that agent is denied.
  */
 function publishUser(c: Context, user: RlsUser | null | undefined): void {
   const scope = useRequest();
@@ -844,6 +848,7 @@ function publishUser(c: Context, user: RlsUser | null | undefined): void {
       ? { scopes: scopes.filter((s): s is string => typeof s === "string") }
       : {}),
     ...(typeof agent?.keyId === "string" && agent.keyId ? { keyId: agent.keyId } : {}),
+    ...(user?.actingAgent ? { actingAgent: user.actingAgent } : {}),
   };
 }
 

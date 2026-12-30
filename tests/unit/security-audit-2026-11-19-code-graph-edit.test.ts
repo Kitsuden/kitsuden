@@ -93,5 +93,8 @@ describe("code-graph edit: apply is for people", () => {
     const get = (vars: Record<string, unknown>) => (k: string) => vars[k];
     expect(callerIsAgent(get({ agent: { agentId: "a" } }))).toBe(true);
     expect(callerIsAgent(get({ user: { id: "u", role: "admin" } }))).toBe(false);
+    // On behalf of a person the user is that person, and the caller is still an agent.
+    const user = { id: "u", role: "admin" };
+    expect(callerIsAgent(get({ user, actingAgent: { agentId: "a" } }))).toBe(true);
   });
 });

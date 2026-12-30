@@ -36,6 +36,8 @@ export interface AuthzUser {
   id?: string;
   role?: string;
   scopes?: string[];
+  /** The agent running on behalf of this person, if one is. Only its denials count here. */
+  actingAgent?: { id: string; scopes: string[] };
   [key: string]: unknown;
 }
 
@@ -106,6 +108,14 @@ function grantedByScope(user: AuthzUser | null, required: string): boolean {
   return Array.isArray(user?.scopes) && scopeConcede(user!.scopes, required);
 }
 
+/**
+ * Does the agent acting for this person have `required` denied? The person is the
+ * user, so its scopes never grant anything: they only take away.
+ */
+export function deniedToActingAgent(user: AuthzUser | null, required: string): boolean {
+  return denialThatCovers(user?.actingAgent?.scopes, [required]) !== null;
+}
+
 /** Clears the registries (for tests). */
 export function resetAuthz(): void {
   policies.clear();
@@ -144,12 +154,12 @@ export async function can(
    * An agent's DENIAL beats the rule: a
    * policy that recognizes the agent as the kon's admin (`isEffectiveAdmin`, via
    * `crm:*`) cannot open what the key denies (`!crm:delete`). Same as in
-   * the SDK operations. Humans carry no scopes: nothing changes.
+   * the SDK operations. Humans carry no scopes: nothing changes. Unless an
+   * agent acts for them: what it has denied, it does not get through a person.
    */
-  if (Array.isArray(user?.scopes)) {
-    const request = resourceType === undefined ? `gate:${action}` : `${resourceType}:${action}`;
-    if (denialThatCovers(user!.scopes, [request])) return false;
-  }
+  const request = resourceType === undefined ? `gate:${action}` : `${resourceType}:${action}`;
+  if (Array.isArray(user?.scopes) && denialThatCovers(user.scopes, [request])) return false;
+  if (deniedToActingAgent(user, request)) return false;
   // Gate global.
   if (resourceType === undefined) {
     const gate = gates.get(action);

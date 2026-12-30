@@ -55,7 +55,7 @@ import {
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import type { z, ZodTypeAny } from "zod";
 
-import { can, type AuthzUser } from "./authz";
+import { can, deniedToActingAgent, type AuthzUser } from "./authz";
 import { AppError, respondError } from "./errors";
 import { flowResponse } from "./flows";
 import type { TransactionalConnection, RlsUser } from "./rls-request";
@@ -133,6 +133,13 @@ export async function grantsOperation(
     return false;
   }
   if (!permission) return true;
+  // The same denial `can()` looks at, before the person's role opens the operation.
+  if (permission.policy) {
+    const action = options.action ?? permission.policy.action;
+    if (deniedToActingAgent(user as AuthzUser | null, `${permission.policy.resource}:${action}`)) {
+      return false;
+    }
+  }
   if (scopes && grantsByScopes(scopes, konId, op, options.input, options.resource).granted) {
     return true;
   }

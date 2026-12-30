@@ -2555,6 +2555,8 @@ const es = {
       "Escribir sus propias notas, conexiones y afirmaciones del cerebro, e importar grafos de graphify (incluye leer). Nunca las notas de otro.",
     broadPromotionPropose:
       "Enviar borradores de código para acciones y leer los suyos. Activarlos necesita la aprobación de una persona (o el modo turbo, que nunca amplía permisos); nunca puede aprobar los suyos.",
+    broadOnBehalf:
+      "Actuar por la persona que pregunta: usar las operaciones que su kon marca como delegables, sobre las filas de esa persona. Hace falta permiso del agente y de la persona. El administrador completo no lo incluye.",
     broadAllKonOps: "Todas las operaciones de todos los kons hechos con el SDK.",
     broadAllDatasetsRead: "Leer las entradas de todos los datasets, también los privados.",
     broadAllDatasetsWrite: "Crear y editar entradas en todos los datasets.",

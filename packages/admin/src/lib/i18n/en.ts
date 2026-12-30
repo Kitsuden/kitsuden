@@ -2538,6 +2538,8 @@ const en = {
       "Write its own brain notes, connections and claims, and import graphify graphs (includes reading). Never someone else's notes.",
     broadPromotionPropose:
       "Submit code drafts for actions and read its own drafts. Activation needs a human approval (or turbo mode, which never widens permissions); it can never approve its own drafts.",
+    broadOnBehalf:
+      "Act for the person who asks: run the operations their kon marks as delegable, on that person's rows. Both the agent and the person need permission. Full administrator does not include it.",
     broadAllKonOps: "Every operation of every kon built with the SDK.",
     broadAllDatasetsRead: "Read the entries of every dataset, private ones included.",
     broadAllDatasetsWrite: "Create and edit entries in every dataset.",

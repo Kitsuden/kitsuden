@@ -140,7 +140,11 @@ rule, in TypeScript and in SQL, compared by a test:
 | `agentCanInKon(user, "members", "member:view")` | `kitsuden_agent_can_in_kon('members', 'member:view')` | the above, or the whole kon, unless `!members:*` closes it        |
 
 A deny always wins, also over a policy rule that says yes: `can()` refuses
-`<resource>:<action>` when the key denies it.
+`<resource>:<action>` when the key denies it. When an agent acts for a person
+(`user:on-behalf`), its own scopes must grant the operation, by name or by the
+`<resource>:<action>` of its policy: a rule that says yes to everybody does not
+count for it. The rules are then asked about the person, and the agent's denies
+still win.
 
 > An agent is not a user account. Operations that store an author or an owner
 > pointing at an account need one: for example a blog post needs `authorId`
@@ -165,7 +169,10 @@ Row-Level Security:
   sees, and Postgres RLS still applies: the API passes the agent's scopes to
   the transaction (`app.agent_scopes`) and the `data_entries_agent_*` policies
   evaluate them with `kitsuden_agent_opens_dataset()`, the same rule in SQL. A
-  bug in a handler cannot leak entries of a dataset the scopes do not open.
+  bug in a handler cannot leak entries of a dataset the scopes do not open;
+- when the agent acts for a person, Postgres gives that person's rows, minus the
+  datasets whose reading the agent has denied (`app.acting_agent_scopes`, policy
+  `data_entries_acting_agent_denied`). Its grants add nothing.
 
 `write` and `delete` also let the agent _reach_ the dataset to write (it does
 not need `read` to create an entry), but listing and reading entries needs

@@ -31,12 +31,13 @@
  *
  * Only for operations marked `delegable`, and what runs must be allowed twice:
  *
- *   1. to the AGENT, without running anything: the operation's permission and
- *      `delegationGate()` (its denials and the prefix gates), with its scopes
- *      narrowed to what that person could have given it;
+ *   1. to the AGENT, without running anything: by its scopes alone
+ *      (`agentMayDelegate`) and by `delegationGate()` (its denials and the prefix
+ *      gates), with its scopes narrowed to what that person could have given it;
  *   2. to the PERSON, running it: the pipeline above with them as `user` and no
  *      `agent`, so gates, policies, RLS and the kon's code treat it as their own
- *      request, and nothing that reads the agent's scopes finds them.
+ *      request, and nothing that reads the agent's scopes finds them. Only the
+ *      agent's DENIALS go on counting: in `can()` and in the datasets' RLS.
  *
  * The kon can tell by `c.get("actingAgent")`, `user.actingAgent` and the
  * settings `app.acting_agent_*` (engine/src/rls-request.ts).
@@ -49,7 +50,10 @@
  */
 
 import {
+  concedeScope,
+  grantsByScopes,
   operationCost,
+  operationDenial,
   exclusionMcp,
   isDelegable,
   toolName,
@@ -199,9 +203,21 @@ function personUser(a: SessionAgent, person: Delegate) {
   };
 }
 
-/** May the agent run this operation for a person at all? What the person may do is asked apart. */
-async function agentMayDelegate(agent: SessionAgent, e: Input): Promise<boolean> {
-  return isDelegable(e.op) && (await grantsOperation(e.konId, e.op, agentUser(agent)));
+/**
+ * May the agent run this operation for a person at all? Only if its SCOPES say so:
+ * the operation's, or the one of its policy's action. The policy's rule and
+ * `roles` are not asked for the agent. A rule answers about a row, and
+ * the handler and the row checks will run as the person: a rule that is public,
+ * or that leaves the decision to the handler, would let the agent in and nobody
+ * would ask about it again. What the person may do is asked apart.
+ */
+function agentMayDelegate(agent: SessionAgent, e: Input): boolean {
+  if (!isDelegable(e.op)) return false;
+  const scopes = actingScopes(agent);
+  if (operationDenial(scopes, e.konId, e.op)) return false;
+  if (grantsByScopes(scopes, e.konId, e.op).granted) return true;
+  const policy = e.op.permission?.policy;
+  return policy !== undefined && concedeScope(scopes, `${policy.resource}:${policy.action}`);
 }
 
 /**
@@ -217,8 +233,8 @@ async function agentMayDelegate(agent: SessionAgent, e: Input): Promise<boolean>
  * read-only agent searching for "comment" was offered `comments__create-comment`
  * and got 403 when it called it.
  *
- * On behalf of a person: only if it can be delegated, the agent has it granted
- * (also when the handler decides) and that person would see it.
+ * On behalf of a person: only if it can be delegated, the agent's scopes grant it
+ * and that person would see it.
  */
 async function visible(agent: SessionAgent, e: Input): Promise<boolean> {
   if (agent.allowedTools.length > 0 && !agent.allowedTools.includes(e.tool.name)) return false;
@@ -227,7 +243,17 @@ async function visible(agent: SessionAgent, e: Input): Promise<boolean> {
   if (await konSwitchedOff(e.konId)) return false;
   const person = agent.onBehalfOf;
   if (!person) return visibleTo(agentUser(agent), e);
-  return (await agentMayDelegate(agent, e)) && (await visibleTo(personUser(agent, person), e));
+  if (!agentMayDelegate(agent, e)) return false;
+  try {
+    return await visibleTo(personUser(agent, person), e);
+  } catch (err) {
+    // A rule that reads its row and got none. One operation less, not a list less.
+    logger.warn(
+      { err: err instanceof Error ? err.message : String(err), tool: e.tool.name },
+      "[mcp] the operation's rule failed without a resource: it is not offered on behalf of a person"
+    );
+    return false;
+  }
 }
 
 async function visibleTo(user: OperationUser, e: Input): Promise<boolean> {
@@ -608,7 +634,7 @@ export async function runOperationTool(
   if (agent.allowedTools.length > 0 && !agent.allowedTools.includes(name)) {
     return notAllowed(`Tool '${name}' is not in this agent's allowed tools.`);
   }
-  if (agent.onBehalfOf && !(await agentMayDelegate(agent, e))) {
+  if (agent.onBehalfOf && !agentMayDelegate(agent, e)) {
     return notAllowed(
       isDelegable(e.op)
         ? `This agent has no permission for '${name}'.`
