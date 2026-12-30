@@ -64,7 +64,13 @@ export const requireAuth = withRouteMeta(
      */
     const agent = (c as unknown as { get(key: string): unknown }).get("agent");
     const user = (c as unknown as { get(key: string): unknown }).get("user");
-    if (agent && user) {
+    /**
+     * Nor does a person an agent acts for: the core has just read the account from
+     * the database, and there is no `agent` in that context (`callerIdentity` in
+     * lib/operations-mcp.ts, the only place that sets `actingAgent`).
+     */
+    const actingAgent = (c as unknown as { get(key: string): unknown }).get("actingAgent");
+    if ((agent || actingAgent) && user) {
       // Not just any key: see middleware/agent-as-user.ts
       if (!agentCanActAsUser(c)) {
         return c.json({ error: AGENT_WITHOUT_ACCOUNT_MESSAGE }, 403);

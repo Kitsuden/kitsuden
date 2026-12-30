@@ -78,6 +78,7 @@ deny needs at least two segments.
 | `kon:*`                                  | Every operation of every kon built with the SDK. It does **not** open legacy routes or make the agent a kon administrator.                                                                                                                                         |
 | `datasets:*:read` / `:write` / `:delete` | That action on every dataset.                                                                                                                                                                                                                                      |
 | `mcp-external:<server>:<tool>`           | One approved tool of an external MCP server (`mcp-external:github:*`, `mcp-external:*` for more). Never granted by `admin`: it must be explicit. See [external-mcp.md](external-mcp.md#letting-agents-use-the-tools).                                              |
+| `user:on-behalf`                         | Act for the person who asks: run the operations their kon marks `delegable`, allowed to both the agent and that person, on that person's rows. Never granted by `admin` or a wildcard: it must be explicit.                                                        |
 
 The panel computes, from the mounted kons and the existing datasets, which
 operations and dataset permissions each broad scope actually opens

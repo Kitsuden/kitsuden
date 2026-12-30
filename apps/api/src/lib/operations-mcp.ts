@@ -27,6 +27,20 @@
  * over REST: it inherits authorization, RLS and idempotency without duplicating them.
  * What the MCP session adds on top is its `allowedTools` list.
  *
+ * ── ON BEHALF OF A PERSON (`SessionAgent.onBehalfOf`) ──────────────────────
+ *
+ * Only for operations marked `delegable`, and what runs must be allowed twice:
+ *
+ *   1. to the AGENT, without running anything: the operation's permission and
+ *      `delegationGate()` (its denials and the prefix gates), with its scopes
+ *      narrowed to what that person could have given it;
+ *   2. to the PERSON, running it: the pipeline above with them as `user` and no
+ *      `agent`, so gates, policies, RLS and the kon's code treat it as their own
+ *      request, and nothing that reads the agent's scopes finds them.
+ *
+ * The kon can tell by `c.get("actingAgent")`, `user.actingAgent` and the
+ * settings `app.acting_agent_*` (engine/src/rls-request.ts).
+ *
  * What does NOT go through here (known differences from REST): the per-kon request
  * limit (MCP has its own, 200/min), the Origin check
  * (it is for cookies) and REST's format negotiation: the result text comes out in the
@@ -37,11 +51,13 @@
 import {
   operationCost,
   exclusionMcp,
+  isDelegable,
   toolName,
   buildProblem,
   errorCodeFromLegacy,
   errorCodeForStatus,
   type AgentSigner,
+  type OperationUser,
   type ProblemDetails,
 } from "@kitsuden/shared";
 import { Hono, type Context, type Next } from "hono";
@@ -61,6 +77,8 @@ import { errorsWithoutDetail } from "../middleware/errors-without-detail";
 import { idempotency } from "../middleware/idempotency";
 import { httpProblems } from "../middleware/problems-http";
 import { requestContextMiddleware } from "../middleware/telemetry";
+import { enrichUserContext } from "../middleware/user-context";
+import { delegatedScopes, type Delegate } from "../services/agent-delegation";
 
 import { inProduction } from "./environment";
 import { encodeResponse, META_FORMAT } from "./formats";
@@ -97,6 +115,11 @@ export interface SessionAgent {
    * wrapped and encoded: a run tracks the customer data it read from it.
    */
   onAnswer?: (body: unknown) => void;
+  /**
+   * The person the agent acts for, just read from the database (`delegateOf`):
+   * it is trusted as it comes. Whoever sets it has checked `carriesOnBehalf`.
+   */
+  onBehalfOf?: Delegate;
 }
 
 interface Input {
@@ -145,15 +168,40 @@ function tools(): Map<string, Input> {
   return byName;
 }
 
+/**
+ * The scopes the agent acts with. For a person, without what that person could
+ * not have given it, whether or not the caller already removed it.
+ */
+function actingScopes(a: SessionAgent): string[] {
+  return a.onBehalfOf ? delegatedScopes(a.onBehalfOf.role, a.scopes) : a.scopes;
+}
+
 /** The user the session's agent reaches the operations as. */
 function agentUser(a: SessionAgent) {
   return {
     id: a.agentId,
     name: a.agentName,
     role: "agent",
-    scopes: a.scopes,
+    scopes: actingScopes(a),
     sponsor: a.sponsor ?? null,
   };
+}
+
+/** The user of a call on behalf of `person`. No `scopes`: they would be read as an agent's. */
+function personUser(a: SessionAgent, person: Delegate) {
+  return {
+    id: person.userId,
+    name: person.name,
+    email: person.email,
+    role: person.role,
+    image: null,
+    actingAgent: { id: a.agentId, scopes: actingScopes(a) },
+  };
+}
+
+/** May the agent run this operation for a person at all? What the person may do is asked apart. */
+async function agentMayDelegate(agent: SessionAgent, e: Input): Promise<boolean> {
+  return isDelegable(e.op) && (await grantsOperation(e.konId, e.op, agentUser(agent)));
 }
 
 /**
@@ -168,19 +216,28 @@ function agentUser(a: SessionAgent) {
  * the handlers call `h.can({})`) is checked here like any other. Before, a
  * read-only agent searching for "comment" was offered `comments__create-comment`
  * and got 403 when it called it.
+ *
+ * On behalf of a person: only if it can be delegated, the agent has it granted
+ * (also when the handler decides) and that person would see it.
  */
 async function visible(agent: SessionAgent, e: Input): Promise<boolean> {
   if (agent.allowedTools.length > 0 && !agent.allowedTools.includes(e.tool.name)) return false;
   // A kon disabled or uninstalled since startup: its tools are no longer advertised
   // (and the pipeline's guard refuses the call).
   if (await konSwitchedOff(e.konId)) return false;
+  const person = agent.onBehalfOf;
+  if (!person) return visibleTo(agentUser(agent), e);
+  return (await agentMayDelegate(agent, e)) && (await visibleTo(personUser(agent, person), e));
+}
+
+async function visibleTo(user: OperationUser, e: Input): Promise<boolean> {
   const permission = e.op.permission;
   if (!permission) return true;
   const policy = permission.policy;
   if (policy?.inHandler && policyReadsResource(policy.resource, policy.action) !== false) {
     return true;
   }
-  return grantsOperation(e.konId, e.op, agentUser(agent));
+  return grantsOperation(e.konId, e.op, user);
 }
 
 /** The operation tools this session can see (for `tools/list`). */
@@ -380,7 +437,7 @@ function agentIdentity() {
     set("agent", {
       agentId: a.agentId,
       agentName: a.agentName,
-      scopes: a.scopes,
+      scopes: actingScopes(a),
       keyId: a.apiKeyId,
       allowedTools: a.allowedTools,
       sponsor: a.sponsor ?? null,
@@ -399,10 +456,45 @@ function agentIdentity() {
   };
 }
 
+/** The person's, if the agent acts for one; otherwise the agent's. */
+function callerIdentity() {
+  const asAgent = agentIdentity();
+  return async (c: Context<EnvPipeline>, next: Next) => {
+    const a = c.env.agent;
+    const person = a.onBehalfOf;
+    if (!person) return asAgent(c, next);
+    const set = c.set as (k: string, v: unknown) => void;
+    set("user", personUser(a, person));
+    set("session", null);
+    set("actingAgent", {
+      agentId: a.agentId,
+      agentName: a.agentName,
+      scopes: actingScopes(a),
+    });
+    // The kon's handler gets this context: the session's agent is not for it.
+    c.env = {} as EnvPipeline["Bindings"];
+    return enrichUserContext(c as never, next);
+  };
+}
+
+let gate: Hono<EnvPipeline> | null = null;
+
+/** The gates in front of every kon, as the agent, and nothing behind them: 204 if it passes. */
+function delegationGate(): Hono<EnvPipeline> {
+  if (gate) return gate;
+  gate = new Hono<EnvPipeline>();
+  gate.use("*", requestContextMiddleware() as never);
+  gate.use("*", agentIdentity());
+  gate.use("*", agentDenials as never);
+  gate.use("*", adminGate(ADMIN_ONLY_ROUTES) as never);
+  gate.all("*", (c) => c.body(null, 204));
+  return gate;
+}
+
 function buildPipeline(): Hono<EnvPipeline> {
   const app = new Hono<EnvPipeline>();
   app.use("*", requestContextMiddleware() as never);
-  app.use("*", agentIdentity());
+  app.use("*", callerIdentity());
   app.use("*", agentDenials as never);
   app.use("*", adminGate(ADMIN_ONLY_ROUTES) as never);
   app.use(
@@ -489,6 +581,10 @@ function argumentsProblem(
   });
 }
 
+function notAllowed(detail: string): McpResult {
+  return errorResult(buildProblem({ code: "KITSUDEN_E_FORBIDDEN", detail, instance: "/api/mcp" }));
+}
+
 function jsonOrText(text: string): unknown {
   try {
     return JSON.parse(text) as unknown;
@@ -510,12 +606,13 @@ export async function runOperationTool(
   if (!e) return null;
 
   if (agent.allowedTools.length > 0 && !agent.allowedTools.includes(name)) {
-    return errorResult(
-      buildProblem({
-        code: "KITSUDEN_E_FORBIDDEN",
-        detail: `Tool '${name}' is not in this agent's allowed tools.`,
-        instance: "/api/mcp",
-      })
+    return notAllowed(`Tool '${name}' is not in this agent's allowed tools.`);
+  }
+  if (agent.onBehalfOf && !(await agentMayDelegate(agent, e))) {
+    return notAllowed(
+      isDelegable(e.op)
+        ? `This agent has no permission for '${name}'.`
+        : `Tool '${name}' cannot run on behalf of a person.`
     );
   }
 
@@ -541,11 +638,18 @@ export async function runOperationTool(
     return errorResult(argumentsProblem(name, (err as Error).message));
   }
 
-  const res = await app().request(request.url, request.init, { agent });
+  let res: Response | null = null;
+  if (agent.onBehalfOf) {
+    res = await delegationGate().request(request.url, request.init, { agent });
+    if (res.status === 204) res = null;
+  }
+  res ??= await app().request(request.url, request.init, { agent });
   const type = res.headers.get("content-type") ?? "";
   const text = await res.text();
   let body: unknown = type.includes("json") && text ? jsonOrText(text) : text;
   agent.onAnswer?.(body);
+  // Whose scopes say whether a server error is shown: for a person, nobody's.
+  const readerScopes = agent.onBehalfOf ? [] : agent.scopes;
   // A flow (plan C5): over MCP, the LIST of its events. An
   // `error` event is the tool's error (with its problem+json).
   if (res.status === 200 && type.includes("text/event-stream")) {
@@ -564,7 +668,7 @@ export async function runOperationTool(
           p && typeof p === "object" && "code" in (p as object)
             ? (p as ProblemDetails)
             : buildProblem({ code: "KITSUDEN_E_INTERNAL", status: 500, instance: "/api/mcp" }),
-          agent.scopes,
+          readerScopes,
           inProduction()
         )
       );
@@ -586,7 +690,7 @@ export async function runOperationTool(
             detail: typeof body === "string" ? body.slice(0, 500) : undefined,
             instance: "/api/mcp",
           });
-    return errorResult(withoutServerDetail(problem, agent.scopes, inProduction()));
+    return errorResult(withoutServerDetail(problem, readerScopes, inProduction()));
   }
 
   const replay = res.headers.get("idempotent-replayed") === "true";

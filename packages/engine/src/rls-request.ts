@@ -80,6 +80,8 @@ import { sharedState } from "./shared-state";
 export interface RlsUser {
   id?: unknown;
   role?: unknown;
+  /** The agent running on behalf of this person, if one is (see `setAgentContext`). */
+  actingAgent?: { id: string; scopes: string[] };
 }
 
 /** The minimum of a Drizzle connection: execute and open transactions. */
@@ -548,12 +550,14 @@ export async function setRlsContext(
   const context = rlsContextOf(user);
   contextByTx.set(tx, context);
   await set(tx, context.userId, context.userRole);
-  await setAgentDatasets(tx, user);
+  await setAgentContext(tx, user);
   return context;
 }
 
 /**
- * An agent's SCOPES, for the datasets' RLS.
+ * What Postgres knows about the agent behind the request.
+ *
+ * ── ITS SCOPES, FOR THE DATASETS' RLS ──
  *
  * The `data_entries` policies only knew owner, `admin` role and the
  * dataset's `policyJson`: an agent (role `agent`; not an account, with no own
@@ -566,18 +570,36 @@ export async function setRlsContext(
  * compared with the TypeScript one by a test. It opens ONLY the datasets those
  * scopes cover: a handler failure cannot pull rows from another one.
  *
+ * ── AN AGENT ACTING FOR A PERSON ──
+ *
+ * The rows are the person's. `app.agent_scopes` is NOT set: the
+ * `data_entries_agent_*` policies look only at it, and Postgres adds them to the
+ * person's, who would then read what is open only to the agent. The agent goes
+ * under names no core policy reads, `app.acting_agent_id` and
+ * `app.acting_agent_scopes`, so that a kon can narrow further for agents.
+ *
  * No queries here: with the lazy pool, what is sent before the
  * first real query is stored and answered empty.
  */
-async function setAgentDatasets(
+async function setAgentContext(
   tx: TransactionalConnection,
   user: RlsUser | null | undefined
 ): Promise<void> {
+  const acting = user?.actingAgent;
+  if (acting) {
+    await tx.execute(
+      sql`SELECT set_config('app.acting_agent_id', ${acting.id}, true), set_config('app.acting_agent_scopes', ${scopeList(acting.scopes)}, true)`
+    );
+    return;
+  }
   const scopes = (user as { scopes?: unknown } | null | undefined)?.scopes;
   if (!Array.isArray(scopes) || scopes.length === 0) return;
-  // Validated scopes carry no commas (agent-permission.ts).
-  const list = scopes.filter((s): s is string => typeof s === "string" && !s.includes(","));
-  await tx.execute(sql`SELECT set_config('app.agent_scopes', ${list.join(",")}, true)`);
+  await tx.execute(sql`SELECT set_config('app.agent_scopes', ${scopeList(scopes)}, true)`);
+}
+
+/** Scopes as SQL reads them, comma-separated. Validated ones carry no commas (agent-permission.ts). */
+function scopeList(scopes: readonly unknown[]): string {
+  return scopes.filter((s): s is string => typeof s === "string" && !s.includes(",")).join(",");
 }
 
 /**

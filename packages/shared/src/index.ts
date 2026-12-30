@@ -387,6 +387,7 @@ export {
   routeParameters,
   shortGuide,
   isRedirect,
+  isDelegable,
   REDIRECT_STATUSES,
 } from "./operations";
 export type {
@@ -422,6 +423,8 @@ export {
   agentActsAsUser,
   opensWholeKon,
   SCOPE_ACT_AS_USER,
+  SCOPE_ON_BEHALF,
+  carriesOnBehalf,
   invalidScopeReason,
   normalizeScopes,
   MAX_SCOPES_PER_AGENT,
