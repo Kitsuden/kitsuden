@@ -1,5 +1,7 @@
 import { EventEmitter } from "events";
 
+import { withoutLiveRequest } from "./requester";
+
 type AnyListener = (event: string, data: unknown) => void;
 
 class SystemEvents extends EventEmitter {
@@ -19,6 +21,11 @@ class SystemEvents extends EventEmitter {
   }
 
   override emit(event: string | symbol, ...args: unknown[]): boolean {
+    // A listener is not the request that emitted the event (lib/requester.ts).
+    return withoutLiveRequest(() => this.#deliver(event, args));
+  }
+
+  #deliver(event: string | symbol, args: unknown[]): boolean {
     const heard = super.emit(event, ...args);
     if (typeof event === "string") {
       for (const listener of this.#any) {

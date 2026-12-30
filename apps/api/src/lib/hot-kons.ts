@@ -44,6 +44,7 @@ import {
 } from "./kon-registry/checks";
 import { mountedKons, unregisterKonRouter } from "./kon-routes";
 import { runAsKon } from "./queue-kon-access";
+import { withoutLiveRequest } from "./requester";
 
 interface HotKon {
   id: string;
@@ -222,9 +223,12 @@ export async function mountHotKon(
     return fail((err as Error).message);
   }
   try {
-    const built = await buildKonRouter(
-      { id, path: dir, mountRoutes: [mount], manifestEvents: manifest?.events },
-      { expectedMount: mount }
+    // Its startup is nobody's, whoever's request mounted it (lib/requester.ts).
+    const built = await withoutLiveRequest(() =>
+      buildKonRouter(
+        { id, path: dir, mountRoutes: [mount], manifestEvents: manifest?.events },
+        { expectedMount: mount }
+      )
     );
     if (!built.router) {
       forgetKonHttp(id);

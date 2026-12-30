@@ -56,6 +56,7 @@ import { registerKonWorkers } from "./kon-workers";
 import { bindKonQueue, installKonQueueGuard, konQueueName, runAsKon } from "./queue-kon-access";
 import { konCapability, konMayBroadcast, registerKonChannels } from "./realtime-kon-channels";
 import { registerReleaseKind } from "./release-kinds";
+import { issueRequester } from "./requester";
 
 // `queue` from `@kitsuden/engine` checks every kon's queue names from now on (lib/queue-kon-access.ts).
 // Here, because every kon the host loads is bound by this module first.
@@ -251,6 +252,7 @@ export function bindKonContext(base: KonContext, konId: string): KonContext {
       ? {
           agents: {
             run: (options) => base.agents!.run({ ...options, konId } as never),
+            requester: () => issueRequester(konId),
             supports: { konTools: true },
           },
         }

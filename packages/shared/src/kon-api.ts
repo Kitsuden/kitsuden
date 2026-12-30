@@ -504,6 +504,12 @@ export interface KonContext<TDb = any> {
      * the person who asks. `output`: an answer validated against a schema.
      */
     supports?: { konTools?: true; asRequester?: true; output?: true };
+    /**
+     * A handle to the person of the current request, valid 15 minutes and for this kon only.
+     * Throws outside a live signed-in request (a job, a cron, an event, an agent's call).
+     * Absent on an older host.
+     */
+    requester?(): KonRequester;
   };
 
   /**
@@ -649,6 +655,14 @@ export interface KonKnowledgeHit {
   text: string;
   /** The reranker's score when the core has one; otherwise a merged rank share. Higher is better. */
   score: number;
+}
+
+/**
+ * Stands for the person of a live request (`ctx.agents.requester()`). It holds nothing: the core
+ * keeps who it is, so it cannot be built, copied, serialised or read.
+ */
+export interface KonRequester {
+  readonly kind: "requester";
 }
 
 /**

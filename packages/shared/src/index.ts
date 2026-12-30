@@ -25,6 +25,7 @@ export type {
   KonQueueJob,
   // Agents run by a kon (`ctx.agents.run`)
   KonAgentRun,
+  KonRequester,
   KonKnowledge,
   KonKnowledgeHit,
   KonKnowledgeSource,

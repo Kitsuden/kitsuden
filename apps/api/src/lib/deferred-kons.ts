@@ -61,6 +61,7 @@ import { inactiveKonBody } from "./kon-activation";
 import { registerKonRouter } from "./kon-routes";
 import { announceKon, bindKonContext } from "./kon-setup";
 import { runAsKon } from "./queue-kon-access";
+import { withoutLiveRequest } from "./requester";
 
 export interface DeferredKon {
   /** The kon's id, as in its manifest (`kon-booking`). */
@@ -231,7 +232,8 @@ async function load(kon: DeferredKon): Promise<Hono | null> {
   if (inFlight) return inFlight;
 
   const promise = (async (): Promise<Hono | null> => {
-    const built = await buildKonRouter(kon);
+    // Loaded by a request, but the kon's startup is nobody's (lib/requester.ts).
+    const built = await withoutLiveRequest(() => buildKonRouter(kon));
     if (!built.router) return null;
     const wrappedItem = withErrorTranslator(withHostContext(built.router), kon.id);
     routers.set(kon.id, wrappedItem);

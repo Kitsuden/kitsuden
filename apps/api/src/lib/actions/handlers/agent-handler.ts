@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm";
 import { END_UNTRUSTED, START_UNTRUSTED, wrapText } from "@/lib/provenance";
 import { runAgent } from "@/services/agent-engine";
 
+import { withoutLiveRequest } from "../../requester";
 import type { ActionExecutor } from "../../sandbox/identity";
 import type { Action, ActionContext, ActionResult } from "../types";
 import { unattendedRun } from "../types";
@@ -57,24 +58,28 @@ export async function executeAgentAction(
       context
     );
 
-    const result = await runAgent({
-      agentId: config.agentId,
-      message,
-      enableMemory: config.enableMemory !== false,
-      enableBrainSearch: config.enableBrainSearch !== false,
-      // Event data in the prompt: whatever the agent writes waits for a person.
-      holdWrites: carriesUntrustedData(message),
-      // Cron, event and HTTP triggers: nobody waits for the answer (code-handler.ts).
-      unattended: unattendedRun(context),
-      // The trigger event counts as read: a marked value templated into the
-      // prompt is redacted before it reaches a provider not allowed for it.
-      customerData: {
-        event: context.event?.data,
-        actionHosts: config.customerDataHosts,
-        actionId: action.id,
-        executionId: context.executionId,
-      },
-    });
+    const { agentId } = config;
+    // A manual execution is a person's request; the agent it runs is not that person.
+    const result = await withoutLiveRequest(() =>
+      runAgent({
+        agentId,
+        message,
+        enableMemory: config.enableMemory !== false,
+        enableBrainSearch: config.enableBrainSearch !== false,
+        // Event data in the prompt: whatever the agent writes waits for a person.
+        holdWrites: carriesUntrustedData(message),
+        // Cron, event and HTTP triggers: nobody waits for the answer (code-handler.ts).
+        unattended: unattendedRun(context),
+        // The trigger event counts as read: a marked value templated into the
+        // prompt is redacted before it reaches a provider not allowed for it.
+        customerData: {
+          event: context.event?.data,
+          actionHosts: config.customerDataHosts,
+          actionId: action.id,
+          executionId: context.executionId,
+        },
+      })
+    );
 
     return {
       success: true,
