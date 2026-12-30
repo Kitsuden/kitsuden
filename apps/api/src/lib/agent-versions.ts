@@ -3,8 +3,9 @@
  * ============================================================================
  *
  *   definition  `agent_identities` (system prompt, allowed tools, capabilities,
- *               type, scopes, MCP settings): what an admin edits. Scopes and
- *               MCP settings joined in migration 0074.
+ *               type, scopes, MCP settings, run settings): what an admin edits.
+ *               Scopes and MCP settings joined in migration 0074, run settings
+ *               in 0105.
  *   version     `agent_versions`: one numbered row per DISTINCT definition.
  *               `kitsuden_agent_snapshot()` (migration 0066) decides whether a
  *               save made a new one (the hash changed) or not.
@@ -135,6 +136,8 @@ export async function restoreAgentVersion(
       // Recorded since migration 0074; an older version leaves today's as they are.
       ...(Array.isArray(config.scopes) ? { scopes: texts(config.scopes) } : {}),
       ...(isPlainObject(config.mcpSettings) ? { mcpSettings: config.mcpSettings } : {}),
+      // Absent when the version had none (migration 0105): then the agent has none.
+      runSettings: isPlainObject(config.runSettings) ? config.runSettings : {},
       updatedAt: new Date(),
     })
     .where(eq(agentIdentities.id, agentId))

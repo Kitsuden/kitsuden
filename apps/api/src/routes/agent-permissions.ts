@@ -22,6 +22,8 @@
  *   GET  /agents/:id/mcp-settings               default toolset and wrapper
  *                                               for untrusted content
  *   PUT  /agents/:id/mcp-settings               changes them (audited)
+ *   GET  /agents/:id/run-settings               model and limits of its runs
+ *   PUT  /agents/:id/run-settings               changes them (audited)
  *   GET  /agents/:id/sponsor                    its human signer and
  *                                               the accounts that can be one
  *   PUT  /agents/:id/sponsor                    chooses or removes the signer
@@ -95,6 +97,13 @@ import {
   parseToolset,
   FIXED_TOOLSETS,
 } from "../lib/mcp-settings";
+import {
+  effectiveLimits,
+  readRunSettings,
+  RunSettingsSchema,
+  runSettingsProblem,
+  serverCaps,
+} from "../lib/run-settings";
 import { requireAuth, optionalAuth } from "../middleware/auth";
 import {
   noAgentsInAgentManagement,
@@ -103,6 +112,7 @@ import {
 } from "../middleware/auth-guard";
 import { logAgentAction } from "../services/agent-audit";
 import { agentKeyExpiresAt, agentSigner, generateAgentApiKey } from "../services/agent-auth";
+import { listAvailableProviders } from "../services/llm";
 
 import {
   getAgentVersionHandler,
@@ -675,6 +685,53 @@ async function saveAgentMcpSettings(c: Context): Promise<Response> {
   return c.json(mcpSettingsView(updated!));
 }
 
+// ── Run settings (model and limits) ────────────────────────────────────────
+
+/** What is set, what a run gets after the server caps, and what can be chosen. */
+function runSettingsView(a: Agent) {
+  const settings = readRunSettings(a.runSettings);
+  return {
+    settings,
+    effective: effectiveLimits(settings),
+    caps: serverCaps(),
+    providers: listAvailableProviders(),
+  };
+}
+
+async function readAgentRunSettings(c: Context): Promise<Response> {
+  const a = await agentById(c.req.param("id") ?? "");
+  if (!a) return c.json({ error: "Agent not found" }, 404);
+  return c.json(runSettingsView(a));
+}
+
+async function saveAgentRunSettings(c: Context): Promise<Response> {
+  const a = await agentById(c.req.param("id") ?? "");
+  if (!a) return c.json({ error: "Agent not found" }, 404);
+  const r = RunSettingsSchema.safeParse(await c.req.json().catch(() => ({})));
+  if (!r.success) return c.json({ error: "Validation failed", issues: r.error.issues }, 422);
+  const before = readRunSettings(a.runSettings);
+  const next: Record<string, unknown> = { ...before };
+  for (const [name, value] of Object.entries(r.data)) {
+    if (value === null) delete next[name];
+    else if (value !== undefined) next[name] = value;
+  }
+  // A stored provider whose key was removed since must not block the other fields.
+  const problem = runSettingsProblem({
+    ...next,
+    provider: r.data.provider ?? undefined,
+  });
+  if (problem) return c.json({ error: "Validation failed", message: problem }, 422);
+  const [updated] = await db
+    .update(agentIdentities)
+    .set({ runSettings: next, updatedAt: new Date() })
+    .where(eq(agentIdentities.id, a.id))
+    .returning();
+  audit(c, a.id, "run_settings", { before, after: next });
+  // Part of the agent's version too (migration 0105).
+  await snapshotAgent(a.id, { createdBy: who(c), source: "update", note: "run settings" });
+  return c.json(runSettingsView(updated!));
+}
+
 // ── Human signer ───────────────────────────────
 
 const CANDIDATES_SHOWN = 500;
@@ -1108,6 +1165,32 @@ export const agentOperations: AnyOperation[] = [
     output: { schema: Obj },
     errors: ["KITSUDEN_E_NOT_FOUND"],
     handle: (_e, { c }) => saveAgentMcpSettings(c),
+  }),
+  defineOperation({
+    ...common,
+    id: "read-run-settings",
+    method: "GET",
+    route: "/agents/:id/run-settings",
+    summary: "An agent's run settings",
+    description:
+      "Model and limits of the agent's runs: what is set (settings), what a run gets after the server caps (effective), the caps (AGENT_MAX_STEPS, AGENT_MAX_OUTPUT_TOKENS) and the configured providers.",
+    input: { params: AgentParam },
+    output: { schema: Obj },
+    errors: ["KITSUDEN_E_NOT_FOUND"],
+    handle: (_e, { c }) => readAgentRunSettings(c),
+  }),
+  defineOperation({
+    ...common,
+    id: "save-run-settings",
+    method: "PUT",
+    route: "/agents/:id/run-settings",
+    summary: "Change an agent's run settings",
+    description:
+      "{ maxSteps (1-50), maxOutputTokens (256-32000), temperature (0-2), provider, model, toolset (kon:<id> or kon:<id>/<set>, comma-separated) }. Only the fields sent change; null removes one. A provider that is not configured is refused. Audited and versioned.",
+    input: { params: AgentParam, body: RunSettingsSchema, validatesHandler: true },
+    output: { schema: Obj },
+    errors: ["KITSUDEN_E_NOT_FOUND"],
+    handle: (_e, { c }) => saveAgentRunSettings(c),
   }),
   defineOperation({
     ...common,
