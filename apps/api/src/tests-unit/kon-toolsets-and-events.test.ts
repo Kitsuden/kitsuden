@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from "bun:test";
 
+import { engineToolsets } from "../lib/engine-toolsets";
 import { events } from "../lib/events";
 import {
   inToolset,
@@ -89,11 +90,10 @@ describe("narrowing a run", () => {
   });
 
   it("a toolset narrows to the kon's group, and only kon toolsets are accepted", () => {
-    expect(narrowTools(all, [], { toolset: "kon:crm/sales" }).allowedTools).toEqual([
-      "crm__list-deals",
-      "crm__move-deal",
-    ]);
-    expect(() => narrowTools(all, [], { toolset: "core" })).toThrow(/only kon:<id>/);
+    expect(
+      narrowTools(all, [], { toolsets: engineToolsets("kon:crm/sales") }).allowedTools
+    ).toEqual(["crm__list-deals", "crm__move-deal"]);
+    expect(() => engineToolsets("core")).toThrow(/only kon:<id>/);
   });
 
   it("nothing left means nothing allowed, not everything", () => {

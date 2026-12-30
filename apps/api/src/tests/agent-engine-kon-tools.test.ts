@@ -9,15 +9,31 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from "bun
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
+import { defineAction } from "../../../../packages/engine/src/actions";
 import {
   operationsRouter,
   registerMountedOperations,
 } from "../../../../packages/engine/src/operations";
 import { db } from "../db";
-import { agentAuditLogs, agentIdentities, agentProposals, agentTraceSteps } from "../db/schema";
+import {
+  agentAuditLogs,
+  agentIdentities,
+  agentProposals,
+  agentTraceSteps,
+  dataEntries,
+  dataSets,
+} from "../db/schema";
 import { app } from "../index";
 import { agentUsage } from "../lib/agent-quotas";
-import { approvalsSnapshot, saveAgentUnattended, saveApprovalsConfig } from "../lib/approvals";
+import {
+  approvalsSnapshot,
+  saveAgentMode,
+  saveAgentUnattended,
+  saveApprovalsConfig,
+} from "../lib/approvals";
+import { MarkedValues, REDACTED } from "../lib/customer-data";
+import { invalidateSensitivityCatalog, loadSensitivityCatalog } from "../lib/customer-data-catalog";
+import * as installedKons from "../lib/installed-kons";
 import { trackStartupKon } from "../lib/kon-activation";
 import { bindKonContext } from "../lib/kon-setup";
 import { logger } from "../lib/logger";
@@ -46,6 +62,13 @@ const CREATE = "qa-engine__create-thing";
 const SECRET = "qa-engine__secret-things";
 const BIG = "qa-engine__big-things";
 const NAMED = "qa_engine_named";
+/** A kon with an operation and a tool action of the same name, and one with marked columns. */
+const TWIN_KON = "kon-qa-twin";
+const TWIN = "qa-twin__twin";
+const PEOPLE_KON = "kon-qa-people";
+const PEOPLE = "qa-people__list-people";
+const EDGE = "qa-people__edge";
+const ACTION = "qa_engine_action";
 
 const SCOPES = ["mcp:connect", "mcp:read", "qa-engine:read", "qa-engine:write"];
 const created: string[] = [];
@@ -119,10 +142,74 @@ const operations = [
   }),
 ];
 
+const twinOperations = [
+  defineOperation({
+    id: "twin",
+    method: "GET",
+    route: "/twin",
+    summary: "Twin",
+    description: "Has the name of a tool action.",
+    access: "session",
+    permission: read,
+    output: { schema: z.object({ from: z.string() }) },
+    handle: () => ({ from: "the operation" }),
+  }),
+];
+
+const Person = z.object({ note: z.string(), email: z.string() });
+const EDGE_EMAIL = `straddling.${"the-cut-".repeat(6)}@example.com`;
+const peopleOperations = [
+  defineOperation({
+    id: "list-people",
+    method: "GET",
+    route: "/people",
+    summary: "List people",
+    description: "People, whose email is marked as customer data.",
+    unpaginated: "The caller says how many.",
+    access: "session",
+    permission: read,
+    input: { query: z.object({ n: z.coerce.number() }) },
+    output: { schema: z.object({ items: z.array(Person) }) },
+    handle: ({ query }) => ({
+      items: Array.from({ length: query.n }, (_, i) => ({
+        note: `visit number ${i}`,
+        email: `person.${i}@example.com`,
+      })),
+    }),
+  }),
+  defineOperation({
+    id: "edge",
+    method: "GET",
+    route: "/edge",
+    summary: "Edge",
+    description: "An email that starts before the cut and ends after it.",
+    access: "session",
+    permission: read,
+    output: { schema: Person },
+    handle: () => ({ note: "x".repeat(99_950), email: EDGE_EMAIL }),
+  }),
+];
+
+const actionRuns: string[] = [];
+for (const name of [TWIN, ACTION]) {
+  defineAction({
+    trigger: `agent.tool:${name}`,
+    description: `The action ${name}`,
+    run: async () => {
+      actionRuns.push(name);
+      return { success: true, data: { from: "the action" } };
+    },
+  });
+}
+
 const ctx = createTestKonContext({
   auth: { requireAuth, optionalAuth } as unknown as KonContext["auth"],
 });
 const router = operationsRouter(KON, operations, ctx);
+const others = [
+  { kon: TWIN_KON, mount: "/api/qa-twin", ops: twinOperations },
+  { kon: PEOPLE_KON, mount: "/api/qa-people", ops: peopleOperations },
+].map((k) => ({ ...k, router: operationsRouter(k.kon, k.ops, ctx) }));
 
 let dbAvailable = false;
 let llm: ReturnType<typeof startFakeLlm> | undefined;
@@ -254,18 +341,21 @@ beforeAll(async () => {
   dbAvailable = await isDatabaseAvailable();
   registerKonToolsets(KON, { reader: ["list-things"] });
   registerMountedOperations(KON, MOUNT, operations, router);
+  for (const k of others) registerMountedOperations(k.kon, k.mount, k.ops, k.router);
 });
 
 afterEach(() => {
   llm?.stop();
   llm = undefined;
   created.length = 0;
+  actionRuns.length = 0;
 });
 
 afterAll(async () => {
   for (const close of closers) await close();
   // Mounted operations cannot be unmounted one kon at a time: leave this one with none.
   registerMountedOperations(KON, MOUNT, [], router);
+  for (const k of others) registerMountedOperations(k.kon, k.mount, [], k.router);
   registerKonToolsets(KON, undefined);
   if (createdAgents.length) {
     await db.delete(agentIdentities).where(inArray(agentIdentities.id, createdAgents));
@@ -589,5 +679,197 @@ describe("a run that calls kon tools", () => {
       [LIST, false, "KITSUDEN_E_VALIDATION", { args: ["arg"] }],
     ]);
     expect(JSON.stringify(rows)).not.toContain(secret);
+  });
+});
+
+describe("a tool action with the name of a mounted operation", () => {
+  const callsTwin = () =>
+    startFakeLlm([{ toolCalls: [{ name: TWIN, arguments: {} }] }, { text: "done" }]);
+  const scopes = [...SCOPES, "mcp:write"];
+
+  it("runs as always when the operation was not offered", async () => {
+    if (!dbAvailable) return;
+    const plain = await newAgent({ scopes });
+    const other = await newAgent({ scopes, runSettings: { toolset: "kon:qa-engine/reader" } });
+    for (const agent of [plain, other]) {
+      llm = callsTwin();
+      const result = await run(agent);
+      expect(offered().filter((n) => n === TWIN)).toEqual([TWIN]);
+      expect(result.toolCalls![0]).toMatchObject({ name: TWIN, ok: true });
+      expect(lastToolResult()).toContain("the action");
+      llm.stop();
+    }
+    expect(actionRuns).toEqual([TWIN, TWIN]);
+  });
+
+  it("keeps its own gate: without mcp:write it is refused", async () => {
+    if (!dbAvailable) return;
+    llm = callsTwin();
+    const result = await run(await newAgent());
+    expect(result.toolCalls![0]!.ok).toBe(false);
+    expect(lastToolResult()).toContain("mcp:write");
+    expect(actionRuns).toEqual([]);
+  });
+
+  it("gives way to the operation when that was offered, and is not listed twice", async () => {
+    if (!dbAvailable) return;
+    llm = callsTwin();
+    await run(await newAgent({ scopes, runSettings: { toolset: "kon:qa-twin" } }));
+    expect(offered().filter((n) => n === TWIN)).toEqual([TWIN]);
+    expect(lastToolResult()).toContain("the operation");
+    expect(actionRuns).toEqual([]);
+  });
+});
+
+describe("a core tool and a tool action held for approval", () => {
+  let before = false;
+  beforeAll(async () => {
+    if (!dbAvailable) return;
+    before = (await approvalsSnapshot()).config.enabled;
+    await saveApprovalsConfig({ enabled: true }, "agent-engine-kon-tools");
+  });
+  afterAll(async () => {
+    if (dbAvailable) await saveApprovalsConfig({ enabled: before }, "agent-engine-kon-tools");
+  });
+
+  /** The pending answer has the shape it had, and is the agent's one proposal. */
+  async function expectHeld(agent: TestAgent, tool: string, r: Outcome) {
+    expect(r.refused, r.text).toBe(false);
+    const proposals = await db
+      .select({ id: agentProposals.id, tool: agentProposals.tool, status: agentProposals.status })
+      .from(agentProposals)
+      .where(eq(agentProposals.agentId, agent.id));
+    expect(proposals).toEqual([{ id: expect.any(String), tool, status: "pending" }]);
+    expect(JSON.parse(r.text)).toMatchObject({
+      code: "KITSUDEN_E_APPROVAL_REQUIRED",
+      status: 202,
+      proposal: { id: proposals[0]!.id, status: "pending" },
+    });
+  }
+
+  it("a core write leaves a proposal and writes nothing", async () => {
+    if (!dbAvailable) return;
+    const agent = await newAgent({ scopes: ["mcp:connect", "mcp:read", "mcp:write", "admin"] });
+    await saveAgentMode(agent.id, "propose", "agent-engine-kon-tools");
+    const slug = `kon-tools-${generateTestId()}`.toLowerCase().replace(/[^a-z0-9-]/g, "-");
+    const [set] = await db
+      .insert(dataSets)
+      .values({ name: slug, slug, schema: [{ id: "f1", key: "title", type: "text" }] } as never)
+      .returning({ id: dataSets.id });
+    try {
+      const args = { collection: slug, data: { title: "held" } };
+      await expectHeld(
+        agent,
+        "kitsuden_create_record",
+        await inEngine(agent, "kitsuden_create_record", args, { konTools: [] })
+      );
+      const rows = await db.select().from(dataEntries).where(eq(dataEntries.dataSetId, set!.id));
+      expect(rows).toEqual([]);
+    } finally {
+      await db.delete(dataSets).where(eq(dataSets.id, set!.id));
+    }
+  });
+
+  it("a tool action leaves a proposal and does not run", async () => {
+    if (!dbAvailable) return;
+    const agent = await newAgent({ scopes: ["mcp:connect", "mcp:read", "mcp:write"] });
+    await saveAgentMode(agent.id, "propose", "agent-engine-kon-tools");
+    await expectHeld(agent, ACTION, await inEngine(agent, ACTION, {}, { konTools: [] }));
+    expect(actionRuns).toEqual([]);
+  });
+});
+
+describe("customer data read through a kon operation", () => {
+  const realFetch = globalThis.fetch;
+  const realInstalled = installedKons.listInstalledKons;
+  let installed: ReturnType<typeof spyOn> | undefined;
+
+  beforeAll(() => {
+    // The marks come from the kon's manifest.
+    installed = spyOn(installedKons, "listInstalledKons").mockImplementation(
+      () =>
+        [
+          ...realInstalled(),
+          { id: PEOPLE_KON, manifest: { sensitivity: { qa_people: { email: "customer" } } } },
+        ] as never
+    );
+    invalidateSensitivityCatalog();
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+  afterAll(() => {
+    installed?.mockRestore();
+    invalidateSensitivityCatalog();
+  });
+
+  /** What a provider that is not on this machine receives after the tool ran. */
+  async function sentToProvider(tool: string, args: Record<string, unknown>, mcp?: object) {
+    llm = startFakeLlm([{ toolCalls: [{ name: tool, arguments: args }] }, { text: "done" }]);
+    const { url } = llm;
+    const host = "http://llm.fake-provider.test";
+    process.env.OPENAI_BASE_URL = host;
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+      const to = input instanceof Request ? input.url : String(input);
+      return realFetch(to.startsWith(host) ? to.replace(host, url) : (input as never), init);
+    }) as typeof fetch;
+    const result = await run(await newAgent({ mcp }), { toolset: "kon:qa-people" });
+    expect(result.toolCalls![0]!.ok).toBe(true);
+    expect(llm.requests).toHaveLength(2);
+    return { sent: lastToolResult(), read: result.toolCalls![0]!.result };
+  }
+
+  it("a list too long for JSON reaches the provider redacted", async () => {
+    if (!dbAvailable) return;
+    const { sent, read: got } = await sentToProvider(PEOPLE, { n: 12 });
+    // The case that matters: not JSON, so nothing can be read back from the text.
+    expect(() => JSON.parse(got)).toThrow();
+    expect(got).toContain("person.11@example.com");
+    expect(sent).not.toMatch(/person\.\d/);
+    expect(sent.split(REDACTED)).toHaveLength(13);
+    expect(sent).toContain("visit number 11");
+  });
+
+  it("also with the untrusted wrapper", async () => {
+    if (!dbAvailable) return;
+    const { sent, read: got } = await sentToProvider(
+      PEOPLE,
+      { n: 12 },
+      { untrustedWrap: "delimiters" }
+    );
+    expect(got).toContain("<untrusted-content>");
+    expect(got).toContain("person.11@example.com");
+    expect(sent).not.toMatch(/person\.\d/);
+    expect(sent).toContain("visit number 11");
+  });
+
+  it("the bare value is tracked, not only its wrapped copy", async () => {
+    if (!dbAvailable) return;
+    const marked = new MarkedValues(await loadSensitivityCatalog());
+    await inEngine(
+      await newAgent(),
+      PEOPLE,
+      { n: 12 },
+      { untrustedWrap: "delimiters", customerData: { marked, allowedHosts: [] } }
+    );
+    expect(marked.redactText("write to person.7@example.com").text).toBe(`write to ${REDACTED}`);
+  });
+
+  it("also when the result is cut", async () => {
+    if (!dbAvailable) return;
+    const { sent, read: got } = await sentToProvider(PEOPLE, { n: 4000 });
+    expect(got).toContain("[Result cut");
+    expect(got).toContain("person.7@example.com");
+    expect(sent).not.toMatch(/person\.\d/);
+    expect(sent).toContain("visit number 7");
+    expect(sent).toContain("[Result cut");
+  });
+
+  it("a value across the cut does not leave its first half", async () => {
+    if (!dbAvailable) return;
+    const { sent, read: got } = await sentToProvider(EDGE, {});
+    expect(got).toContain("[Result cut");
+    expect(sent).toContain("[Result cut");
+    expect(sent).not.toContain("straddling");
   });
 });

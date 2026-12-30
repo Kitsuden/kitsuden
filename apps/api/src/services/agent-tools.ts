@@ -173,13 +173,15 @@ export async function listKonTools(agent: SessionAgent, t: EngineToolsets): Prom
 }
 
 /** A kon operation's text as the model gets it: at most `MAX_KON_RESULT_CHARS`, and a notice when cut. */
-function cutKonResult(text: string): string {
+function cutKonResult(text: string, guard: CustomerDataGuard | undefined): string {
   if (text.length <= MAX_KON_RESULT_CHARS) return text;
-  // Never half a surrogate pair: some providers refuse the whole request for it.
-  const kept = text.slice(0, MAX_KON_RESULT_CHARS).replace(/[\uD800-\uDBFF]$/, "");
+  // Never half a customer's value: the guard would not find it. Nor half a surrogate
+  // pair: some providers refuse the whole request for it.
+  const end = guard?.marked.cutPoint(text, MAX_KON_RESULT_CHARS) ?? MAX_KON_RESULT_CHARS;
+  const kept = text.slice(0, end).replace(/[\uD800-\uDBFF]$/, "");
   // The notice is ours: it does not go inside the untrusted text the cut left open.
   const open = kept.lastIndexOf(START_UNTRUSTED) > kept.lastIndexOf(END_UNTRUSTED);
-  return `${kept}${open ? END_UNTRUSTED : ""}\n[Result cut: the first ${MAX_KON_RESULT_CHARS} of ${text.length} characters. Ask for less: filter, or read it page by page.]`;
+  return `${kept}${open ? END_UNTRUSTED : ""}\n[Result cut: the first ${kept.length} of ${text.length} characters. Ask for less: filter, or read it page by page.]`;
 }
 
 /** Spends the agent's daily quota for one call, or throws. Returns how to give it back. */
@@ -239,10 +241,13 @@ async function executeKonTool(
   const start = Date.now();
   let error: string | undefined;
   try {
+    // Offered, but its kon went away during the run: nothing else takes its place.
+    const usage = operationToolUsage(name);
+    if (!usage) throw new Error(`Tool '${name}' is no longer available.`);
     // A repeat (same idempotency_key and arguments) spends nothing.
     const giveBack = (await isToolRepetition(name, args, context.agentId))
       ? null
-      : await spendQuota(context, operationToolUsage(name) ?? { write: true, units: 1 });
+      : await spendQuota(context, usage);
     const held = await heldForApproval(name, args, context);
     if (held && !held.isError) return JSON.stringify(held.structuredContent);
     const result =
@@ -255,6 +260,8 @@ async function executeKonTool(
         allowedTools: context.allowedTools ?? [],
         sponsor: context.sponsor,
         untrustedWrap: context.untrustedWrap,
+        // From the structure, as core tools do: the text is often not JSON, and may be cut.
+        onAnswer: (body) => context.customerData?.marked.collect(body),
       }));
     if (!result) throw new Error(`Tool '${name}' is no longer available.`);
     const answer = result.structuredContent as
@@ -263,7 +270,7 @@ async function executeKonTool(
     if (answer?.idempotentReplayed || answer?.code === "KITSUDEN_E_IDEMPOTENCY_NOT_REPLAYABLE") {
       await giveBack?.();
     }
-    const text = cutKonResult(result.content.map((c) => c.text).join("\n"));
+    const text = cutKonResult(result.content.map((c) => c.text).join("\n"), context.customerData);
     if (result.isError) {
       // The code, as over MCP: the text may repeat what the arguments carried.
       error = answer?.code;
@@ -331,17 +338,19 @@ export async function executeAgentTool(
     );
     return JSON.stringify(decisionView(row));
   }
-  // A kon operation, only if this run was offered it. Deferred import: see the imports.
-  const { isOperationTool } = await import("../lib/operations-mcp");
-  if (isOperationTool(name)) {
-    if (!context.konTools?.includes(name)) {
+  // A kon operation, only if this run was offered it. If it was not, the name may
+  // still be a tool action's, which then runs as it always did.
+  if (context.konTools?.includes(name)) return executeKonTool(name, args, context);
+  const isDynamicTool = listMCPTools().some((t) => t.name === name);
+  if (!isDynamicTool) {
+    // Deferred import: see the imports.
+    const { isOperationTool } = await import("../lib/operations-mcp");
+    if (isOperationTool(name)) {
       throw new Error(`Tool '${name}' is not in this agent's allowed tools.`);
     }
-    return executeKonTool(name, args, context);
   }
   // An external MCP tool: resolved (explicit scope) and checked against the
   // run's customer-data guard BEFORE it can be proposed or called.
-  const isDynamicTool = listMCPTools().some((t) => t.name === name);
   const bridge = await import("../lib/external-mcp-bridge");
   let external: import("../lib/external-mcp-bridge").ExternalToolEntry | null = null;
   if (!isDynamicTool && bridge.isExternalToolName(name)) {

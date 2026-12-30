@@ -192,7 +192,9 @@ const newBudget = (): DecodeBudget => ({
 /** A run of the base64 / base64url alphabet (hex is a subset of it). */
 const ENCODED_RUN = /[A-Za-z0-9+/_-]{12,}={0,2}/g;
 const PERCENT_RUN = /(?:%[0-9A-Fa-f]{2})+/g;
-const PERCENT_TOKEN = /[^\s"'<>]*%[0-9A-Fa-f]{2}[^\s"'<>]*/g;
+/** Any token: asking for the `%XX` here too would scan a long run again from each of its characters. */
+const TOKEN = /[^\s"'<>]+/g;
+const PERCENT = /%[0-9A-Fa-f]{2}/;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const utf8 = new TextDecoder("utf-8", { fatal: true });
@@ -424,6 +426,8 @@ export class MarkedValues {
   /** First `PREFIX` chars → values starting with them (one scan of the text). */
   private readonly byPrefix = new Map<string, string[]>();
   private readonly min: number;
+  /** Length of the longest value read, as it came: how far around a cut to look. */
+  private longest = 0;
   /**
    * Which record (one object read: an entry, a row) each value came from, and
    * the tracked keys (value, digests, digits) of each record. Lets the email
@@ -474,11 +478,14 @@ export class MarkedValues {
     return out;
   }
 
-  /** Every key `v` is tracked under: itself, its digits, its digests. */
+  /** Every key `v` is tracked under: itself, its digits, itself escaped, its digests. */
   private static keysOf(v: string, raw: string): string[] {
     const keys = [v];
     const digits = digitsOnly(v);
     if (digits) keys.push(digits);
+    // Line breaks and quotes, as they are inside JSON or TOON text that cannot be parsed.
+    const escaped = normalize(JSON.stringify(raw).slice(1, -1));
+    if (escaped !== v) keys.push(escaped);
     for (const form of raw === v ? [v] : [raw, v]) keys.push(...digestsOf(form));
     return keys;
   }
@@ -522,6 +529,7 @@ export class MarkedValues {
       }
       this.read.add(v);
       const keys = MarkedValues.keysOf(v, raw);
+      this.longest = Math.max(this.longest, raw.length, ...keys.map((k) => k.length));
       const digits = digitsOnly(v);
       if (digits) this.digits.set(digits, label);
       // A value that is only digits is matched on whole digit groups, not inside
@@ -735,6 +743,34 @@ export class MarkedValues {
     return { text: out, redacted: [...redacted] };
   }
 
+  /**
+   * Where to cut `text` so that at most `at` characters stay: `at`, or the start
+   * of the tracked value a cut there would split. Half a value is not found
+   * afterwards, so it would leave.
+   */
+  cutPoint(text: string, at: number): number {
+    if (this.empty || at <= 0 || at >= text.length) return at;
+    // Digests are tracked too (128 hex characters at most), and spacing may differ.
+    const reach = this.longest + 256;
+    const base = Math.max(0, at - reach);
+    const near = text.slice(base, at + reach);
+    const ranges: Array<[number, number]> = digitHits(near, this.digits, false).map((h) => [
+      h.start,
+      h.end,
+    ]);
+    const { t, from, to } = normalizedWithMap(near);
+    for (let i = 0; i + PREFIX <= t.length; i++) {
+      for (const v of this.byPrefix.get(t.slice(i, i + PREFIX)) ?? []) {
+        if (t.startsWith(v, i)) ranges.push([from[i]!, to[i + v.length - 1]!]);
+      }
+    }
+    // From the last one back: moving the cut may split a value that overlaps.
+    let cut = at - base;
+    let split: [number, number] | undefined;
+    while ((split = ranges.find(([start, end]) => start < cut && cut < end))) cut = split[0];
+    return base + cut;
+  }
+
   private redactPlain(s: string, redacted: Set<string>): string {
     if (!s || this.empty) return s;
     if (s.length > MAX_CUT_TEXT) {
@@ -777,7 +813,8 @@ export class MarkedValues {
       }
       return run;
     });
-    out = out.replace(PERCENT_TOKEN, (token) => {
+    out = out.replace(TOKEN, (token) => {
+      if (!PERCENT.test(token)) return token;
       const hit = this.find(percentDecode(token), budget);
       if (!hit) return token;
       redacted.add(hit);

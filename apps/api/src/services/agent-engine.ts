@@ -419,9 +419,9 @@ async function runAgentWithCredential(
     agentTools,
     {
       allowedTools: options.allowedTools,
-      toolset: options.toolset,
+      toolsets,
       konTools: konToolNames,
-      exact: withKonTools,
+      exact: narrowed,
     }
   );
 

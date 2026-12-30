@@ -6,7 +6,7 @@
  * result is always inside the agent's own `allowedTools`. Pure, so it is tested without a database or a model.
  */
 
-import { engineToolsets, offersKonTool } from "@/lib/engine-toolsets";
+import { offersKonTool, type EngineToolsets } from "@/lib/engine-toolsets";
 
 /** An allowed-tools list that admits nothing: an empty list means "all tools" to the execution gate. */
 export const NO_TOOLS = "<no tools>";
@@ -14,9 +14,12 @@ export const NO_TOOLS = "<no tools>";
 export interface Narrowing {
   /** Only these tools, of those the agent may use. */
   allowedTools?: string[];
-  /** Only the tools of these toolsets: `kon:<id>` or `kon:<id>/<set>`. */
-  toolset?: string;
-  /** Kon tools already checked against the run's toolset (`listKonTools`): `toolset` keeps them. */
+  /**
+   * When the run names a toolset: only the tools in it and, if the agent has one, in the agent's too.
+   * The agent's alone takes nothing away: it adds kon operations to its other tools.
+   */
+  toolsets?: EngineToolsets;
+  /** Kon tools already checked against the toolsets (`listKonTools`): `toolsets` keeps them. */
   konTools?: ReadonlySet<string>;
   /** Give the execution gate the exact names shown even without other narrowing. */
   exact?: boolean;
@@ -38,7 +41,7 @@ export function narrowTools<T extends NamedTool>(
   const narrowed =
     narrowing.exact === true ||
     narrowing.allowedTools !== undefined ||
-    narrowing.toolset !== undefined;
+    Boolean(narrowing.toolsets?.run);
   if (!narrowed) return { tools, allowedTools: agentAllowed };
   let out =
     agentAllowed.length > 0 ? tools.filter((t) => agentAllowed.includes(t.function.name)) : tools;
@@ -46,8 +49,8 @@ export function narrowTools<T extends NamedTool>(
     const only = new Set(narrowing.allowedTools);
     out = out.filter((t) => only.has(t.function.name));
   }
-  if (narrowing.toolset) {
-    const only = engineToolsets(narrowing.toolset);
+  const only = narrowing.toolsets;
+  if (only?.run) {
     out = out.filter(
       ({ function: { name } }) =>
         Boolean(narrowing.konTools?.has(name)) || offersKonTool(only, name)

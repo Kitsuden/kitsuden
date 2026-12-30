@@ -92,6 +92,11 @@ export interface SessionAgent {
   sponsor?: AgentSigner | null;
   /** Wrapping for untrusted content (panel; lib/provenance.ts). */
   untrustedWrap?: WrapperMode;
+  /**
+   * Gets what an operation answered (errors too) as it came, before it is
+   * wrapped and encoded: a run tracks the customer data it read from it.
+   */
+  onAnswer?: (body: unknown) => void;
 }
 
 interface Input {
@@ -484,6 +489,14 @@ function argumentsProblem(
   });
 }
 
+function jsonOrText(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
+}
+
 /**
  * Executes an SDK tool. `null` if the name is not an operation
  * (the call continues through the usual tools).
@@ -531,18 +544,13 @@ export async function runOperationTool(
   const res = await app().request(request.url, request.init, { agent });
   const type = res.headers.get("content-type") ?? "";
   const text = await res.text();
-  let body: unknown = text;
-  if (type.includes("json") && text) {
-    try {
-      body = JSON.parse(text);
-    } catch {
-      body = text;
-    }
-  }
+  let body: unknown = type.includes("json") && text ? jsonOrText(text) : text;
+  agent.onAnswer?.(body);
   // A flow (plan C5): over MCP, the LIST of its events. An
   // `error` event is the tool's error (with its problem+json).
   if (res.status === 200 && type.includes("text/event-stream")) {
     const events = readSseEvents(text);
+    agent.onAnswer?.(events.map((ev) => jsonOrText(ev.data)));
     const failure = events.find((ev) => ev.event === "error");
     if (failure) {
       let p: unknown;
@@ -563,13 +571,7 @@ export async function runOperationTool(
     }
     body = events
       .filter((ev) => !ev.event || ev.event === "message")
-      .map((ev) => {
-        try {
-          return JSON.parse(ev.data) as unknown;
-        } catch {
-          return ev.data;
-        }
-      });
+      .map((ev) => jsonOrText(ev.data));
   }
 
   if (res.status >= 400) {

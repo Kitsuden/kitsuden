@@ -70,6 +70,7 @@ With each value, its usual transformed copies are tracked too:
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Digests     | SHA-256, SHA-1 and MD5 of the value as read and of its normalised form, each as hex, base64 and base64url                                                    |
 | Digits only | For a value that is mostly digits (at least 7 digits and 60% of its visible characters: phone numbers, IBANs), its digits: `+34 600 111 222` → `34600111222` |
+| Escaped     | The value as it is written inside a JSON or TOON string, when that differs: line breaks as `\n`, quotes as `\"`                                              |
 
 A value that is only digits is matched on whole digit groups only, so
 `600111222` is not found inside `16001112223`.

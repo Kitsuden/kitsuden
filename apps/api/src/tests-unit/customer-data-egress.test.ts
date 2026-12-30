@@ -26,6 +26,7 @@ import {
   redactPromptMessages,
   type EgressBlock,
 } from "../lib/customer-data";
+import { encodeResponse } from "../lib/formats";
 import { executeSandbox, type SandboxInput, type SandboxResponse } from "../lib/worker-sandbox";
 
 setDefaultTimeout(60_000);
@@ -270,6 +271,60 @@ describe("redacting free text (model prompts)", () => {
     expect(redactPromptMessages(new MarkedValues(catalog), [{ content: "x" }]).redacted).toEqual(
       []
     );
+  });
+});
+
+describe("a tool result that is not JSON", () => {
+  test("a long unbroken run (a file in base64) does not hold the process", () => {
+    const m = new MarkedValues(catalog);
+    m.collect({ full_name: "Beatriz Ortega" });
+    const run = "x".repeat(100_000);
+    const start = performance.now();
+    expect(m.redactText(`${run} Beatriz%20Ortega`).text).toBe(`${run} ${REDACTED}`);
+    // It took over 20 seconds.
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+
+  test("a value with line breaks and quotes is found as the encoders write it", () => {
+    const m = new MarkedValues(catalog);
+    const rows = Array.from({ length: 12 }, (_, i) => ({
+      n: `row ${i}`,
+      full_name: `Beatriz "Bea" Ortega\nsecond line ${i}`,
+    }));
+    m.collect(rows);
+    const encoded = encodeResponse(rows, "auto").text;
+    const cutJson = JSON.stringify(rows).slice(0, -2);
+    for (const text of [encoded, cutJson]) {
+      expect(() => JSON.parse(text)).toThrow();
+      expect(text).toContain("Bea");
+      const r = m.redactText(text).text;
+      expect(r).not.toContain("Bea");
+      expect(r).toContain("row 11");
+    }
+  });
+});
+
+describe("where to cut a long text", () => {
+  const m = new MarkedValues(catalog);
+  m.collect([{ full_name: "Beatriz Ortega" }, entry({ phone: "+34 600 111 222" })]);
+
+  test("before a tracked value the cut would split, at the limit otherwise", () => {
+    const text = `Hello BEATRIZ  Ortega, bye`;
+    const start = text.indexOf("BEATRIZ");
+    const end = text.indexOf(", bye");
+    for (let at = 0; at <= text.length + 1; at++) {
+      expect(m.cutPoint(text, at)).toBe(at > start && at < end ? start : at);
+    }
+    expect(m.cutPoint("call 34600111222 now", 10)).toBe(5);
+  });
+
+  test("far into a long text", () => {
+    const text = `${"x ".repeat(50_000)}Beatriz Ortega${" y".repeat(50_000)}`;
+    expect(m.cutPoint(text, 100_005)).toBe(100_000);
+  });
+
+  test("with nothing tracked, at the limit", () => {
+    expect(new MarkedValues(catalog).cutPoint("Beatriz Ortega", 5)).toBe(5);
   });
 });
 
