@@ -34,6 +34,7 @@ import {
   redactPromptMessages,
   type CustomerDataGuard,
 } from "@/lib/customer-data";
+import { engineToolsets, konToolsetProblem, NO_KON_TOOLS } from "@/lib/engine-toolsets";
 import { logger } from "@/lib/logger";
 import { readMcpSettings } from "@/lib/mcp-settings";
 import { END_UNTRUSTED, START_UNTRUSTED, wrapText } from "@/lib/provenance";
@@ -45,6 +46,7 @@ import {
 } from "@/lib/run-settings";
 import { cacheGet, cacheSet, isValkeyAvailable, valkeyConfigured } from "@/lib/valkey";
 
+import { agentSigner } from "./agent-auth";
 // @ts-ignore - Relative import resolved at runtime
 import { approvalOf, narrowTools } from "./agent-narrowing";
 import {
@@ -59,7 +61,7 @@ import {
 } from "./agent-processors";
 import { rememberPausedRun, type ResumeRequest } from "./agent-resume";
 import { maybeScoreRun } from "./agent-scores";
-import { listAgentTools, executeAgentTool } from "./agent-tools";
+import { listAgentTools, listKonTools, executeAgentTool } from "./agent-tools";
 import { embeddingForColumn, embeddingsTarget } from "./embeddings";
 // @ts-ignore - Relative import resolved at runtime
 import {
@@ -376,17 +378,51 @@ async function runAgentWithCredential(
   }
 
   // 5. Determine available tools: core tools plus the approved external MCP tools its scopes grant
-  // explicitly. Whoever runs the agent (a kon, say) may narrow them, never widen them; the gate at
-  // execution gets the same list, because the model may ask for a tool it was not shown.
+  // explicitly, plus the kon operations its toolset or the run's names. Whoever runs the agent (a kon,
+  // say) may narrow them, never widen them; the gate at execution gets the same list, because the model
+  // may ask for a tool it was not shown.
   const agentTools = (agent.allowedTools as string[] | undefined) || [];
-  const narrowed = options.allowedTools !== undefined || options.toolset !== undefined;
-  const { tools, allowedTools } = narrowTools(
-    await listAgentTools({
-      scopes: (agent.scopes as string[] | undefined) || [],
+  const agentScopes = (agent.scopes as string[] | undefined) || [];
+  const { untrustedWrap } = readMcpSettings(agent.mcpSettings);
+  // A stored toolset may stop resolving (its kon removed, the set renamed): it then holds no tool.
+  const toolsetProblem = settings.toolset ? konToolsetProblem(settings.toolset) : null;
+  const toolsets = toolsetProblem
+    ? { ...engineToolsets(options.toolset), agent: NO_KON_TOOLS }
+    : engineToolsets(options.toolset, settings.toolset);
+  const withKonTools = Boolean(toolsets.run || toolsets.agent);
+  const sponsor = withKonTools ? await agentSigner(agent.sponsorUserId) : null;
+  const konTools = await listKonTools(
+    {
+      agentId: agent.id,
+      agentName: agent.name,
+      apiKeyId: runCredentialId,
+      scopes: agentScopes,
       allowedTools: agentTools,
-    }),
+      sponsor,
+      untrustedWrap,
+    },
+    toolsets
+  );
+  if (settings.toolset && konTools.length === 0) {
+    logger.warn(
+      { agentId: agent.id, toolset: settings.toolset, problem: toolsetProblem },
+      "The agent's toolset gives this run no kon tools"
+    );
+  }
+  const konToolNames = new Set(konTools.map((t) => t.function.name));
+  const otherTools = await listAgentTools({ scopes: agentScopes, allowedTools: agentTools });
+  const narrowed =
+    withKonTools || options.allowedTools !== undefined || options.toolset !== undefined;
+  const { tools, allowedTools } = narrowTools(
+    // A name taken twice is the operation's, as at execution.
+    [...otherTools.filter((t) => !konToolNames.has(t.function.name)), ...konTools],
     agentTools,
-    options
+    {
+      allowedTools: options.allowedTools,
+      toolset: options.toolset,
+      konTools: konToolNames,
+      exact: withKonTools,
+    }
   );
 
   // 6. Build messages for the LLM
@@ -683,9 +719,11 @@ async function runAgentWithCredential(
         toolResultText = await executeAgentTool(toolCall.function.name, toolArguments, {
           agentId: agent.id,
           agentName: agent.name,
-          scopes: (agent.scopes as string[] | undefined) || [],
+          scopes: agentScopes,
           traceId: trace.id,
           allowedTools,
+          konTools: [...konToolNames],
+          sponsor,
           unattended: options.unattended === true,
           holdWrites,
           customerData: prompt.guard,
@@ -693,7 +731,7 @@ async function runAgentWithCredential(
           // The same daily quotas and untrusted-content wrapper as over /api/mcp.
           writesPerDay: agent.writesPerDay ?? null,
           budgetUnitsPerDay: agent.budgetUnitsPerDay ?? null,
-          untrustedWrap: readMcpSettings(agent.mcpSettings).untrustedWrap,
+          untrustedWrap,
         });
       } catch (err: unknown) {
         ok = false;

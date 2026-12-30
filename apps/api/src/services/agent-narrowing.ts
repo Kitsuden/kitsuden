@@ -6,7 +6,7 @@
  * result is always inside the agent's own `allowedTools`. Pure, so it is tested without a database or a model.
  */
 
-import { inToolset, parseToolset } from "@/lib/mcp-settings";
+import { engineToolsets, offersKonTool } from "@/lib/engine-toolsets";
 
 /** An allowed-tools list that admits nothing: an empty list means "all tools" to the execution gate. */
 export const NO_TOOLS = "<no tools>";
@@ -16,6 +16,10 @@ export interface Narrowing {
   allowedTools?: string[];
   /** Only the tools of these toolsets: `kon:<id>` or `kon:<id>/<set>`. */
   toolset?: string;
+  /** Kon tools already checked against the run's toolset (`listKonTools`): `toolset` keeps them. */
+  konTools?: ReadonlySet<string>;
+  /** Give the execution gate the exact names shown even without other narrowing. */
+  exact?: boolean;
 }
 
 interface NamedTool {
@@ -31,7 +35,10 @@ export function narrowTools<T extends NamedTool>(
   agentAllowed: string[],
   narrowing: Narrowing
 ): { tools: T[]; allowedTools: string[] } {
-  const narrowed = narrowing.allowedTools !== undefined || narrowing.toolset !== undefined;
+  const narrowed =
+    narrowing.exact === true ||
+    narrowing.allowedTools !== undefined ||
+    narrowing.toolset !== undefined;
   if (!narrowed) return { tools, allowedTools: agentAllowed };
   let out =
     agentAllowed.length > 0 ? tools.filter((t) => agentAllowed.includes(t.function.name)) : tools;
@@ -40,22 +47,11 @@ export function narrowTools<T extends NamedTool>(
     out = out.filter((t) => only.has(t.function.name));
   }
   if (narrowing.toolset) {
-    const parsed = parseToolset(narrowing.toolset);
-    if (!parsed.ok) throw new Error(parsed.error);
-    if (!parsed.toolset.all && parsed.toolset.fixedItems.size > 0) {
-      throw new Error("A run narrows its tools only with kon:<id> or kon:<id>/<set>");
-    }
-    const set = parsed.toolset;
-    out = out.filter((t) => {
-      const name = t.function.name;
-      const i = name.indexOf("__");
-      return inToolset(set, {
-        name,
-        source: i > 0 ? "kon" : "core",
-        kon: i > 0 ? name.slice(0, i) : null,
-        readOnly: false,
-      });
-    });
+    const only = engineToolsets(narrowing.toolset);
+    out = out.filter(
+      ({ function: { name } }) =>
+        Boolean(narrowing.konTools?.has(name)) || offersKonTool(only, name)
+    );
   }
   return {
     tools: out,

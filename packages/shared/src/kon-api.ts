@@ -498,6 +498,12 @@ export interface KonContext<TDb = any> {
    */
   agents?: {
     run(options: KonAgentRun): Promise<KonAgentResult>;
+    /**
+     * What this host's engine can do; absent on an older one, which ignores what it does not know.
+     * `konTools`: a run's `toolset` reaches the kons' operations. `asRequester`: a run on behalf of
+     * the person who asks. `output`: an answer validated against a schema.
+     */
+    supports?: { konTools?: true; asRequester?: true; output?: true };
   };
 
   /**

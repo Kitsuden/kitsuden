@@ -248,7 +248,12 @@ export function bindKonContext(base: KonContext, konId: string): KonContext {
     knowledge: bindKonKnowledge(konId),
     // Its agent runs: a continuation's reply goes to this kon's own queue (services/agent-resume.ts).
     ...(base.agents
-      ? { agents: { run: (options) => base.agents!.run({ ...options, konId } as never) } }
+      ? {
+          agents: {
+            run: (options) => base.agents!.run({ ...options, konId } as never),
+            supports: { konTools: true },
+          },
+        }
       : {}),
   };
 }

@@ -23,8 +23,10 @@ import {
   recordDecision,
 } from "../lib/agent-decisions";
 import type { CustomerDataGuard } from "../lib/customer-data";
+import { offersKonTool, type EngineToolsets } from "../lib/engine-toolsets";
 import type { WrapperMode } from "../lib/mcp-settings";
-import { wrapText } from "../lib/provenance";
+import type { SessionAgent } from "../lib/operations-mcp";
+import { END_UNTRUSTED, START_UNTRUSTED, wrapText } from "../lib/provenance";
 
 import { logToolCall } from "./agent-audit";
 import type { LLMTool, LLMToolParameter } from "./llm/types";
@@ -35,6 +37,9 @@ import {
   writingTool,
 } from "./mcp-tools";
 
+/** The longest text of a kon operation the model gets; the rest is cut, with a notice. */
+export const MAX_KON_RESULT_CHARS = 100_000;
+
 export interface AgentToolContext {
   agentId: string;
   agentName: string;
@@ -43,6 +48,13 @@ export interface AgentToolContext {
   keyId?: string;
   /** The agent's `allowedTools` list (empty = no list: the scope decides). */
   allowedTools?: string[];
+  /**
+   * The kon operations this run was offered (`listKonTools`). No other one can
+   * run: an empty `allowedTools` admits every tool, so it cannot tell.
+   */
+  konTools?: readonly string[];
+  /** The agent's human signer, for the kon operations it calls. */
+  sponsor?: SessionAgent["sponsor"];
   /** Nobody waits for this run (a cron or event action started it): lib/approvals.ts. */
   unattended?: boolean;
   /** Hold every write for human approval (see `McpAgent.holdWrites`). */
@@ -142,8 +154,141 @@ export async function listAgentTools(agent: {
 }
 
 /**
+ * The kon operations a run offers: those `agent` can see (its `allowedTools`,
+ * its permission for each one, the kon switched on) that are in the run's toolsets.
+ */
+export async function listKonTools(agent: SessionAgent, t: EngineToolsets): Promise<LLMTool[]> {
+  if (!t.run && !t.agent) return [];
+  const { operationTools, operationToolCard } = await import("../lib/operations-mcp");
+  return (await operationTools(agent))
+    .filter((tool) => offersKonTool(t, tool.name, operationToolCard(tool.name)?.kon))
+    .map((tool) => ({
+      type: "function",
+      function: {
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.inputSchema as unknown as LLMToolParameter,
+      },
+    }));
+}
+
+/** A kon operation's text as the model gets it: at most `MAX_KON_RESULT_CHARS`, and a notice when cut. */
+function cutKonResult(text: string): string {
+  if (text.length <= MAX_KON_RESULT_CHARS) return text;
+  // Never half a surrogate pair: some providers refuse the whole request for it.
+  const kept = text.slice(0, MAX_KON_RESULT_CHARS).replace(/[\uD800-\uDBFF]$/, "");
+  // The notice is ours: it does not go inside the untrusted text the cut left open.
+  const open = kept.lastIndexOf(START_UNTRUSTED) > kept.lastIndexOf(END_UNTRUSTED);
+  return `${kept}${open ? END_UNTRUSTED : ""}\n[Result cut: the first ${MAX_KON_RESULT_CHARS} of ${text.length} characters. Ask for less: filter, or read it page by page.]`;
+}
+
+/** Spends the agent's daily quota for one call, or throws. Returns how to give it back. */
+async function spendQuota(
+  context: AgentToolContext,
+  usage: { write: boolean; units: number }
+): Promise<() => Promise<void>> {
+  const { consumeQuota, quotaProblem } = await import("../lib/agent-quotas");
+  const quota = await consumeQuota(
+    {
+      agentId: context.agentId,
+      rateLimit: null,
+      writesPerDay: context.writesPerDay ?? null,
+      budgetUnitsPerDay: context.budgetUnitsPerDay ?? null,
+    },
+    { request: false, ...usage }
+  );
+  if (!quota.allowed) {
+    throw new Error(String(quotaProblem(quota, "agent-engine").detail ?? "Agent quota exceeded."));
+  }
+  return quota.giveBack;
+}
+
+/** What a call held for a person's approval answers (an error if it is refused), or `null`: it runs. */
+async function heldForApproval(
+  name: string,
+  args: Record<string, unknown>,
+  context: AgentToolContext
+) {
+  // Deferred import: approvals-mcp pulls in the engine facade, and this
+  // file cannot import it at the top (see the comment on the imports).
+  const { holdToolIfNeeded } = await import("../lib/approvals-mcp");
+  return holdToolIfNeeded(name, args, {
+    agentId: context.agentId,
+    agentName: context.agentName,
+    apiKeyId: context.keyId ?? "",
+    scopes: context.scopes ?? [],
+    allowedTools: context.allowedTools ?? [],
+    sponsor: context.sponsor,
+    unattended: context.unattended === true,
+    holdWrites: context.holdWrites === true,
+  });
+}
+
+/**
+ * Runs a kon operation as `tools/call` over /api/mcp does (routes/mcp.ts): the
+ * same order (quota, approval, the operation) and the same path, so the agent
+ * can do here what it can do there and nothing else.
+ */
+async function executeKonTool(
+  name: string,
+  args: Record<string, unknown>,
+  context: AgentToolContext
+): Promise<string> {
+  const { isToolRepetition, operationToolUsage, runOperationTool } =
+    await import("../lib/operations-mcp");
+  const start = Date.now();
+  let error: string | undefined;
+  try {
+    // A repeat (same idempotency_key and arguments) spends nothing.
+    const giveBack = (await isToolRepetition(name, args, context.agentId))
+      ? null
+      : await spendQuota(context, operationToolUsage(name) ?? { write: true, units: 1 });
+    const held = await heldForApproval(name, args, context);
+    if (held && !held.isError) return JSON.stringify(held.structuredContent);
+    const result =
+      held ??
+      (await runOperationTool(name, args, {
+        agentId: context.agentId,
+        agentName: context.agentName,
+        apiKeyId: context.keyId ?? "",
+        scopes: context.scopes ?? [],
+        allowedTools: context.allowedTools ?? [],
+        sponsor: context.sponsor,
+        untrustedWrap: context.untrustedWrap,
+      }));
+    if (!result) throw new Error(`Tool '${name}' is no longer available.`);
+    const answer = result.structuredContent as
+      { idempotentReplayed?: boolean; code?: string } | undefined;
+    // Nor does one whose first call finished meanwhile: it ran nothing.
+    if (answer?.idempotentReplayed || answer?.code === "KITSUDEN_E_IDEMPOTENCY_NOT_REPLAYABLE") {
+      await giveBack?.();
+    }
+    const text = cutKonResult(result.content.map((c) => c.text).join("\n"));
+    if (result.isError) {
+      // The code, as over MCP: the text may repeat what the arguments carried.
+      error = answer?.code;
+      throw new Error(text);
+    }
+    return text;
+  } catch (err: unknown) {
+    error ??= messageOf(err, String(err));
+    throw err;
+  } finally {
+    logToolCall(
+      context.agentId,
+      context.keyId || "unknown",
+      name,
+      Object.keys(args ?? {}).sort(),
+      Date.now() - start,
+      error === undefined,
+      error
+    );
+  }
+}
+
+/**
  * Runs a tool by name.
- * First looks in dynamic tools, then in hardcoded ones.
+ * First looks in the kons' operations, then in dynamic tools, then in hardcoded ones.
  */
 export async function executeAgentTool(
   name: string,
@@ -186,6 +331,14 @@ export async function executeAgentTool(
     );
     return JSON.stringify(decisionView(row));
   }
+  // A kon operation, only if this run was offered it. Deferred import: see the imports.
+  const { isOperationTool } = await import("../lib/operations-mcp");
+  if (isOperationTool(name)) {
+    if (!context.konTools?.includes(name)) {
+      throw new Error(`Tool '${name}' is not in this agent's allowed tools.`);
+    }
+    return executeKonTool(name, args, context);
+  }
   // An external MCP tool: resolved (explicit scope) and checked against the
   // run's customer-data guard BEFORE it can be proposed or called.
   const isDynamicTool = listMCPTools().some((t) => t.name === name);
@@ -218,32 +371,12 @@ export async function executeAgentTool(
   // Daily quota, as for a `tools/call` over /api/mcp: each call spends one unit,
   // and a write (a kon tool action, an external tool, a core tool that writes)
   // one write. Before, a run in the engine spent nothing (security audit 2026-11-19).
-  const { consumeQuota, quotaProblem } = await import("../lib/agent-quotas");
-  const quota = await consumeQuota(
-    {
-      agentId: context.agentId,
-      rateLimit: null,
-      writesPerDay: context.writesPerDay ?? null,
-      budgetUnitsPerDay: context.budgetUnitsPerDay ?? null,
-    },
-    { request: false, write: isDynamicTool || external !== null || writingTool(name), units: 1 }
-  );
-  if (!quota.allowed) {
-    throw new Error(String(quotaProblem(quota, "agent-engine").detail ?? "Agent quota exceeded."));
-  }
-
-  // Deferred import: approvals-mcp pulls in the engine facade, and this
-  // file cannot import it at the top (see the comment on the imports).
-  const { holdToolIfNeeded } = await import("../lib/approvals-mcp");
-  const held = await holdToolIfNeeded(name, args, {
-    agentId: context.agentId,
-    agentName: context.agentName,
-    apiKeyId: context.keyId ?? "",
-    scopes: context.scopes ?? [],
-    allowedTools: allowedOnes,
-    unattended: context.unattended === true,
-    holdWrites: context.holdWrites === true,
+  await spendQuota(context, {
+    write: isDynamicTool || external !== null || writingTool(name),
+    units: 1,
   });
+
+  const held = await heldForApproval(name, args, context);
   if (held) return JSON.stringify(held.structuredContent ?? held);
 
   if (external) {

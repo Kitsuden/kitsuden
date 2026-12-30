@@ -93,7 +93,7 @@ describe("narrowing a run", () => {
       "crm__list-deals",
       "crm__move-deal",
     ]);
-    expect(() => narrowTools(all, [], { toolset: "core" })).toThrow(/only with kon/);
+    expect(() => narrowTools(all, [], { toolset: "core" })).toThrow(/only kon:<id>/);
   });
 
   it("nothing left means nothing allowed, not everything", () => {

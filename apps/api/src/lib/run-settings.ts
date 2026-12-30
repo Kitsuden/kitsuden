@@ -14,7 +14,7 @@ import { z } from "zod";
 
 import { listAvailableProviders, type LLMProviderName } from "../services/llm";
 
-import { parseToolset } from "./mcp-settings";
+import { konToolsetProblem } from "./engine-toolsets";
 
 const PROVIDERS = [
   "openai",
@@ -78,20 +78,6 @@ export function readRunSettings(raw: unknown): RunSettings {
     if (r.success) output[name] = r.data;
   }
   return output as RunSettings;
-}
-
-/**
- * Why a toolset is not made of kons only (`kon:<id>` or `kon:<id>/<set>`,
- * comma-separated), or `null` if it is.
- */
-export function konToolsetProblem(text: string): string | null {
-  const parsed = parseToolset(text);
-  if (!parsed.ok) return parsed.error;
-  const { toolset } = parsed;
-  if (toolset.all || toolset.fixedItems.size > 0) {
-    return `Toolset '${text.slice(0, 80)}' is not allowed here: only kon:<id> or kon:<id>/<set> (comma-separated).`;
-  }
-  return null;
 }
 
 /** Why these settings cannot be saved, beyond their shape; `null` if they can. */
