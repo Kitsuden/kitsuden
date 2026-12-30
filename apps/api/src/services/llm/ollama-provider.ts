@@ -39,6 +39,7 @@ export class OllamaProvider implements LLMProviderAdapter {
   readonly name: LLMProviderName = "ollama";
   /** The configured model, which the engine sends with each request. */
   readonly defaultModel: string;
+  readonly structuredMode = "prompt";
 
   private clientPromise: Promise<Ollama> | null = null;
   private readonly host: string;

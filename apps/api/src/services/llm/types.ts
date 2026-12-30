@@ -67,6 +67,13 @@ export interface LLMRequestOptions {
    * External AbortSignal to cancel the request.
    */
   signal?: AbortSignal;
+  /**
+   * The shape the answer must have, as standard JSON Schema (draft 2020-12, not the OpenAPI dialect). Sent to
+   * providers whose `structuredMode` is `json_schema`; the others ignore it. It does not replace validation.
+   */
+  responseSchema?: { name: string; schema: Record<string, unknown> };
+  /** `none`: the tools stay declared, but the model must answer without calling one. */
+  toolChoice?: "none";
 }
 
 export interface LLMUsage {
@@ -105,6 +112,8 @@ export interface EmbeddingOptions {
 export interface LLMProviderAdapter {
   readonly name: LLMProviderName;
   readonly defaultModel: string;
+  /** How it takes `responseSchema`: natively, or only if the prompt asks for it. */
+  readonly structuredMode: "json_schema" | "prompt";
 
   /**
    * Sends a completion to the LLM and returns the response.

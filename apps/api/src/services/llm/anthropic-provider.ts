@@ -14,6 +14,13 @@
  * API version 2026-10-21 every model does. Thinking is left to the model (adaptive by default on current
  * models), so `max_tokens` has room for it.
  *
+ * Output schema: `output_config.format`, which works with the model's own thinking, so no tool is forced to
+ * carry the answer. The SDK's transformation closes every object and moves into the field's description what
+ * the API refuses (numeric limits, `maxItems`) and also some it accepts (`pattern`, `default`, string
+ * lengths): none of those are enforced, the caller's validation is what checks them. A schema that cannot be
+ * said natively is asked for in the system prompt instead. Very large ones can still be refused by the API's
+ * own complexity limits.
+ *
  * Refusals: on the models that support it, requests opt into server-side fallback (`fallbacks: "default"`):
  * when the model's safety classifiers decline, the API answers with the model Anthropic recommends for that
  * kind of decline, in the same call. If the whole chain declines, the answer is a short notice with
@@ -81,6 +88,7 @@ export class AnthropicProvider implements LLMProviderAdapter {
   readonly name: LLMProviderName = "anthropic";
   /** The configured model (ANTHROPIC_MODEL or the call's config), which the engine sends with each request. */
   readonly defaultModel: string;
+  readonly structuredMode = "json_schema";
 
   private clientPromise: Promise<Anthropic> | null = null;
   private readonly options: ConstructorParameters<typeof Anthropic>[0];
@@ -104,7 +112,7 @@ export class AnthropicProvider implements LLMProviderAdapter {
     return !!(this.options?.apiKey ?? process.env.ANTHROPIC_API_KEY);
   }
 
-  /** The request body. Public so it is tested without a network. */
+  /** The request body without the output schema. Public so it is tested without a network. */
   buildRequest(options: LLMRequestOptions): RequestBody {
     const { system, messages } = toAnthropicMessages(options);
     const model = options.model || this.defaultModel;
@@ -125,11 +133,30 @@ export class AnthropicProvider implements LLMProviderAdapter {
             })),
           }
         : {}),
+      ...(options.toolChoice && options.tools?.length
+        ? { tool_choice: { type: options.toolChoice } }
+        : {}),
     };
   }
 
-  async complete(options: LLMRequestOptions): Promise<LLMResponse> {
+  /** `buildRequest` plus the output schema, whose transformation comes from the (lazily imported) SDK. */
+  private async requestBody(options: LLMRequestOptions): Promise<RequestBody> {
     const body = this.buildRequest(options);
+    const schema = options.responseSchema?.schema;
+    if (!schema) return body;
+    if (schema.type !== "object" || !fitsNativeOutput(schema)) {
+      const instruction =
+        "Reply ONLY with JSON that matches this JSON Schema. No explanations, no code blocks.\n\n" +
+        JSON.stringify(schema);
+      return { ...body, system: body.system ? `${body.system}\n\n${instruction}` : instruction };
+    }
+    const { jsonSchemaOutputFormat } = await import("@anthropic-ai/sdk/helpers/json-schema");
+    const format = jsonSchemaOutputFormat(schema as { type: "object" });
+    return { ...body, output_config: { format: { type: format.type, schema: format.schema } } };
+  }
+
+  async complete(options: LLMRequestOptions): Promise<LLMResponse> {
+    const body = await this.requestBody(options);
     // Streamed inside, returned whole.
     if (body.max_tokens > MAX_UNSTREAMED_TOKENS) return this.completeStream(options, () => {});
     return this.withTimeout(options, async (signal) => {
@@ -151,7 +178,7 @@ export class AnthropicProvider implements LLMProviderAdapter {
     options: LLMRequestOptions,
     onText: (delta: string) => void
   ): Promise<LLMResponse> {
-    const body = this.buildRequest(options);
+    const body = await this.requestBody(options);
     return this.withTimeout(options, async (signal) => {
       const client = await this.client();
       if (body.fallbacks) {
@@ -192,6 +219,29 @@ export class AnthropicProvider implements LLMProviderAdapter {
   async embed(_text: string, _options?: EmbeddingOptions): Promise<number[]> {
     throw new Error("Anthropic does not provide embeddings. Use OpenAI or Ollama for embeddings.");
   }
+}
+
+/**
+ * Whether `output_config.format` can say what this schema says. It cannot express an untyped value, a map
+ * (the transformation would close it into an empty object), a tuple, `allOf` (each closed branch would
+ * refuse the others' fields) or a recursive schema.
+ */
+function fitsNativeOutput(node: unknown): boolean {
+  if (!node || typeof node !== "object") return true;
+  const s = node as Record<string, unknown>;
+  if (!["type", "anyOf", "oneOf", "enum", "const", "$ref"].some((key) => key in s)) return false;
+  if ("prefixItems" in s || s.$ref === "#") return false;
+  const defs = Object.entries((s.$defs ?? {}) as object);
+  if (defs.some(([name, def]) => JSON.stringify(def).includes(`"#/$defs/${name}"`))) return false;
+  if (s.type === "object" && !s.properties && (s.additionalProperties ?? false) !== false)
+    return false;
+  return [
+    ...Object.values((s.properties ?? {}) as object),
+    ...defs.map(([, def]) => def),
+    ...((s.anyOf ?? []) as unknown[]),
+    ...((s.oneOf ?? []) as unknown[]),
+    s.items,
+  ].every(fitsNativeOutput);
 }
 
 /** The engine's conversation as Messages API `system` + `messages`. */

@@ -71,7 +71,11 @@ export interface StructuredOptions {
   maxRetries?: number;
   /** Extra context prepended as a system message. */
   system?: string;
+  /** JSON Schema dialect sent to the provider. Default `openapi-3.0`. */
+  schemaTarget?: SchemaTarget;
 }
+
+export type SchemaTarget = "openapi-3.0" | "draft-2020-12";
 
 // ── JSON extraction ──────────────────────────────────────────────────────────
 
@@ -157,17 +161,18 @@ export function extractJson(text: string): unknown {
 // ── Zod → JSON Schema ────────────────────────────────────────────────────────
 
 /**
- * Converts a Zod schema to JSON Schema (OpenAPI 3.0 dialect, the one LLM
- * providers ask for). It never throws: without the exact schema, Zod
+ * Converts a Zod schema to JSON Schema: the OpenAPI 3.0 dialect unless another
+ * `target` is asked for. It never throws: without the exact schema, Zod
  * validation remains the real guarantee.
  */
 export async function toJsonSchema(
   schema: ZodTypeAny,
-  _name: string
+  _name: string,
+  target: SchemaTarget = "openapi-3.0"
 ): Promise<Record<string, unknown>> {
   try {
     const { $schema: _s, ...rest } = z.toJSONSchema(schema, {
-      target: "openapi-3.0",
+      target,
       io: "input",
       unrepresentable: "any",
     }) as Record<string, unknown>;
@@ -212,7 +217,7 @@ export async function generateStructured<S extends ZodTypeAny>(
 ): Promise<StructuredResult<z.infer<S>>> {
   const maxRetries = options.maxRetries ?? 2;
   const schemaName = input.schemaName ?? "Output";
-  const jsonSchema = await toJsonSchema(input.schema, schemaName);
+  const jsonSchema = await toJsonSchema(input.schema, schemaName, options.schemaTarget);
 
   const messages = [...input.messages];
   if (options.system) {
