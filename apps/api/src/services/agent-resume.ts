@@ -31,6 +31,7 @@ export const RESUME_QUEUE = "kitsuden-agent-resume";
 export interface ResumableRunOptions {
   allowedTools?: string[];
   toolset?: string;
+  limits?: { maxSteps?: number; maxOutputTokens?: number };
   unattended?: boolean;
   holdWrites?: boolean;
 }
@@ -79,6 +80,7 @@ export async function rememberPausedRun(input: {
   const options: ResumableRunOptions = {
     ...(input.options.allowedTools ? { allowedTools: input.options.allowedTools } : {}),
     ...(input.options.toolset ? { toolset: input.options.toolset } : {}),
+    ...(input.options.limits ? { limits: input.options.limits } : {}),
     ...(input.options.unattended ? { unattended: true } : {}),
     ...(input.options.holdWrites ? { holdWrites: true } : {}),
   };

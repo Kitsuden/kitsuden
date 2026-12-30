@@ -689,6 +689,11 @@ export interface KonAgentRun {
   allowedTools?: string[];
   /** Only the tools of these toolsets: `kon:<id>` or `kon:<id>/<set>`, comma-separated. */
   toolset?: string;
+  /**
+   * Lower limits for this run than the agent's: model turns and tokens per answer. Never higher.
+   * Optional: an older host ignores it.
+   */
+  limits?: { maxSteps?: number; maxOutputTokens?: number };
   /** Hears the run as it happens: text as it is written, each tool call, its result and any approval it waits for. */
   onEvent?: (event: KonAgentEvent) => void;
   /**

@@ -354,7 +354,7 @@ describe("run credentials", () => {
       .where(eq(agentShortTokens.id, cred.id));
     expect(await runCredentialStatus(cred.id, a.id)).toEqual({
       ok: false,
-      reason: "run credential expired",
+      reason: "run credential expired (AGENT_RUN_CREDENTIAL_TTL)",
     });
     // revoked
     const cred2 = await mintRunCredential(a.id, ["content:read"], randomUUID());

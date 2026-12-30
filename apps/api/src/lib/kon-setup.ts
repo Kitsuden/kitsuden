@@ -149,6 +149,7 @@ export function konAgentRunOptions(options: KonAgentRun, konId?: string) {
     context,
     allowedTools,
     toolset,
+    limits,
     onEvent,
     resume,
     processors,
@@ -161,6 +162,7 @@ export function konAgentRunOptions(options: KonAgentRun, konId?: string) {
     context,
     allowedTools,
     toolset,
+    ...(limits ? { limits: numericLimits(limits) } : {}),
     onEvent,
     // The reply goes to the kon's OWN queue: the name is mapped into its namespace here, so a kon cannot aim a
     // continuation at another kon's queue or the core's. Without the kon's id (an older caller), no reply queue.
@@ -179,6 +181,15 @@ export function konAgentRunOptions(options: KonAgentRun, konId?: string) {
     ...(Array.isArray(processors) ? { processors: readProcessors(processors) } : {}),
     enableMemory: false,
     enableBrainSearch: false,
+  };
+}
+
+/** A kon's run limits with numbers only: whatever else it sent is dropped. */
+function numericLimits(limits: NonNullable<KonAgentRun["limits"]>) {
+  const { maxSteps, maxOutputTokens } = limits;
+  return {
+    ...(typeof maxSteps === "number" ? { maxSteps } : {}),
+    ...(typeof maxOutputTokens === "number" ? { maxOutputTokens } : {}),
   };
 }
 

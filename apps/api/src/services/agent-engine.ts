@@ -37,6 +37,12 @@ import {
 import { logger } from "@/lib/logger";
 import { readMcpSettings } from "@/lib/mcp-settings";
 import { END_UNTRUSTED, START_UNTRUSTED, wrapText } from "@/lib/provenance";
+import {
+  effectiveLimits,
+  readRunSettings,
+  type RunLimits,
+  type RunSettings,
+} from "@/lib/run-settings";
 import { cacheGet, cacheSet, isValkeyAvailable, valkeyConfigured } from "@/lib/valkey";
 
 // @ts-ignore - Relative import resolved at runtime
@@ -63,6 +69,7 @@ import {
   type LLMConfig,
   type LLMMessage,
   type LLMProviderAdapter,
+  type LLMProviderName,
   type LLMTool,
 } from "./llm";
 import { getLlmCache } from "./llm-cache";
@@ -107,6 +114,8 @@ export interface AgentEngineOptions {
   allowedTools?: string[];
   /** Only the tools of these toolsets: `kon:<id>` or `kon:<id>/<set>`. */
   toolset?: string;
+  /** Lower limits for this run than the agent's (lib/run-settings.ts), never higher. */
+  limits?: { maxSteps?: number; maxOutputTokens?: number };
   /** Reference material for this turn only (what a search found), shown to the model as information. */
   context?: string;
   /** Hears the run as it happens: text as it is written, each tool call and its result. */
@@ -234,7 +243,6 @@ const CACHE_TTL_SECONDS = 60 * 60; // 1 hour
 const MAX_HISTORY_MESSAGES = 20;
 const MAX_MEMORY_ITEMS = 5;
 const MAX_BRAIN_NOTES = 3;
-const MAX_TOOL_ITERATIONS = 5;
 
 /**
  * Runs a message through the Agent Engine, under a credential of its own.
@@ -299,8 +307,10 @@ async function runAgentWithCredential(
   if (input.text !== options.message) options = { ...options, message: input.text };
   const tokenLimit = tokenLimitOf(processors);
 
-  // 2. Select LLM provider
-  const providerConfig = getLLMProviderConfig();
+  // 2. Select LLM provider: the agent's own model and limits (lib/run-settings.ts), or the server's.
+  const settings = readRunSettings(agent.runSettings);
+  const limits = effectiveLimits(settings, options.limits);
+  const providerConfig = getLLMProviderConfig(settings);
   const provider = createLLMProvider(providerConfig);
 
   // 2b. Customer data (docs/agents/egress.md): one guard per run. What the
@@ -409,8 +419,16 @@ async function runAgentWithCredential(
   // the meaning. The exact one stays as a safety net without embeddings.
   // The key hashes the message as written too: two runs whose prompts differ
   // only in redacted customer data do not share an answer.
-  const cacheKey = buildCacheKey(provider, messages, tools, options.message);
-  const cacheScope = `${agent.id}:${provider.name}`;
+  const { key: cacheKey, scope: cacheScope } = cacheIdentity({
+    agentId: agent.id,
+    provider,
+    messages,
+    tools,
+    written: options.message,
+    settings,
+    limits,
+    asked: options.limits,
+  });
   const semanticCache = await getLlmCache();
 
   const semanticHit =
@@ -463,7 +481,7 @@ async function runAgentWithCredential(
   let totalTokensOut = 0;
   const executedToolCalls: AgentEngineResult["toolCalls"] = [];
 
-  while (iteration < MAX_TOOL_ITERATIONS) {
+  while (iteration < limits.maxSteps) {
     iteration++;
 
     emit({ type: "step-start" });
@@ -472,8 +490,8 @@ async function runAgentWithCredential(
       // Redacted on every call: a tool result may have revealed more values.
       messages: prompt.sendable(messages),
       tools: tools.length > 0 ? tools : undefined,
-      temperature: 0.7,
-      maxTokens: 2048,
+      temperature: limits.temperature,
+      maxTokens: limits.maxOutputTokens,
     };
     // Text as it is written when someone listens and the provider can stream it; in one piece otherwise.
     // Not when a filter may change the answer after it is written: the person would already have read it.
@@ -727,9 +745,8 @@ async function runAgentWithCredential(
     emit({ type: "step-finish" });
   }
 
-  // The maximum number of iterations was reached
-  const fallbackResponse =
-    "I reached the maximum number of tool interactions without a final answer. Please refine your request.";
+  // The run used all its steps
+  const fallbackResponse = `I reached this agent's limit of ${limits.maxSteps} steps without a final answer. Please narrow your request.`;
   await finalizeTrace(
     trace.id,
     fallbackResponse,
@@ -780,6 +797,7 @@ async function afterRun(
         options: {
           allowedTools: options.allowedTools,
           toolset: options.toolset,
+          limits: options.limits,
           unattended: options.unattended,
           holdWrites: options.holdWrites,
         },
@@ -896,9 +914,37 @@ async function promptGuardFor(
 
 /**
  * The LLM provider's configuration (the provider is created from it; the prompt
- * guard reads its base URL).
+ * guard reads its base URL): the agent's provider and model when it names them,
+ * the server's otherwise. An agent's provider without a key fails the run: it is
+ * never answered by another model.
  */
-function getLLMProviderConfig(): LLMConfig {
+function getLLMProviderConfig(settings: RunSettings): LLMConfig {
+  const config = settings.provider ? providerConfigFor(settings.provider) : serverProviderConfig();
+  return settings.model ? { ...config, model: settings.model } : config;
+}
+
+/** The configuration of the provider an agent chose: the server's when it is the same one. */
+function providerConfigFor(provider: LLMProviderName): LLMConfig {
+  const byDefault = process.env.KITSUDEN_LLM_PROVIDER
+    ? serverProviderConfig()
+    : getDefaultProviderConfig();
+  const config: LLMConfig =
+    byDefault?.provider === provider
+      ? byDefault
+      : {
+          provider,
+          model: process.env[`${provider.toUpperCase()}_MODEL`],
+          apiKey: getApiKeyForProvider(provider),
+          baseUrl: getBaseUrlForProvider(provider),
+        };
+  // Ollama needs no key.
+  if (provider !== "ollama" && !config.apiKey) {
+    throw new Error(`This agent uses the provider '${provider}', which has no key on this server.`);
+  }
+  return config;
+}
+
+function serverProviderConfig(): LLMConfig {
   const explicitProvider = process.env.KITSUDEN_LLM_PROVIDER as any;
   const explicitModel = process.env.KITSUDEN_LLM_MODEL;
 
@@ -1409,14 +1455,48 @@ function estimateCost(provider: string, tokensIn: number, tokensOut: number): nu
 }
 
 /**
+ * The key of the exact cache and the scope of the semantic one. An agent's own
+ * model, temperature or answer length (and a run's shorter one) are part of
+ * both, so no run gets what another model or another length wrote. Without any
+ * of them, both are as they were before agents had run settings.
+ */
+export function cacheIdentity(run: {
+  agentId: string;
+  provider: Pick<LLMProviderAdapter, "name" | "defaultModel">;
+  messages: LLMMessage[];
+  tools: LLMTool[];
+  written: string;
+  settings: RunSettings;
+  limits: RunLimits;
+  asked?: AgentEngineOptions["limits"];
+}): { key: string; scope: string } {
+  const { provider, settings, limits } = run;
+  const tuned =
+    settings.model !== undefined ||
+    settings.temperature !== undefined ||
+    settings.maxOutputTokens !== undefined ||
+    run.asked?.maxOutputTokens !== undefined;
+  const variant = tuned
+    ? `${provider.defaultModel}:${limits.temperature}:${limits.maxOutputTokens}`
+    : undefined;
+  const scope = `${run.agentId}:${provider.name}`;
+  return {
+    key: buildCacheKey(provider, run.messages, run.tools, run.written, variant),
+    scope: variant ? `${scope}:${variant}` : scope,
+  };
+}
+
+/**
  * Builds a deterministic, collision-resistant cache key.
  */
 function buildCacheKey(
-  provider: LLMProviderAdapter,
+  provider: Pick<LLMProviderAdapter, "name" | "defaultModel">,
   messages: LLMMessage[],
   tools: LLMTool[],
   /** The message as written (before any redaction): only hashed, never stored. */
-  written?: string
+  written?: string,
+  /** The agent's own model and answer settings (`cacheIdentity`). */
+  variant?: string
 ): string {
   const data = JSON.stringify({
     provider: provider.name,
@@ -1424,6 +1504,7 @@ function buildCacheKey(
     messages,
     tools: tools.map((t) => t.function.name),
     ...(written === undefined ? {} : { written }),
+    ...(variant === undefined ? {} : { variant }),
   });
 
   const hash = createHash("sha256").update(data).digest("hex");

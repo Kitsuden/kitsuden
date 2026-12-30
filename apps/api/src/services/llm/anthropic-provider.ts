@@ -47,6 +47,8 @@ export const ANTHROPIC_DEFAULT_MODEL = "claude-opus-5-5";
  * 2048) would cut the turn short. Below this floor, the floor wins.
  */
 const MIN_MAX_TOKENS = 16_000;
+/** Above this, the SDK refuses a request that is not streamed (it could outlast 10 minutes). */
+const MAX_UNSTREAMED_TOKENS = 21_333;
 const DEFAULT_TIMEOUT_MS = 180_000;
 
 /** Models that accept `fallbacks: "default"` on the Claude API. Claude Haiku 5.5 has no server-side fallback. */
@@ -128,6 +130,8 @@ export class AnthropicProvider implements LLMProviderAdapter {
 
   async complete(options: LLMRequestOptions): Promise<LLMResponse> {
     const body = this.buildRequest(options);
+    // Streamed inside, returned whole.
+    if (body.max_tokens > MAX_UNSTREAMED_TOKENS) return this.completeStream(options, () => {});
     return this.withTimeout(options, async (signal) => {
       const client = await this.client();
       // The installed SDK types `fallbacks` only as a list; the API also takes "default" (with its own beta).
