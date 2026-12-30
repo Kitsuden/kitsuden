@@ -254,7 +254,7 @@ async function executeKonTool(
   context: AgentToolContext,
   person?: Delegate
 ): Promise<string> {
-  const { isToolRepetition, operationToolUsage, runOperationTool } =
+  const { isToolRepetition, operationToolArguments, operationToolUsage, runOperationTool } =
     await import("../lib/operations-mcp");
   const start = Date.now();
   let error: string | undefined;
@@ -316,7 +316,7 @@ async function executeKonTool(
       context.agentId,
       context.keyId || "unknown",
       name,
-      person ? argumentNames(args) : Object.keys(args ?? {}).sort(),
+      person ? argumentNames(args, operationToolArguments(name)) : Object.keys(args ?? {}).sort(),
       Date.now() - start,
       error === undefined,
       error,
@@ -346,12 +346,14 @@ async function executeDelegatedTool(
   context: AgentToolContext,
   userId: string
 ): Promise<string> {
+  const { operationToolArguments } = await import("../lib/operations-mcp");
+  const offered = context.konTools?.includes(name) ?? false;
   const refuse: (reason: string) => never = (reason) => {
     logToolCall(
       context.agentId,
       context.keyId || "unknown",
       storedToolName(name, context),
-      argumentNames(args),
+      argumentNames(args, offered ? operationToolArguments(name) : []),
       0,
       false,
       reason,
@@ -365,7 +367,7 @@ async function executeDelegatedTool(
   }
   const found = await delegateOf(userId, scopes);
   if (!found.ok) refuse(`This run can no longer act for this person: ${found.reason}.`);
-  if (!context.konTools?.includes(name)) refuse("This tool cannot run on behalf of a person.");
+  if (!offered) refuse("This tool cannot run on behalf of a person.");
   const allowed = context.allowedTools ?? [];
   if (allowed.length > 0 && !allowed.includes(name)) {
     refuse(`Tool '${name}' is not in this agent's allowed tools.`);

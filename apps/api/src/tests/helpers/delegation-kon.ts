@@ -12,6 +12,7 @@ import type { AnyOperation } from "../../../../../packages/engine/src/operations
 import { theRequestDb } from "../../../../../packages/engine/src/rls-request";
 import { db } from "../../db";
 import { authUsers } from "../../db/schema";
+import { logger } from "../../lib/logger";
 import { createTestKonContext } from "../../lib/test-kon-context";
 import { optionalAuth, requireAuth } from "../../middleware/auth";
 import { delegateOf, type Delegate } from "../../services/agent-delegation";
@@ -60,6 +61,13 @@ export const reads = (id: string, over: Partial<AnyOperation>): AnyOperation => 
 export const ctx = createTestKonContext({
   auth: { requireAuth, optionalAuth } as unknown as KonContext["auth"],
   db: { instance: db } as unknown as KonContext["db"],
+  // The process log, as a mounted kon has it (lib/module-loader.ts).
+  logger: {
+    info: (message, meta) => logger.info(meta ?? {}, message),
+    warn: (message, meta) => logger.warn(meta ?? {}, message),
+    error: (message, meta) => logger.error(meta ?? {}, message),
+    debug: (message, meta) => logger.debug(meta ?? {}, message),
+  },
 });
 
 export type People = Record<"editor" | "other" | "admin", Delegate>;

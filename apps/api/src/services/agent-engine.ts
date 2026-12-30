@@ -49,7 +49,7 @@ import {
 import { cacheGet, cacheSet, isValkeyAvailable, valkeyConfigured } from "@/lib/valkey";
 
 import { agentSigner } from "./agent-auth";
-import { delegateOf, traceArguments, traceText, type Delegate } from "./agent-delegation";
+import { argumentNames, delegateOf, traceText, type Delegate } from "./agent-delegation";
 // @ts-ignore - Relative import resolved at runtime
 import { approvalOf, narrowTools } from "./agent-narrowing";
 import {
@@ -467,6 +467,10 @@ async function runAgentWithCredential(
   }
   const konToolNames = new Set(konTools.map((t) => t.function.name));
   const konToolList = [...konToolNames];
+  const declaredArguments = (name: string) =>
+    Object.keys(
+      konTools.find((t) => t.function.name === name)?.function.parameters.properties ?? {}
+    );
   const otherTools = delegation
     ? []
     : await listAgentTools({ scopes: agentScopes, allowedTools: agentTools });
@@ -843,7 +847,14 @@ async function runAgentWithCredential(
         stepOrder: iteration * 10 + i,
         stepType: "tool_call",
         toolName: loggedName,
-        toolInput: traceArguments(toolArguments, trace.delegated),
+        toolInput: trace.delegated
+          ? {
+              argumentNames: argumentNames(
+                toolArguments,
+                declaredArguments(toolCall.function.name)
+              ),
+            }
+          : toolArguments,
         content: traceText(toolResultText, trace.delegated),
         // Without the text, whether it worked would be lost.
         ...(trace.delegated ? { metadata: { ok } } : {}),

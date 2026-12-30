@@ -50,6 +50,11 @@ import { toErrorEnvelope } from "@kitsuden/engine";
 import type { KonContext, KonDefinition } from "@kitsuden/shared";
 import type { Hono } from "hono";
 
+import {
+  failureWithoutText,
+  isOnBehalf,
+  ON_BEHALF_FAILURE,
+} from "../../../../packages/engine/src/operations";
 import { db } from "../db";
 import { modules as modulesTable } from "../db/schema";
 import { withTransactionalRLS } from "../middleware/transactional-rls";
@@ -60,6 +65,7 @@ import { konMountPathProblem } from "./installed-kons";
 import { inactiveKonBody } from "./kon-activation";
 import { registerKonRouter } from "./kon-routes";
 import { announceKon, bindKonContext } from "./kon-setup";
+import { logger } from "./logger";
 import { runAsKon } from "./queue-kon-access";
 import { withoutLiveRequest } from "./requester";
 
@@ -152,7 +158,10 @@ export function withErrorTranslator(router: Hono, konId: string): Hono {
       isDev: !inProduction(),
     });
 
-    if (status >= 500) {
+    if (status >= 500 && isOnBehalf(c)) {
+      // An agent's call for a person (lib/operations-mcp.ts): the error may quote what they can read.
+      logger.error(failureWithoutText(c, err), `[Kons] ${ON_BEHALF_FAILURE}`);
+    } else if (status >= 500) {
       console.error(`[Kons] ${konId} returned ${status}:`, err instanceof Error ? err.stack : err);
     }
 

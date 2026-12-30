@@ -194,6 +194,20 @@ export function sqlstateOf(err: unknown): string | null {
   return null;
 }
 
+/**
+ * What kind of error it was, without a word of its text: its class and, if Postgres
+ * is behind it, the SQLSTATE. For a log that may not hold what the message quotes.
+ * The class comes from the code; `name` is a property, and may be set to anything.
+ */
+export function failureKind(err: unknown): { error?: string; sqlCode?: string } {
+  const made = (err as { constructor?: unknown } | null | undefined)?.constructor;
+  const sqlCode = sqlstateOf(err);
+  return {
+    ...(typeof made === "function" && made !== Object ? { error: made.name } : {}),
+    ...(sqlCode ? { sqlCode } : {}),
+  };
+}
+
 /** The `detail` of the Postgres error inside `err` (drizzle wraps it in `cause`). */
 function sqlDetailOf(err: unknown): string | null {
   let cur: unknown = err;

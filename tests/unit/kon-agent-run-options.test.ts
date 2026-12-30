@@ -11,7 +11,7 @@ import {
   REQUESTER_TTL_MS,
 } from "../../apps/api/src/lib/requester";
 import { createTestKonContext } from "../../apps/api/src/lib/test-kon-context";
-import { traceArguments, traceText } from "../../apps/api/src/services/agent-delegation";
+import { argumentNames, traceText } from "../../apps/api/src/services/agent-delegation";
 import { runInRequestScope } from "../../packages/engine/src/request-scope";
 
 const KON = "kon-chat";
@@ -80,23 +80,23 @@ describe("a run on behalf of the person who asks", () => {
 describe("what a trace keeps", () => {
   it("of a delegated run: how long a text was, and the names of the arguments", () => {
     expect(traceText("x".repeat(1234), true)).toBe("[not stored: 1234 characters]");
-    expect(traceArguments({ q: "a private word", limit: 2 }, true)).toEqual({
-      argumentNames: ["limit", "q"],
-    });
-    expect(traceArguments({}, true)).toEqual({ argumentNames: [] });
+    expect(argumentNames({ q: "a private word", limit: 2 }, ["limit", "page", "q"])).toEqual([
+      "limit",
+      "q",
+    ]);
+    expect(argumentNames({}, ["q"])).toEqual([]);
   });
 
-  it("an argument name that is a text is not kept either", () => {
-    expect(traceArguments({ "the contract of Ana": 1 }, true)).toEqual({
-      argumentNames: ["[not stored: 19 characters]"],
-    });
+  it("an argument the tool does not declare is only counted, however much it looks like a name", () => {
+    const args = { "Perez-Lopez": 1, "2026-0457-B": 1, "the contract of Ana": 1, q: 1 };
+    expect(argumentNames(args, ["q"])).toEqual(["q", "[3 not declared]"]);
+    expect(argumentNames({ constructor: 1 }, [])).toEqual(["[1 not declared]"]);
     // What the model wrote may be any JSON.
-    expect(traceArguments(null as never, true)).toEqual({ argumentNames: [] });
+    expect(argumentNames(null, ["q"])).toEqual([]);
+    expect(argumentNames("ab" as never, ["q"])).toEqual(["[2 not declared]"]);
   });
 
   it("of any other run: all of it", () => {
-    const args = { q: "a word" };
     expect(traceText("the answer", false)).toBe("the answer");
-    expect(traceArguments(args, false)).toBe(args);
   });
 });

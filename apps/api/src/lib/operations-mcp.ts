@@ -67,11 +67,15 @@ import {
 import { Hono, type Context, type Next } from "hono";
 
 import { policyReadsResource } from "../../../../packages/engine/src/authz";
+import { failureKind } from "../../../../packages/engine/src/errors";
 import { readSseEvents } from "../../../../packages/engine/src/flows";
 import {
+  failureWithoutText,
   grantsOperation,
+  isOnBehalf,
   mountedOperations,
   mountedOperationsVersion,
+  ON_BEHALF_FAILURE,
   routeOperation,
   type AnyOperation,
 } from "../../../../packages/engine/src/operations";
@@ -249,7 +253,7 @@ async function visible(agent: SessionAgent, e: Input): Promise<boolean> {
   } catch (err) {
     // A rule that reads its row and got none. One operation less, not a list less.
     logger.warn(
-      { err: err instanceof Error ? err.message : String(err), tool: e.tool.name },
+      { ...failureKind(err), tool: e.tool.name },
       "[mcp] the operation's rule failed without a resource: it is not offered on behalf of a person"
     );
     return false;
@@ -282,6 +286,11 @@ export function operationToolUsage(name: string): { write: boolean; units: numbe
   const e = tools().get(name);
   if (!e) return null;
   return { write: e.op.method !== "GET", units: operationCost(e.op) };
+}
+
+/** The arguments an SDK tool declares; none if it is not one. */
+export function operationToolArguments(name: string): string[] {
+  return Object.keys((tools().get(name)?.tool.inputSchema.properties ?? {}) as object);
 }
 
 /**
@@ -503,12 +512,32 @@ function callerIdentity() {
   };
 }
 
+/**
+ * Hono's own handler, which prints the whole error (a database one carries the
+ * query's parameters), except that on behalf of a person the log gets what kind of
+ * error it was. The answer is the same for both.
+ */
+function onPipelineError(err: Error, c: Context<EnvPipeline>): Response {
+  if ("getResponse" in err) {
+    const res = (err as { getResponse(): Response }).getResponse();
+    return c.newResponse(res.body, res);
+  }
+  // `delegationGate` runs as the agent: there, only the session tells.
+  if (isOnBehalf(c) || c.env.agent?.onBehalfOf) {
+    logger.error(failureWithoutText(c, err), `[mcp] ${ON_BEHALF_FAILURE}`);
+  } else {
+    console.error(err);
+  }
+  return c.text("Internal Server Error", 500);
+}
+
 let gate: Hono<EnvPipeline> | null = null;
 
 /** The gates in front of every kon, as the agent, and nothing behind them: 204 if it passes. */
 function delegationGate(): Hono<EnvPipeline> {
   if (gate) return gate;
   gate = new Hono<EnvPipeline>();
+  gate.onError(onPipelineError);
   gate.use("*", requestContextMiddleware() as never);
   gate.use("*", agentIdentity());
   gate.use("*", agentDenials as never);
@@ -519,6 +548,7 @@ function delegationGate(): Hono<EnvPipeline> {
 
 function buildPipeline(): Hono<EnvPipeline> {
   const app = new Hono<EnvPipeline>();
+  app.onError(onPipelineError);
   app.use("*", requestContextMiddleware() as never);
   app.use("*", callerIdentity());
   app.use("*", agentDenials as never);
@@ -582,7 +612,10 @@ async function markProvenance(
     });
     return { data: mode === "none" ? body : mount(wrapRows(rows, provenance, mode)), provenance };
   } catch (err) {
-    logger.warn({ err }, "[mcp] could not compute provenance");
+    logger.warn(
+      agent.onBehalfOf ? failureKind(err) : { err },
+      "[mcp] could not compute provenance"
+    );
     return null;
   }
 }

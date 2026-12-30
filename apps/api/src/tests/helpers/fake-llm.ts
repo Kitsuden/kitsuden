@@ -1,16 +1,36 @@
 /**
  * A fake LLM provider for API tests: a local server that speaks OpenAI's
- * `POST /chat/completions` (no streaming), so `runAgent` runs for real without a
- * model. It points the engine at itself through the environment.
+ * `POST /chat/completions` (streamed when the request asks for it), so `runAgent`
+ * runs for real without a model. It points the engine at itself through the
+ * environment.
  */
 
 export interface FakeTurn {
   text?: string;
-  toolCalls?: { name: string; arguments: Record<string, unknown> }[];
+  /** `arguments` as text is sent as it is: a model may write JSON that does not parse. */
+  toolCalls?: { name: string; arguments: Record<string, unknown> | string }[];
   /** The provider refuses the request (400) with this message. */
   error?: string;
   /** Awaited before this turn is answered: to change the database between turns. */
   before?: () => void | Promise<void>;
+}
+
+/** The same answer in pieces, as the API streams it: the text one character at a time. */
+function streamed(model: string, text = "", toolCalls?: object[]): Response {
+  const chunk = (delta: object, finish_reason: string | null = null) =>
+    `data: ${JSON.stringify({
+      id: "chatcmpl-stream",
+      object: "chat.completion.chunk",
+      created: 0,
+      model,
+      choices: [{ index: 0, delta, finish_reason }],
+    })}\n\n`;
+  const pieces = [...text].map((content) => chunk({ content }));
+  if (toolCalls) {
+    pieces.push(chunk({ tool_calls: toolCalls.map((call, index) => ({ index, ...call })) }));
+  }
+  pieces.push(chunk({}, toolCalls ? "tool_calls" : "stop"), "data: [DONE]\n\n");
+  return new Response(pieces.join(""), { headers: { "content-type": "text/event-stream" } });
 }
 
 const ENV = ["KITSUDEN_LLM_PROVIDER", "OPENAI_API_KEY", "OPENAI_BASE_URL"] as const;
@@ -30,7 +50,7 @@ export function startFakeLlm(turns: FakeTurn[]) {
       if (!new URL(request.url).pathname.endsWith("/chat/completions")) {
         return new Response("Not found", { status: 404 });
       }
-      const body = (await request.json()) as { model: string };
+      const body = (await request.json()) as { model: string; stream?: boolean };
       const n = requests.push(body);
       const turn = turns[Math.min(n, turns.length) - 1] ?? {};
       await turn.before?.();
@@ -41,8 +61,13 @@ export function startFakeLlm(turns: FakeTurn[]) {
       const toolCalls = turn.toolCalls?.map((call, i) => ({
         id: `call_${n}_${i}`,
         type: "function",
-        function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+        function: {
+          name: call.name,
+          arguments:
+            typeof call.arguments === "string" ? call.arguments : JSON.stringify(call.arguments),
+        },
       }));
+      if (body.stream) return streamed(body.model, turn.text, toolCalls);
       return Response.json({
         id: `chatcmpl-${n}`,
         object: "chat.completion",

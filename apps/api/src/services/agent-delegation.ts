@@ -66,21 +66,17 @@ export function traceText(text: string, delegated: boolean): string {
   return delegated ? `[not stored: ${text.length} characters]` : text;
 }
 
-/** The model writes the argument names too: one that is not shaped like a name is a text. */
-const ARGUMENT_NAME = /^[\w.-]{1,64}$/;
-
-/** A tool's arguments as a trace may keep them: of a delegated run, only their names. */
-export function traceArguments(
-  a: Record<string, unknown>,
-  delegated: boolean
-): Record<string, unknown> {
-  if (!delegated) return a;
-  return { argumentNames: argumentNames(a) };
-}
-
-/** The names of a delegated call's arguments, as they may be stored. */
-export function argumentNames(a: Record<string, unknown> | null): string[] {
-  return Object.keys(a ?? {})
-    .sort()
-    .map((name) => (ARGUMENT_NAME.test(name) ? name : traceText(name, true)));
+/**
+ * The names of a delegated call's arguments, as they may be stored. The model writes
+ * the names too, and any text can look like one: only those the tool declares are
+ * kept, and of the rest how many there were.
+ */
+export function argumentNames(
+  a: Record<string, unknown> | null,
+  declared: readonly string[]
+): string[] {
+  const names = Object.keys(a ?? {});
+  const known = names.filter((name) => declared.includes(name)).sort();
+  const others = names.length - known.length;
+  return others > 0 ? [...known, `[${others} not declared]`] : known;
 }

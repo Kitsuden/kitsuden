@@ -60,8 +60,12 @@
 // index re-exports this very file (withTransactionalRLS), so
 // importing the facade from here would create a cycle.
 import { sql } from "drizzle-orm";
-import type { Context, Next } from "hono";
 
+import {
+  failureWithoutText,
+  isOnBehalf,
+  ON_BEHALF_FAILURE,
+} from "../../../../packages/engine/src/operations";
 import {
   asSystem,
   rlsContextOf,
@@ -242,7 +246,18 @@ export function withTransactionalRLS() {
     // A caught and swallowed SQL error left the transaction aborted and
     // Postgres rolled back the whole request. It is a route bug (it is missing a
     // `withSavepoint`/`attemptSql`): let it show in the log with its route.
-    onLosingConfirmation(_c, info) {
+    onLosingConfirmation(c, info) {
+      if (isOnBehalf(c)) {
+        logger.error(
+          {
+            ...failureWithoutText(c, info.error),
+            status: info.status,
+            responseReplaced: info.changedResponse,
+          },
+          `[RLS] ${ON_BEHALF_FAILURE}: its transaction ended up aborted, nothing was saved`
+        );
+        return;
+      }
       logger.error(
         {
           method: info.method,
