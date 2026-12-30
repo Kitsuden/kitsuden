@@ -421,20 +421,22 @@ MCP or REST. Panel: **Agents → (an agent) → Limits & approval → Runs**.
 | `maxSteps`        | 5                 | 1 to 50 model turns                           | `AGENT_MAX_STEPS` (25)            |
 | `maxOutputTokens` | 2048              | 256 to 32000 tokens per model answer          | `AGENT_MAX_OUTPUT_TOKENS` (16000) |
 | `temperature`     | 0.7               | 0 to 2                                        |                                   |
-| `provider`        | the server's      | `openai`, `anthropic`, `deepseek`, `ollama`   | must be configured on the server  |
+| `provider`        | the server's      | `openai`, `anthropic`, `deepseek`, `ollama`   | needs its key on the server       |
 | `model`           | the provider's    | up to 100 characters; not checked when saved  |                                   |
 | `toolset`         | no kon operations | `kon:<id>`, `kon:<id>/<set>`, comma-separated |                                   |
 
 - An agent without settings runs as before they existed.
 - **The lower of the agent's value and the server's cap applies.** Saving a value over the cap is
-  allowed, and the panel shows the one in use; a value out of range, or a provider that is not
-  configured, is a `422`. A run may ask for less (`limits`, [kons](../kons/README.md#limits)), never for more.
-- A run that uses all its steps ends saying so, without an answer.
+  allowed, and the panel shows the one in use; a value out of range, or a provider without its key
+  on the server, is a `422`. A run may ask for less (`limits`, [kons](../kons/README.md#limits)), never for more.
+- A run still calling tools at its last step ends saying so, without an answer.
+- **Ollama is always accepted**: it needs no key, so it is listed on every server and saving it is never
+  refused. If no Ollama answers at `OLLAMA_BASE_URL` (`http://localhost:11434`), the agent's runs fail.
 - **An agent whose provider lost its key fails its runs** with an error that names the provider. It is
   never answered by another model. Its other settings can still be saved.
 - **With Anthropic, an answer length below 16,000 does not shorten anything**: the model's reasoning
-  shares that budget, so the core never asks for less. What limits spending there is the `token-limit` filter
-  and, for tool calls, the agent's daily units. The temperature is not sent: current Claude models refuse it.
+  shares that budget, so the core never asks for less. An `AGENT_MAX_OUTPUT_TOKENS` below
+  16,000 has no effect there either. What limits spending there is the `token-limit` filter and, for tool calls, the agent's daily units. The temperature is not sent: current Claude models refuse it.
 - More steps take longer. A run's credential still expires after `AGENT_RUN_CREDENTIAL_TTL` seconds
   (600), and its tools are then refused with an error that names the variable
   ([run credentials](dpop-and-short-tokens.md#run-credentials)).
@@ -458,7 +460,7 @@ All under `/api/v1`, admin only:
 | `POST` | `/agents/:id/keys/:keyId/revoke` | → `{ key }`                                                                                                                                      |
 | `GET`  | `/agents/:id/quotas`             | `{ limits, usage }`                                                                                                                              |
 | `PUT`  | `/agents/:id/quotas`             | `{ "requestsPerMinute"?, "writesPerDay"?, "budgetUnitsPerDay"? }` (`null` = no daily limit)                                                      |
-| `GET`  | `/agents/:id/run-settings`       | `{ settings, effective, caps, providers }`: what is set, what a run gets, the server caps, the configured providers                              |
+| `GET`  | `/agents/:id/run-settings`       | `{ settings, effective, caps, providers }`: what is set, what a run gets, the server caps, the providers it can use                              |
 | `PUT`  | `/agents/:id/run-settings`       | the fields of [Run settings](#run-settings); only the ones sent change, `null` removes one                                                       |
 
 **Keys expire by default.** A key created without `expiresInDays` (here, in

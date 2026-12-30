@@ -2705,7 +2705,7 @@ const es = {
     help: "Modelo y límites de las ejecuciones que Kitsuden hace con este agente (kons, automatizaciones, el playground). Sus propias sesiones por MCP y por la API no los usan. Vacío = el valor por defecto.",
     steps: "Pasos por ejecución",
     stepsHelp:
-      "Turnos del modelo, de 1 a 50. En uso: {value}. Tope del servidor: {cap}. Una ejecución que los agota se detiene sin respuesta.",
+      "Turnos del modelo, de 1 a 50. En uso: {value}. Tope del servidor: {cap}. Una ejecución que en el último paso sigue llamando a herramientas se detiene sin respuesta.",
     length: "Largo de la respuesta (tokens)",
     lengthHelp:
       "De 256 a 32000 por respuesta del modelo. En uso: {value}. Tope del servidor: {cap}.",
@@ -2714,7 +2714,8 @@ const es = {
     default: "Por defecto",
     provider: "Proveedor",
     providerServer: "El del servidor",
-    providerHelp: "Solo los configurados en este servidor.",
+    providerHelp:
+      "Los que tienen clave en este servidor, y Ollama, que no la necesita: aparece siempre, haya o no un Ollama que responda.",
     providerWithoutKey:
       "{provider} no tiene clave en este servidor: las ejecuciones de este agente fallan hasta que la tenga o elijas otro proveedor.",
     model: "Modelo",

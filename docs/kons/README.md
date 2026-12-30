@@ -405,8 +405,9 @@ absent in an older one:
 ### Tools
 
 `toolset: "kon:crm/sales"` gives the run those kon operations and no other tool, within the agent's own
-toolset if it has one. Only `kon:<id>` and `kon:<id>/<set>` are accepted; anything else throws. The rules
-are in [toolsets.md](../agents/toolsets.md#runs-inside-kitsuden). A kon declares its sets in
+toolset if it has one. Only `kon:<id>` and `kon:<id>/<set>` are accepted; anything else throws,
+except a kon that is not installed, which gives no tools. The group's writing operations come with
+it. The rules are in [toolsets.md](../agents/toolsets.md#runs-inside-kitsuden). A kon declares its sets in
 `mcpToolsets`: `{ sales: ["list-deals", "move-deal"] }`.
 
 ### Limits
@@ -421,8 +422,9 @@ them for one run; a higher value changes nothing.
 if (!ctx.agents?.supports?.asRequester || !ctx.agents.requester) {
   throw AppError.conflict("This Kitsuden cannot run agents on behalf of a person");
 }
-const asRequester = ctx.agents.requester(); // in the handler, before returning or opening a stream
-// …within 15 minutes, also from a stream or `ctx.db.background`:
+// In the handler, before returning or opening a stream, and outside `ctx.db.background`.
+const asRequester = ctx.agents.requester();
+// The handle works for 15 minutes, also in a stream or in `ctx.db.background`:
 await ctx.agents.run({ agentId, message, history, toolset: "kon:crm/sales", asRequester });
 ```
 
@@ -434,35 +436,47 @@ it: [on-behalf.md](../agents/on-behalf.md).
 ### An answer as data (`output`)
 
 ```ts
+import { AppError } from "@kitsuden/kon-sdk";
 import { z } from "@kitsuden/kon-sdk/zod";
 
+const ClauseRisks = z.object({
+  risks: z.array(z.object({ clause: z.string(), level: z.enum(["low", "high"]) })),
+});
+
+// In the handler:
+if (!ctx.agents?.supports?.output) {
+  // An older core ignores `output`: there would be no `data`, and no `outputError` to say so.
+  throw AppError.conflict("This Kitsuden cannot return an agent's answer as data");
+}
 const result = await ctx.agents.run({
   agentId,
   message: "Which clauses of this contract are a risk?",
   context: contractText,
-  output: {
-    name: "clause-risks",
-    schema: z.object({
-      risks: z.array(z.object({ clause: z.string(), level: z.enum(["low", "high"]) })),
-    }),
-  },
+  output: { name: "clause-risks", schema: ClauseRisks },
 });
 if (result.blocked) {
-  // a filter stopped the message or withheld the answer, or the token limit stopped the run
-} else if (result.outputError) {
-  // no valid answer: `response` is the last text there was
-} else {
-  use(result.data); // validated by the schema
+  // A filter stopped the message or withheld the answer, or the token limit stopped the run.
+  throw AppError.conflict("The agent's filters stopped the answer");
 }
+if (result.outputError) {
+  // No valid answer: `response` is the last text there was.
+  throw AppError.conflict("The agent gave no valid answer");
+}
+const { risks } = result.data as z.infer<typeof ClauseRisks>; // validated by the schema
 ```
 
 The agent works as always, tools included. When it has its answer, the model is asked to write it as JSON
-for the schema, up to **3 times**, each time with the reason the last one failed. All of it counts in
-`tokensIn` and `tokensOut`, and towards the `token-limit` filter.
+for the schema, up to **3 times**, each time with the reason the last one failed. These calls come on top of
+the agent's steps (`maxSteps`), and all of them count in `tokensIn` and `tokensOut`, and towards the
+`token-limit` filter.
 
 - `data` is there only when the schema accepted it. `outputError` says why it is not: no attempt was
-  valid, the steps or the tokens ran out, or the model declined. It may quote the answer: treat it as
-  content, and do not log it. A run stopped by its token limit has both `blocked` and `outputError`.
+  valid, the run was still calling tools at its last step, the tokens ran out, or the model declined. It may
+  quote the answer: treat it as content, and do not log it. A run stopped by its token limit has both `blocked` and `outputError`.
+- **For long data, raise the agent's answer length.** Each attempt is held to its `maxOutputTokens` (2048 by
+  default; never under 16,000 with Anthropic), and JSON cut there counts as a failed attempt. It is
+  raised in the agent's [run settings](../agents/permissions.md#run-settings), up to the server's cap;
+  `limits` can only lower it.
 - `response` is the JSON behind `data`.
 - `name`: 1 to 64 lowercase letters, digits or hyphens. `schema`: a Zod 4 schema of at most 32 KB as JSON
   Schema. A name or schema that is not valid makes `run` throw before the model is asked.

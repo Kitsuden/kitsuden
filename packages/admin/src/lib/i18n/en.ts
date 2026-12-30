@@ -2688,7 +2688,7 @@ const en = {
     help: "Model and limits of the runs Kitsuden makes for this agent (kons, automations, the playground). Its own MCP and API sessions do not use them. Empty = the default.",
     steps: "Steps per run",
     stepsHelp:
-      "Model turns, 1 to 50. In use: {value}. Server cap: {cap}. A run that uses them all stops without an answer.",
+      "Model turns, 1 to 50. In use: {value}. Server cap: {cap}. A run still calling tools at its last step stops without an answer.",
     length: "Answer length (tokens)",
     lengthHelp: "256 to 32000 per model answer. In use: {value}. Server cap: {cap}.",
     temperature: "Temperature",
@@ -2696,7 +2696,8 @@ const en = {
     default: "Default",
     provider: "Provider",
     providerServer: "The server's",
-    providerHelp: "Only the ones configured on this server.",
+    providerHelp:
+      "The ones with a key on this server, and Ollama, which needs none: it is always listed, whether or not there is an Ollama to answer.",
     providerWithoutKey:
       "{provider} has no key on this server: this agent's runs fail until it has one or you choose another provider.",
     model: "Model",

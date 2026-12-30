@@ -91,7 +91,8 @@ handle: async ({ body }, { ctx }) => {
 - **Call `requester()` in the handler, before returning or opening a stream.** The request
   ends when the handler returns. After that it throws, and so it does in the body of an
   `async *handle`, a job, a cron, an event listener, a timer, a kon's startup and an
-  operation an agent calls. It also throws when the request came with an agent's key.
+  operation an agent calls. It also throws when the request came with an agent's key, and inside
+  `ctx.db.background`, even while the handler is still running: call it before, and use the handle inside.
 - **Keep the handle and present it later.** It works outside the request, inside
   `ctx.db.background` or a stream, for 15 minutes, in the same process and only for the kon
   that asked for it. It holds no data: a copy, or one stored and read back, is refused.

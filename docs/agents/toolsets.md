@@ -87,12 +87,18 @@ open, and **no kon operations**. Two settings add them:
 | the run only   | only the tools of the toolset                         |
 | both           | only what is in **both**                              |
 
+- **A toolset gives every operation in it, the ones that write included.** Those the agent may run
+  run without asking anyone, unless [human approval](approvals.md) holds them: it is off by default, and an
+  agent in `inherit` is only held at sensitive operations. Look at what is in a group before giving it.
 - Only `kon:<id>` and `kon:<id>/<set>` are accepted, comma-separated. Any other (`all`, `read`,
-  `kons`, a set its kon does not declare) is refused with a `422` when saved in the agent, and
-  **throws** when a run passes it. That includes `all`, which before meant no restriction there.
-- An agent's saved toolset can stop resolving: its kon was removed, or no longer declares the set. Its
-  runs then get no kon operations, and the server's log warns. In the second case saving any other
-  run setting is refused too, until the toolset is corrected or removed.
+  `kons`, a set that an installed kon does not declare) is refused with a `422` when saved in the agent,
+  and **throws** when a run passes it. That includes `all`, which before meant no restriction there.
+- **A kon that is not installed is not refused**, neither when saved nor in a run: `kon:nope` just gives no
+  kon operations. A run that names only that has no tools at all. The server's log warns when an
+  agent's own toolset gives a run nothing; check the spelling if an agent does not find its tools.
+- An agent's saved toolset can stop resolving because its kon no longer declares the set. Its runs then get
+  no kon operations, with the same warning, and saving any other run setting is refused until the
+  toolset is corrected or removed.
 - As over MCP, a toolset never grants anything: `allowedTools`, the scopes, the quota, human approval and
   the wrapper for untrusted content are applied by the same code. An operation the run was not offered
   is refused even if the model asks for it.

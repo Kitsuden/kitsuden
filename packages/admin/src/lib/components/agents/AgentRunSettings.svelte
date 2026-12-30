@@ -136,6 +136,14 @@
       label: PROVIDER_NAME[value] ?? value,
     }))
   );
+  /**
+   * Hundredths, or as fine as the saved value (the API takes any): the browser refuses to
+   * submit a form with a number between two steps, and no other field could be saved.
+   */
+  const temperatureStep = $derived.by(() => {
+    const decimals = String(data?.settings.temperature ?? "").split(".")[1]?.length ?? 0;
+    return Number(`1e-${Math.max(2, decimals)}`);
+  });
   /** With no provider chosen, the server's may be Anthropic: the API does not say which one it is. */
   const mayBeAnthropic = $derived(
     provider === "anthropic" || (!provider && !!data?.providers.includes("anthropic"))
@@ -206,7 +214,7 @@
                 id="run-temperature"
                 min={0}
                 max={2}
-                step={0.1}
+                step={temperatureStep}
                 bind:value={temperature}
                 placeholder={t("agentRunSettings.default")}
               />

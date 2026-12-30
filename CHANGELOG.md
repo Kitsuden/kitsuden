@@ -7,6 +7,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+> **Before updating a server with kon-assistant bots:** a bot with a tool group (`toolset`) starts using
+> it, and may write as well as read. See the first item of "Changed".
+
 ### Security
 
 - **Presence rooms are authorized.** Any signed-in account, readers included, could enter any
@@ -20,8 +23,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   action of type `agent`, the playground) gets the operations of the toolset it names, or of the one
   in its agent's run settings: `kon:<id>` or `kon:<id>/<set>`, through the same authorization, quota,
   approval and wrapping as over MCP. With both, only what is in both; with neither, none, as before.
-  Results over 100,000 characters are cut with a note. See "Changed" before updating
-  ([docs/agents/toolsets.md](docs/agents/toolsets.md#runs-inside-kitsuden)).
+  Results over 100,000 characters are cut with a note. See "Changed" before updating: they
+  write too ([docs/agents/toolsets.md](docs/agents/toolsets.md#runs-inside-kitsuden)).
 - **Agents acting for the person who asks.** With `ctx.agents.requester()` and `asRequester`, a run
   reads that person's rows, with the operations allowed to both the agent and the person. It needs
   the new scope `user:on-behalf`, which `admin` and wildcards do not give, and works only with `GET`
@@ -224,16 +227,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **A kon-assistant bot that already has a tool group starts using it.** Until now the engine did not
-  find the kons' operations, so a team or channel bot with a `toolset` answered without
-  tools. After this update it reads for real, **with its agent's permissions, whoever asks**. Before
-  updating, review which bots have one and what their agents may do:
+- **Check before updating: a kon-assistant bot that already has a tool group starts using it, to read
+  and to write.** Until now the engine did not find the kons' operations, so a team or channel bot with a
+  `toolset` answered without tools. After this update it reads and, if the group has writing operations
+  and its agent's permissions allow them, **writes**, whoever asks.
+  `kon:crm/sales`, for one, creates, changes and moves deals. kon-assistant does not check whether a group
+  only reads. **Nobody is asked first unless human approval is on, and it is off by default**; once on, an
+  agent left in `inherit` still writes without asking, except for sensitive operations: put it in `propose`
+  ([docs/agents/approvals.md](docs/agents/approvals.md#turning-it-on)).
+  Before updating, list the bots that have a group, and review the operations in each group (its kon's
+  `mcpToolsets`) as well as the scopes of each agent. Empty the `toolset` of a bot that should not have one:
   `SELECT name, audience, toolset, agent_id FROM chat_bots WHERE toolset IS NOT NULL;`
 - **A run that names a toolset such as `all` now fails.** `ctx.agents.run` accepts only `kon:<id>` and
   `kon:<id>/<set>`. The other fixed toolsets already threw; `all` was taken as "no restriction". A bot
   saved with it answers with an error until its toolset is changed or emptied.
-- When a run uses all its steps, its answer says so with the limit ("I reached this agent's limit of 5
-  steps without a final answer…").
+- When a run is still calling tools at its last step, its answer says so with the limit ("I
+  reached this agent's limit of 5 steps without a final answer…").
 - **One kon-schema.json.** `packages/schemas/kon-schema.json` is the only source. The CLI's
   kons-repo template carried a copy two releases old (no `http`, `queues`, `events`, `contracts`,
   `formerIds` or `admin.team`); it is now a byte copy, watched by

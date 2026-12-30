@@ -91,15 +91,30 @@ describe("AgentRunSettings", () => {
     await waitFor(() => expect(puts).toEqual([{ maxSteps: null, provider: null, model: null }]));
   });
 
+  // The browser checks the whole form: a stored value its field refuses would block every save.
+  it.each([
+    ["a temperature of two decimals", { temperature: 0.75 }],
+    ["a temperature the API took with more", { temperature: 0.755 }],
+    ["limits over the server's caps", { maxSteps: 40, maxOutputTokens: 32_000 }],
+    ["an answer length that is no round number", { maxSteps: 1, maxOutputTokens: 1001 }],
+  ])("saves another field with %s stored", async (_what, settings) => {
+    const puts = await open(view({ settings }));
+    await type("Model", "gpt-6-luna");
+    await save();
+    await waitFor(() => expect(puts).toEqual([{ model: "gpt-6-luna" }]));
+  });
+
   it("after a refused save, shows the server's reason and keeps what was typed", async () => {
+    // As `parseToolset` words it (apps/api/src/lib/mcp-settings.ts).
+    const reason = "kon:crm has no toolset 'nope'. Its toolsets: assistant, sales.";
     await open(view(), {
       status: 422,
-      body: { error: "Validation failed", message: "Unknown kon 'nope' in the toolset." },
+      body: { error: "Validation failed", message: reason },
     });
-    await type("Kon tools", "kon:nope");
+    await type("Kon tools", "kon:crm/nope");
     await save();
-    expect(await screen.findByText("Unknown kon 'nope' in the toolset.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Kon tools")).toHaveValue("kon:nope");
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(screen.getByLabelText("Kon tools")).toHaveValue("kon:crm/nope");
   });
 
   it("offers only the configured providers, and keeps showing one that no longer is", async () => {
