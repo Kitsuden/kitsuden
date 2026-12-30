@@ -6,6 +6,10 @@
  * must be granted to each of them on its own (lib/operations-mcp.ts). Here, the
  * two inputs of that check: the person as the database knows them NOW, and the
  * agent's scopes without the grants that person could not have given it.
+ *
+ * And what may be stored of such a run. Traces are read by whoever administers the
+ * agents, who may not see the documents that person sees: a trace keeps the
+ * question, the tools it used and how long each text was, never the text.
  */
 
 import { isDenial } from "@kitsuden/shared";
@@ -55,4 +59,28 @@ export async function delegateOf(
     person: { userId, role, name, email },
     scopes: delegatedScopes(role, agentScopes),
   };
+}
+
+/** A text as a trace may keep it: of a delegated run, only how long it was. */
+export function traceText(text: string, delegated: boolean): string {
+  return delegated ? `[not stored: ${text.length} characters]` : text;
+}
+
+/** The model writes the argument names too: one that is not shaped like a name is a text. */
+const ARGUMENT_NAME = /^[\w.-]{1,64}$/;
+
+/** A tool's arguments as a trace may keep them: of a delegated run, only their names. */
+export function traceArguments(
+  a: Record<string, unknown>,
+  delegated: boolean
+): Record<string, unknown> {
+  if (!delegated) return a;
+  return { argumentNames: argumentNames(a) };
+}
+
+/** The names of a delegated call's arguments, as they may be stored. */
+export function argumentNames(a: Record<string, unknown> | null): string[] {
+  return Object.keys(a ?? {})
+    .sort()
+    .map((name) => (ARGUMENT_NAME.test(name) ? name : traceText(name, true)));
 }

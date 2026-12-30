@@ -7,6 +7,8 @@
 export interface FakeTurn {
   text?: string;
   toolCalls?: { name: string; arguments: Record<string, unknown> }[];
+  /** The provider refuses the request (400) with this message. */
+  error?: string;
   /** Awaited before this turn is answered: to change the database between turns. */
   before?: () => void | Promise<void>;
 }
@@ -32,6 +34,10 @@ export function startFakeLlm(turns: FakeTurn[]) {
       const n = requests.push(body);
       const turn = turns[Math.min(n, turns.length) - 1] ?? {};
       await turn.before?.();
+      if (turn.error !== undefined) {
+        const error = { message: turn.error, type: "invalid_request_error", code: "bad_prompt" };
+        return Response.json({ error }, { status: 400 });
+      }
       const toolCalls = turn.toolCalls?.map((call, i) => ({
         id: `call_${n}_${i}`,
         type: "function",

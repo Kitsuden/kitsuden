@@ -506,8 +506,9 @@ export interface KonContext<TDb = any> {
     supports?: { konTools?: true; asRequester?: true; output?: true };
     /**
      * A handle to the person of the current request, valid 15 minutes and for this kon only.
-     * Throws outside a live signed-in request (a job, a cron, an event, an agent's call).
-     * Absent on an older host.
+     * Call it in the handler, before returning or opening a stream, and keep the handle: the
+     * request ends when the handler returns. Throws outside a live signed-in request (a stream
+     * already open, a job, a cron, an event, an agent's call). Absent on an older host.
      */
     requester?(): KonRequester;
   };
@@ -723,6 +724,16 @@ export interface KonAgentRun {
    * 4 KB): what the kon needs to find its conversation. Optional: an older host ignores it.
    */
   resume?: { queue: string; data?: unknown };
+  /**
+   * Run on behalf of the person this handle (`ctx.agents.requester()`) stands for: the agent uses only the
+   * operations their kon marks `delegable`, allowed to both the agent and that person, on that person's rows. It
+   * needs the scope `user:on-behalf` and an administrator or editor, checked again before each tool. No memory,
+   * and no earlier turns but `history`; the trace keeps `message` and no other content, so what the person may
+   * read goes in `context`. Refused with `resume`, and with a handle that is not valid (`undefined` too: leave the
+   * field out to run as the agent). An older host ignores it and runs as the agent: check
+   * `ctx.agents.supports?.asRequester` first and refuse without it.
+   */
+  asRequester?: KonRequester;
   /**
    * Filters for this run on top of the agent's own, stricter never weaker: `personal-data` (emails, phones, cards,
    * IBANs), `injection` (orders hidden in the message), `token-limit` (with `maxTokens`). Each with a strategy:

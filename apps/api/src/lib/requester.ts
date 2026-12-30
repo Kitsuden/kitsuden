@@ -59,7 +59,7 @@ export function issueRequester(konId: string): KonRequester {
   const userId = scope && live.get(scope);
   if (!userId) {
     throw new Error(
-      "KITSUDEN: no live request from a person. Call ctx.agents.requester() while handling a signed-in request, not from a job, a cron, an event, a timer or an agent's call."
+      "KITSUDEN: no live request from a person. Call ctx.agents.requester() in the handler of a signed-in request, before returning or opening a stream, and keep the handle. A job, a cron, an event, a timer or an agent's call has no such request."
     );
   }
   const handle: KonRequester = Object.freeze({ kind: "requester" });

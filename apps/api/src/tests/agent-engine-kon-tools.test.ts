@@ -449,11 +449,27 @@ describe("a kon operation gives the same in the engine as over /api/mcp", () => 
   });
 });
 
+describe("a run that holds its writes", () => {
+  it("leaves a proposal for a write, with approvals off, and still reads", async () => {
+    if (!dbAvailable) return;
+    const agent = await newAgent();
+    const title = `held-${generateTestId()}`;
+    const held = await inEngine(agent, CREATE, { body: { title } }, { holdWrites: true });
+    expect(held.text).toContain("KITSUDEN_E_APPROVAL_REQUIRED");
+    expect(created).not.toContain(title);
+    const read = await inEngine(agent, LIST, {}, { holdWrites: true });
+    expect(read.text).toContain("a thing somebody wrote");
+  });
+});
+
 describe("what a kon is told", () => {
   it("ctx.agents.supports says that a run's toolset reaches the kons' operations", () => {
     const agents = { run: async () => ({}) } as unknown as KonContext["agents"];
     const bound = (base: Partial<KonContext>) => bindKonContext(createTestKonContext(base), KON);
-    expect(bound({ agents }).agents!.supports).toEqual({ konTools: true });
+    expect(bound({ agents }).agents!.supports).toEqual({
+      konTools: true,
+      asRequester: true,
+    });
     expect(bound({}).agents).toBeUndefined();
   });
 });

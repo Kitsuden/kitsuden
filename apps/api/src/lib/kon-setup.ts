@@ -56,7 +56,7 @@ import { registerKonWorkers } from "./kon-workers";
 import { bindKonQueue, installKonQueueGuard, konQueueName, runAsKon } from "./queue-kon-access";
 import { konCapability, konMayBroadcast, registerKonChannels } from "./realtime-kon-channels";
 import { registerReleaseKind } from "./release-kinds";
-import { issueRequester } from "./requester";
+import { issueRequester, resolveRequester } from "./requester";
 
 // `queue` from `@kitsuden/engine` checks every kon's queue names from now on (lib/queue-kon-access.ts).
 // Here, because every kon the host loads is bound by this module first.
@@ -140,6 +140,9 @@ function bindAutomation(owner: string, base: KonAutomation): KonAutomation {
  * engine-only ones (`holdWrites`, `enableMemory`, a user to act as). Memory and
  * brain notes stay off: one agent serves every visitor of a kon, and they are
  * shared by all its sessions.
+ *
+ * `asRequester` becomes `onBehalfOf`, the only way a run gets one. If the kon sent
+ * the field, it gets that person's run or an error, never the agent's own run.
  */
 export function konAgentRunOptions(options: KonAgentRun, konId?: string) {
   const {
@@ -154,7 +157,14 @@ export function konAgentRunOptions(options: KonAgentRun, konId?: string) {
     onEvent,
     resume,
     processors,
+    asRequester,
   } = options ?? ({} as KonAgentRun);
+  const delegated = "asRequester" in (options ?? {});
+  if (delegated && resume) {
+    throw new Error(
+      "KITSUDEN: asRequester cannot be combined with resume: a run on behalf of a person never waits for an approval."
+    );
+  }
   return {
     agentId,
     message,
@@ -180,6 +190,7 @@ export function konAgentRunOptions(options: KonAgentRun, konId?: string) {
       : {}),
     // Filters a kon adds for its runs (a public bot): stricter than the agent's, never weaker.
     ...(Array.isArray(processors) ? { processors: readProcessors(processors) } : {}),
+    ...(delegated ? { onBehalfOf: resolveRequester(asRequester, konId ?? "") } : {}),
     enableMemory: false,
     enableBrainSearch: false,
   };
@@ -253,7 +264,7 @@ export function bindKonContext(base: KonContext, konId: string): KonContext {
           agents: {
             run: (options) => base.agents!.run({ ...options, konId } as never),
             requester: () => issueRequester(konId),
-            supports: { konTools: true },
+            supports: { konTools: true, asRequester: true },
           },
         }
       : {}),

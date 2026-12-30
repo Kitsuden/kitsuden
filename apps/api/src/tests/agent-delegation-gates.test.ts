@@ -4,9 +4,9 @@
  * application role: as the superuser, row security would filter nothing.
  */
 
-import { defineOperation, type KonContext, type OperationContext } from "@kitsuden/shared";
+import type { OperationContext } from "@kitsuden/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { can, definePolicy } from "../../../../packages/engine/src/authz";
@@ -17,9 +17,9 @@ import {
   type AnyOperation,
 } from "../../../../packages/engine/src/operations";
 import { useUser } from "../../../../packages/engine/src/request-scope";
-import { inRlsTransaction, theRequestDb } from "../../../../packages/engine/src/rls-request";
+import { inRlsTransaction } from "../../../../packages/engine/src/rls-request";
 import { db } from "../db";
-import { agentAuditLogs, agentIdentities, authUsers, dataEntries, dataSets } from "../db/schema";
+import { agentAuditLogs, agentIdentities, dataEntries, dataSets } from "../db/schema";
 import {
   guideResources,
   operationTools,
@@ -27,35 +27,33 @@ import {
   type McpResult,
   type SessionAgent,
 } from "../lib/operations-mcp";
-import { createTestKonContext } from "../lib/test-kon-context";
-import { requireAuth, optionalAuth } from "../middleware/auth";
 import { ADMIN_ONLY_ROUTES } from "../middleware/auth-guard";
 import { humansOnly } from "../routes/approvals";
 import { flushAgentAudit, logToolCall } from "../services/agent-audit";
 import { createAgent } from "../services/agent-auth";
-import { delegateOf, type Delegate } from "../services/agent-delegation";
+import type { Delegate } from "../services/agent-delegation";
 
-import { ensureAppRole, generateTestId, isDatabaseAvailable } from "./setup";
+import {
+  byScope,
+  createPeople,
+  createRows,
+  ctx,
+  KON,
+  listRows,
+  MOUNT,
+  ran,
+  reads,
+  removePeopleAndRows,
+  rows,
+  T,
+  type People,
+} from "./helpers/delegation-kon";
+import { generateTestId, isDatabaseAvailable } from "./setup";
 
-const KON = "kon-qa-delegation";
 const ADMIN_KON = "kon-qa-delegation-admin";
-const MOUNT = "/api/qa-delegation";
 const ADMIN_MOUNT = "/api/qa-delegation-admin";
 const RULES_KON = "kon-qa-rules";
 const RULES_MOUNT = "/api/qa-rules";
-const T = "qa-delegation__";
-
-const requestDb = theRequestDb(db);
-/** The operations that ran, by id: a refused one must not be here. */
-const ran: string[] = [];
-
-/** Leaves the superuser the test connects as: from here on, row security applies. */
-const asTheApplication = () => requestDb.execute(sql`SET LOCAL ROLE kitsuden_app`);
-async function rows(query: ReturnType<typeof sql>) {
-  await asTheApplication();
-  return (await requestDb.execute(query)).rows;
-}
-const listRows = () => rows(sql`SELECT id, owner_id FROM qa_delegation_rows ORDER BY id`);
 
 /** Everything a kon can read about who is calling. */
 async function whoIsCalling(h: OperationContext) {
@@ -80,28 +78,6 @@ async function whoIsCalling(h: OperationContext) {
 
 const DATASET = generateTestId().toLowerCase();
 let datasetId = "";
-
-const byScope = { scopes: ["qa-delegation:read"], roles: ["admin", "editor"] };
-const reads = (id: string, over: Partial<AnyOperation>): AnyOperation => {
-  const handle = over.handle ?? listRows;
-  return defineOperation({
-    method: "GET",
-    route: `/${id}`,
-    summary: id,
-    description: `The operation ${id}.`,
-    unpaginated: "A handful of test rows.",
-    access: "session",
-    permission: byScope,
-    delegable: true,
-    output: { schema: z.any() },
-    ...over,
-    id,
-    handle: ((input: never, h: never) => {
-      ran.push(id);
-      return handle(input, h);
-    }) as AnyOperation["handle"],
-  });
-};
 
 definePolicy("qa-delegation-row", {
   // Only people: an agent needs the scope `qa-delegation-row:view`.
@@ -192,16 +168,12 @@ const adminOperations: AnyOperation[] = [
   }),
 ];
 
-const ctx = createTestKonContext({
-  auth: { requireAuth, optionalAuth } as unknown as KonContext["auth"],
-  db: { instance: db } as unknown as KonContext["db"],
-});
 const router = operationsRouter(KON, operations, ctx);
 const adminRouter = operationsRouter(ADMIN_KON, adminOperations, ctx);
 const rulesRouter = operationsRouter(RULES_KON, ruleOperations, ctx);
 
 let dbAvailable = false;
-const people = {} as Record<"editor" | "other" | "admin", Delegate>;
+let people = {} as People;
 let agentId = "";
 
 function agent(scopes: string[], onBehalfOf?: Delegate, over: Partial<SessionAgent> = {}) {
@@ -245,33 +217,11 @@ const ids = (data: { id: string }[]) => data.map((r) => r.id);
 beforeAll(async () => {
   dbAvailable = await isDatabaseAvailable();
   if (!dbAvailable) return;
-  for (const [key, role] of [
-    ["editor", "editor"],
-    ["other", "editor"],
-    ["admin", "admin"],
-  ] as const) {
-    const id = generateTestId();
-    await db
-      .insert(authUsers)
-      .values({ id, name: `QA ${key}`, email: `${id}@example.com`, role } as never);
-    const found = await delegateOf(id, []);
-    if (!found.ok) throw new Error(found.reason);
-    people[key] = found.person;
-  }
+  people = await createPeople();
   const created = await createAgent({ name: `qa-delegation-${generateTestId()}`, scopes: [] });
   agentId = created.agent.id;
 
-  await db.execute(sql`DROP TABLE IF EXISTS qa_delegation_rows`);
-  await db.execute(
-    sql`CREATE TABLE qa_delegation_rows (id text PRIMARY KEY, owner_id text NOT NULL)`
-  );
-  await db.execute(sql`ALTER TABLE qa_delegation_rows ENABLE ROW LEVEL SECURITY`);
-  // The usual policy of an owned table: its owner, or whoever administers the kon.
-  await db.execute(sql`CREATE POLICY qa_delegation_owner ON qa_delegation_rows USING (
-    owner_id = current_setting('app.current_user_id', true)
-    OR kitsuden_effective_admin('qa-delegation'))`);
-  await db.execute(sql`INSERT INTO qa_delegation_rows VALUES
-    ('of-the-editor', ${people.editor.userId}), ('of-the-other', ${people.other.userId})`);
+  await createRows(people);
 
   // A private dataset: only an administrator, or an agent with its scope, reads it.
   const [ds] = await db
@@ -288,8 +238,6 @@ beforeAll(async () => {
     .insert(dataEntries)
     .values({ dataSetId: datasetId, title: "private", data: { title: "private" } } as never);
 
-  // Otherwise the suite would pass proving nothing.
-  expect(await ensureAppRole()).toBe(true);
   registerMountedOperations(KON, MOUNT, operations, router);
   registerMountedOperations(ADMIN_KON, ADMIN_MOUNT, adminOperations, adminRouter);
   ADMIN_ONLY_ROUTES.push({ prefix: ADMIN_MOUNT });
@@ -305,15 +253,9 @@ afterAll(async () => {
   const rule = ADMIN_ONLY_ROUTES.findIndex((r) => r.prefix === ADMIN_MOUNT);
   if (rule >= 0) ADMIN_ONLY_ROUTES.splice(rule, 1);
   if (!dbAvailable) return;
-  await db.execute(sql`DROP TABLE IF EXISTS qa_delegation_rows`);
+  await removePeopleAndRows(people);
   await db.delete(dataSets).where(eq(dataSets.id, datasetId));
   await db.delete(agentIdentities).where(eq(agentIdentities.id, agentId));
-  await db.delete(authUsers).where(
-    inArray(
-      authUsers.id,
-      Object.values(people).map((p) => p.userId)
-    )
-  );
 });
 
 const READ = ["qa-delegation:read"];

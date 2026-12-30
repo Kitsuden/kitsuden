@@ -9,6 +9,8 @@
  * Used by Agent Engine for tool calling.
  */
 
+import { carriesOnBehalf } from "@kitsuden/shared";
+
 // Deep import of the submodule (NOT the @kitsuden/engine facade): the facade
 // re-exports modules from apps/api and this file takes part in the graph of
 // agents — importing it closed the mega-cycle agent-handler → agent-engine →
@@ -22,6 +24,7 @@ import {
   parseDecision,
   recordDecision,
 } from "../lib/agent-decisions";
+import type { McpAgent } from "../lib/approvals-mcp";
 import type { CustomerDataGuard } from "../lib/customer-data";
 import { offersKonTool, type EngineToolsets } from "../lib/engine-toolsets";
 import type { WrapperMode } from "../lib/mcp-settings";
@@ -29,6 +32,7 @@ import type { SessionAgent } from "../lib/operations-mcp";
 import { END_UNTRUSTED, START_UNTRUSTED, wrapText } from "../lib/provenance";
 
 import { logToolCall } from "./agent-audit";
+import { argumentNames, delegateOf, traceText, type Delegate } from "./agent-delegation";
 import type { LLMTool, LLMToolParameter } from "./llm/types";
 import {
   listHardcodedMCPTools,
@@ -80,6 +84,11 @@ export interface AgentToolContext {
   budgetUnitsPerDay?: number | null;
   /** The agent's wrapper for untrusted content (`mcpSettings.untrustedWrap`), as over MCP. */
   untrustedWrap?: WrapperMode;
+  /**
+   * The person the run acts for. Only their id: who they are and whether the agent
+   * may still act for them is read again on every call (`executeDelegatedTool`).
+   */
+  onBehalfOf?: { userId: string };
 }
 
 /**
@@ -205,6 +214,20 @@ async function spendQuota(
   return quota.giveBack;
 }
 
+/** The run's agent as the approval rules take it. */
+function approvalAgent(context: AgentToolContext): McpAgent {
+  return {
+    agentId: context.agentId,
+    agentName: context.agentName,
+    apiKeyId: context.keyId ?? "",
+    scopes: context.scopes ?? [],
+    allowedTools: context.allowedTools ?? [],
+    sponsor: context.sponsor,
+    unattended: context.unattended === true,
+    holdWrites: context.holdWrites === true,
+  };
+}
+
 /** What a call held for a person's approval answers (an error if it is refused), or `null`: it runs. */
 async function heldForApproval(
   name: string,
@@ -214,27 +237,22 @@ async function heldForApproval(
   // Deferred import: approvals-mcp pulls in the engine facade, and this
   // file cannot import it at the top (see the comment on the imports).
   const { holdToolIfNeeded } = await import("../lib/approvals-mcp");
-  return holdToolIfNeeded(name, args, {
-    agentId: context.agentId,
-    agentName: context.agentName,
-    apiKeyId: context.keyId ?? "",
-    scopes: context.scopes ?? [],
-    allowedTools: context.allowedTools ?? [],
-    sponsor: context.sponsor,
-    unattended: context.unattended === true,
-    holdWrites: context.holdWrites === true,
-  });
+  return holdToolIfNeeded(name, args, approvalAgent(context));
 }
 
 /**
  * Runs a kon operation as `tools/call` over /api/mcp does (routes/mcp.ts): the
  * same order (quota, approval, the operation) and the same path, so the agent
  * can do here what it can do there and nothing else.
+ *
+ * For `person` (`executeDelegatedTool`), a call that would wait for approval is
+ * refused, and what is audited does not repeat what the operation answered.
  */
 async function executeKonTool(
   name: string,
   args: Record<string, unknown>,
-  context: AgentToolContext
+  context: AgentToolContext,
+  person?: Delegate
 ): Promise<string> {
   const { isToolRepetition, operationToolUsage, runOperationTool } =
     await import("../lib/operations-mcp");
@@ -248,7 +266,15 @@ async function executeKonTool(
     const giveBack = (await isToolRepetition(name, args, context.agentId))
       ? null
       : await spendQuota(context, usage);
-    const held = await heldForApproval(name, args, context);
+    if (person) {
+      const { operationNeedsApproval } = await import("../lib/approvals-mcp");
+      if (await operationNeedsApproval(name, args, approvalAgent(context))) {
+        throw new Error(
+          `Tool '${name}' needs a person's approval and cannot run on someone's behalf.`
+        );
+      }
+    }
+    const held = person ? null : await heldForApproval(name, args, context);
     if (held && !held.isError) return JSON.stringify(held.structuredContent);
     const result =
       held ??
@@ -262,6 +288,10 @@ async function executeKonTool(
         untrustedWrap: context.untrustedWrap,
         // From the structure, as core tools do: the text is often not JSON, and may be cut.
         onAnswer: (body) => context.customerData?.marked.collect(body),
+        onBehalfOf: person,
+      }).catch((err: unknown) => {
+        if (person) error = traceText(messageOf(err, String(err)), true);
+        throw err;
       }));
     if (!result) throw new Error(`Tool '${name}' is no longer available.`);
     const answer = result.structuredContent as
@@ -274,6 +304,7 @@ async function executeKonTool(
     if (result.isError) {
       // The code, as over MCP: the text may repeat what the arguments carried.
       error = answer?.code;
+      if (person && !/^KITSUDEN_E_\w+$/.test(error ?? "")) error = traceText(text, true);
       throw new Error(text);
     }
     return text;
@@ -285,12 +316,61 @@ async function executeKonTool(
       context.agentId,
       context.keyId || "unknown",
       name,
-      Object.keys(args ?? {}).sort(),
+      person ? argumentNames(args) : Object.keys(args ?? {}).sort(),
       Date.now() - start,
       error === undefined,
-      error
+      error,
+      person?.userId
     );
   }
+}
+
+/** A tool's name as a delegated run may store it: the model may write anything in a name nobody offered it. */
+export function storedToolName(
+  name: string,
+  context: Pick<AgentToolContext, "konTools" | "onBehalfOf">
+): string {
+  return context.onBehalfOf && !context.konTools?.includes(name) ? "[not an offered tool]" : name;
+}
+
+/**
+ * A call of a run on behalf of a person: only a kon operation the run was offered,
+ * and only while the agent may act for them. Both are read again here, with the
+ * agent's scopes as they are now: an account is deleted or demoted, and a scope
+ * removed, while the model thinks. What does not pass is refused and audited; it
+ * never runs as the agent.
+ */
+async function executeDelegatedTool(
+  name: string,
+  args: Record<string, unknown>,
+  context: AgentToolContext,
+  userId: string
+): Promise<string> {
+  const refuse: (reason: string) => never = (reason) => {
+    logToolCall(
+      context.agentId,
+      context.keyId || "unknown",
+      storedToolName(name, context),
+      argumentNames(args),
+      0,
+      false,
+      reason,
+      userId
+    );
+    throw new Error(reason);
+  };
+  const scopes = context.scopes ?? [];
+  if (!carriesOnBehalf(scopes)) {
+    refuse("This run can no longer act on behalf of people: the agent lost user:on-behalf.");
+  }
+  const found = await delegateOf(userId, scopes);
+  if (!found.ok) refuse(`This run can no longer act for this person: ${found.reason}.`);
+  if (!context.konTools?.includes(name)) refuse("This tool cannot run on behalf of a person.");
+  const allowed = context.allowedTools ?? [];
+  if (allowed.length > 0 && !allowed.includes(name)) {
+    refuse(`Tool '${name}' is not in this agent's allowed tools.`);
+  }
+  return executeKonTool(name, args, { ...context, scopes: found.scopes }, found.person);
 }
 
 /**
@@ -316,14 +396,21 @@ export async function executeAgentTool(
         keyId: context.runCredentialId,
         action: "run_credential_refused",
         resource: "tool",
-        resourceId: name,
-        details: { reason: status.reason, traceId: context.traceId ?? null },
+        resourceId: storedToolName(name, context),
+        details: {
+          reason: status.reason,
+          traceId: context.traceId ?? null,
+          ...(context.onBehalfOf ? { onBehalfOf: context.onBehalfOf.userId } : {}),
+        },
         success: false,
         errorMessage: status.reason,
       });
       throw new Error(`This run can no longer call tools: ${status.reason}.`);
     }
     context = { ...context, keyId: context.runCredentialId, scopes: status.scopes };
+  }
+  if (context.onBehalfOf) {
+    return executeDelegatedTool(name, args, context, context.onBehalfOf.userId);
   }
   const allowedOnes = context.allowedTools ?? [];
   if (allowedOnes.length > 0 && !allowedOnes.includes(name)) {

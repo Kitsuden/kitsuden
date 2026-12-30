@@ -107,7 +107,6 @@ import { registerKonToolsets } from "./mcp-settings";
 import { runAsKon } from "./queue-kon-access";
 import { limiterEnabled, rateLimit } from "./rate-limiter";
 import { realtimeManager } from "./realtime";
-import { withoutLiveRequest } from "./requester";
 import { sitePublicUrl, siteSocial } from "./site-settings";
 import {
   deleteObject,
@@ -550,9 +549,8 @@ export function createKonContext(): KonContext {
         // (H70). Memory and brain notes off: one agent serves every visitor (lib/kon-setup.ts).
         // `konId` is added by the kon's bound context (lib/kon-setup.ts), never taken from the kon itself.
         const konId = (options as { konId?: unknown }).konId;
-        // The agent's tools run inside the person's request but are not the person.
-        const result = await withoutLiveRequest(() =>
-          runAgent(konAgentRunOptions(options, typeof konId === "string" ? konId : undefined))
+        const result = await runAgent(
+          konAgentRunOptions(options, typeof konId === "string" ? konId : undefined)
         );
         return {
           response: result.response,

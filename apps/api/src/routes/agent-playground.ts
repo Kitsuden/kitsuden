@@ -15,7 +15,6 @@ import { logger } from "@/lib/logger";
 import { runAgent } from "@/services/agent-engine";
 
 import type { LooseBody } from "../lib/loose-body";
-import { withoutLiveRequest } from "../lib/requester";
 import { requireAuth } from "../middleware/auth";
 import { noAgentsInAgentManagement } from "../middleware/auth-guard";
 import type { AppVariables } from "../types/hono";
@@ -62,17 +61,14 @@ playgroundRouter.post("/:id/chat", async (c) => {
     }
 
     // Run through the Agent Engine
-    // The agent's tools run inside this request but are not the person (lib/requester.ts).
-    const result = await withoutLiveRequest(() =>
-      runAgent({
-        agentId,
-        message,
-        sessionId,
-        history,
-        enableMemory,
-        enableBrainSearch,
-      })
-    );
+    const result = await runAgent({
+      agentId,
+      message,
+      sessionId,
+      history,
+      enableMemory,
+      enableBrainSearch,
+    });
 
     logger.info(
       {
