@@ -19,7 +19,8 @@
  * the API refuses (numeric limits, `maxItems`) and also some it accepts (`pattern`, `default`, string
  * lengths): none of those are enforced, the caller's validation is what checks them. A schema that cannot be
  * said natively is asked for in the system prompt instead. Very large ones can still be refused by the API's
- * own complexity limits.
+ * own complexity limits. Only `type` and `schema` are taken from the SDK helper: its `parse` would make the
+ * long-output stream throw on cut JSON, before the caller's validation and retry see it.
  *
  * Refusals: on the models that support it, requests opt into server-side fallback (`fallbacks: "default"`):
  * when the model's safety classifiers decline, the API answers with the model Anthropic recommends for that
@@ -222,26 +223,45 @@ export class AnthropicProvider implements LLMProviderAdapter {
 }
 
 /**
- * Whether `output_config.format` can say what this schema says. It cannot express an untyped value, a map
- * (the transformation would close it into an empty object), a tuple, `allOf` (each closed branch would
- * refuse the others' fields) or a recursive schema.
+ * Whether `output_config.format` can say what this schema says. It cannot express an untyped value, an open
+ * object (a map, a loose object, a catchall: the transformation would close it and the extra keys would be
+ * lost without an error), a tuple, `allOf` (the SDK helper throws on a typed node that has it, and closed
+ * branches would refuse each other's fields) or a recursive schema. `$ref`s are followed through the root
+ * `$defs`; a cycle, or a reference to anywhere else, is not native.
  */
-function fitsNativeOutput(node: unknown): boolean {
-  if (!node || typeof node !== "object") return true;
-  const s = node as Record<string, unknown>;
-  if (!["type", "anyOf", "oneOf", "enum", "const", "$ref"].some((key) => key in s)) return false;
-  if ("prefixItems" in s || s.$ref === "#") return false;
-  const defs = Object.entries((s.$defs ?? {}) as object);
-  if (defs.some(([name, def]) => JSON.stringify(def).includes(`"#/$defs/${name}"`))) return false;
-  if (s.type === "object" && !s.properties && (s.additionalProperties ?? false) !== false)
-    return false;
-  return [
-    ...Object.values((s.properties ?? {}) as object),
-    ...defs.map(([, def]) => def),
-    ...((s.anyOf ?? []) as unknown[]),
-    ...((s.oneOf ?? []) as unknown[]),
-    s.items,
-  ].every(fitsNativeOutput);
+function fitsNativeOutput(schema: Record<string, unknown>): boolean {
+  const defs = new Map(Object.entries((schema.$defs ?? {}) as object));
+  const open = new Set<string>();
+  const done = new Set<string>();
+
+  const fitsDef = (name: string): boolean => {
+    if (done.has(name)) return true;
+    if (open.has(name) || !defs.has(name)) return false;
+    open.add(name);
+    const fits = fitsNode(defs.get(name));
+    open.delete(name);
+    done.add(name);
+    return fits;
+  };
+
+  const fitsNode = (node: unknown): boolean => {
+    if (!node || typeof node !== "object") return true;
+    const s = node as Record<string, unknown>;
+    if (!["type", "anyOf", "oneOf", "enum", "const", "$ref"].some((key) => key in s)) return false;
+    if ("allOf" in s || "prefixItems" in s || "patternProperties" in s) return false;
+    if ((s.additionalProperties ?? false) !== false) return false;
+    if (typeof s.$ref === "string") {
+      if (!s.$ref.startsWith("#/$defs/") || !fitsDef(s.$ref.slice("#/$defs/".length))) return false;
+    }
+    return [
+      ...Object.values((s.properties ?? {}) as object),
+      ...((s.anyOf ?? []) as unknown[]),
+      ...((s.oneOf ?? []) as unknown[]),
+      s.items,
+    ].every(fitsNode);
+  };
+
+  return fitsNode(schema) && [...defs.keys()].every(fitsDef);
 }
 
 /** The engine's conversation as Messages API `system` + `messages`. */

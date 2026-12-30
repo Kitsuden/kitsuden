@@ -287,6 +287,25 @@ describe("Anthropic", () => {
     expect(sentSchema.$defs.Point.additionalProperties).toBe(false);
   });
 
+  it("keeps plain, strict, nested and optional objects native", async () => {
+    const { provider, sent } = anthropic(false);
+    const Inner = z.object({ id: z.string(), note: z.string().optional() });
+    const schema = await responseSchema(
+      z.object({
+        inner: Inner,
+        list: z.array(Inner).optional(),
+        maybe: Inner.nullable(),
+        strict: z.strictObject({ id: z.string() }),
+        empty: z.object({}),
+      })
+    );
+
+    await provider.complete({ ...options, responseSchema: schema });
+
+    expect(sent().output_config.format.type).toBe("json_schema");
+    expect(sent().system).toBe("be brief");
+  });
+
   it("leaves tool_choice out when there are no tools", async () => {
     const { provider, sent } = anthropic(false);
 
@@ -304,6 +323,14 @@ describe("Anthropic", () => {
     ["a root that is not an object", z.array(z.string())],
     ["a schema that refers to itself", recursive()],
     ["a recursive field", z.object({ tree: recursive() })],
+    ["two schemas that refer to each other", z.object({ author: mutuallyRecursive() })],
+    ["two checks on one string", z.object({ a: z.string().startsWith("a").endsWith("b") })],
+    ["a loose object without keys", z.object({ o: z.looseObject({}) })],
+    ["a passthrough object", z.object({ o: z.object({}).passthrough() })],
+    ["a catchall without keys", z.object({ o: z.object({}).catchall(z.number()) })],
+    ["a loose object with keys", z.object({ o: z.looseObject({ id: z.string() }) })],
+    ["a catchall with keys", z.object({ o: z.object({ id: z.string() }).catchall(z.number()) })],
+    ["a loose record", z.object({ o: z.looseRecord(z.string().regex(/^x/), z.number()) })],
   ])("asks for %s in the system prompt instead", async (_, zod) => {
     const { provider, sent } = anthropic(false);
     const schema = await responseSchema(zod);
@@ -315,6 +342,24 @@ describe("Anthropic", () => {
     expect(sent().system).toContain(JSON.stringify(schema.schema));
   });
 });
+
+function mutuallyRecursive(): z.ZodTypeAny {
+  const Author: z.ZodTypeAny = z
+    .object({
+      get books() {
+        return z.array(Book);
+      },
+    })
+    .meta({ id: "Author" });
+  const Book: z.ZodTypeAny = z
+    .object({
+      get author() {
+        return Author;
+      },
+    })
+    .meta({ id: "Book" });
+  return Author;
+}
 
 function recursive(): z.ZodTypeAny {
   const Tree: z.ZodTypeAny = z.object({
