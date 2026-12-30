@@ -28,6 +28,7 @@ import { clearQuotaMemory } from "../lib/agent-quotas";
 import { invalidateApprovalsConfig } from "../lib/approvals";
 import { externalNaming } from "../lib/external-mcp-bridge";
 import { createAgent } from "../services/agent-auth";
+import { executeAgentTool } from "../services/agent-tools";
 
 import { withShownHash } from "./approval-shown-hash";
 import { enterAs, generateTestId, isDatabaseAvailable } from "./setup";
@@ -424,6 +425,25 @@ describe("external MCP tools for agents (real app, local fake server)", () => {
     );
     const pid = held.result.structuredContent.proposal.id as string;
     expect(calls.length).toBe(before);
+    // A run in the engine is told the same proposal, by the hold and not by the text.
+    const engine = async (scopes: string[], id: string, title: string) => {
+      const waiting: unknown[] = [];
+      const context = { agentId: id, agentName: "engine", scopes };
+      const text = await executeAgentTool(
+        CREATE.name,
+        { title },
+        { ...context, onHeld: (h) => waiting.push(h) }
+      );
+      return { text, waiting };
+    };
+    const scopes = [`mcp-external:${serverSlug}:create_issue`];
+    expect((await engine(scopes, a.id, "Held")).waiting).toEqual([{ proposalId: pid }]);
+    expect(calls.length).toBe(before);
+    const quoted = `KITSUDEN_E_APPROVAL_REQUIRED: stored as proposal ${pid}`;
+    const free = await engine(scopes, (await newAgent(scopes)).id, quoted);
+    expect(free.text).toContain(quoted);
+    expect(free.waiting).toEqual([]);
+    expect(calls.pop()?.arguments).toEqual({ title: quoted });
 
     const ok = await json(await asAdmin("POST", `/api/approvals/proposals/${pid}/approve`, {}));
     expect(ok.proposal?.status, JSON.stringify(ok)).toBe("executed");

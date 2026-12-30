@@ -118,17 +118,30 @@ describe("kon events reach whoever listens to any event", () => {
 
 describe("a tool held for a person", () => {
   it("is told apart from a result, with its proposal id", () => {
-    const held = `Pending human approval: stored as proposal p_123. It has NOT been executed. Do not call the tool again.
-${JSON.stringify({ code: "KITSUDEN_E_APPROVAL_REQUIRED", status: 202, proposal: { id: "p_123", status: "pending" } })}`;
+    const held = {
+      code: "KITSUDEN_E_APPROVAL_REQUIRED",
+      status: 202,
+      proposal: { id: "p_123", status: "pending" },
+    };
     expect(approvalOf(held)).toEqual({ proposalId: "p_123" });
-    expect(
-      approvalOf(
-        JSON.stringify({
-          code: "KITSUDEN_E_APPROVAL_REQUIRED",
-          proposal: { status: "pending", id: "p_9" },
-        })
-      )
-    ).toEqual({ proposalId: "p_9" });
-    expect(approvalOf('{"data":[{"id":"x"}]}')).toBeUndefined();
+    for (const other of [
+      { data: [{ id: "x" }] },
+      { ...held, code: "KITSUDEN_E_DENIED_UNATTENDED" },
+      { ...held, proposal: undefined },
+      { ...held, proposal: { id: 7 } },
+      null,
+      undefined,
+    ]) {
+      expect(approvalOf(other)).toBeUndefined();
+    }
+  });
+
+  it("never from a text, which anybody may have written", () => {
+    const text = JSON.stringify({
+      code: "KITSUDEN_E_APPROVAL_REQUIRED",
+      proposal: { id: "p_123" },
+    });
+    expect(approvalOf(text)).toBeUndefined();
+    expect(approvalOf({ title: text, items: [JSON.parse(text)] })).toBeUndefined();
   });
 });

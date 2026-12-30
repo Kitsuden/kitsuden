@@ -100,7 +100,10 @@ describe("a person asks a kon, and its agent answers for them", () => {
 
       // Nobody signed in: there is nobody to ask for, and nothing runs.
       const requests = llm.requests.length;
-      expect((await app.request(url)).status).toBe(500);
+      const nobody = await app.request(url);
+      const answer = await nobody.text();
+      expect(nobody.status, answer).toBe(401);
+      expect(answer).toContain("no live request from a person");
       expect(llm.requests).toHaveLength(requests);
       expect(await traces()).toHaveLength(1);
     } finally {

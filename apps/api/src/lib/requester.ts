@@ -22,6 +22,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { KonRequester } from "@kitsuden/shared";
 
+import { AppError } from "../../../../packages/engine/src/errors";
 import { useRequest, type RequestScope } from "../../../../packages/engine/src/request-scope";
 
 export const REQUESTER_TTL_MS = 15 * 60_000;
@@ -53,12 +54,13 @@ export function withoutLiveRequest<T>(fn: () => T): T {
   return notTheRequest.run(true, fn);
 }
 
-/** A handle to the person of the current request, for one kon. */
+/** A handle to the person of the current request, for one kon. Throws without one. */
 export function issueRequester(konId: string): KonRequester {
   const scope = notTheRequest.getStore() ? undefined : useRequest();
   const userId = scope && live.get(scope);
   if (!userId) {
-    throw new Error(
+    // A 401 when the kon lets it reach the client: there is no session to act for.
+    throw AppError.unauthenticated(
       "KITSUDEN: no live request from a person. Call ctx.agents.requester() in the handler of a signed-in request, before returning or opening a stream, and keep the handle. A job, a cron, an event, a timer or an agent's call has no such request."
     );
   }

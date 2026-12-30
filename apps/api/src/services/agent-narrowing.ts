@@ -62,11 +62,12 @@ export function narrowTools<T extends NamedTool>(
   };
 }
 
-/** A tool result that is a request held for a person's approval: its proposal id. */
-export function approvalOf(result: string): { proposalId: string } | undefined {
-  if (!result.includes("APPROVAL_REQUIRED")) return undefined;
-  const id =
-    /"proposal"\s*:\s*\{[^}]*"id"\s*:\s*"([^"]+)"/.exec(result)?.[1] ??
-    /proposal ([A-Za-z0-9_-]+)/.exec(result)?.[1];
-  return id ? { proposalId: id } : undefined;
+/**
+ * The proposal of a call held for a person's approval, from the structured answer the hold gave
+ * (`pendingResult`, lib/approvals-mcp.ts). Never from a text: a row somebody wrote can say the same.
+ */
+export function approvalOf(answer: unknown): { proposalId: string } | undefined {
+  const { code, proposal } = (answer ?? {}) as { code?: unknown; proposal?: { id?: unknown } };
+  const id = code === "KITSUDEN_E_APPROVAL_REQUIRED" ? proposal?.id : undefined;
+  return typeof id === "string" ? { proposalId: id } : undefined;
 }

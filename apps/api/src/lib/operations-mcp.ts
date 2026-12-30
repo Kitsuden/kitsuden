@@ -239,6 +239,8 @@ function agentMayDelegate(agent: SessionAgent, e: Input): boolean {
  *
  * On behalf of a person: only if it can be delegated, the agent's scopes grant it
  * and that person would see it.
+ *
+ * An operation whose rule throws here is hidden, with a warning.
  */
 async function visible(agent: SessionAgent, e: Input): Promise<boolean> {
   if (agent.allowedTools.length > 0 && !agent.allowedTools.includes(e.tool.name)) return false;
@@ -246,15 +248,14 @@ async function visible(agent: SessionAgent, e: Input): Promise<boolean> {
   // (and the pipeline's guard refuses the call).
   if (await konSwitchedOff(e.konId)) return false;
   const person = agent.onBehalfOf;
-  if (!person) return visibleTo(agentUser(agent), e);
-  if (!agentMayDelegate(agent, e)) return false;
+  if (person && !agentMayDelegate(agent, e)) return false;
   try {
-    return await visibleTo(personUser(agent, person), e);
+    return await visibleTo(person ? personUser(agent, person) : agentUser(agent), e);
   } catch (err) {
     // A rule that reads its row and got none. One operation less, not a list less.
     logger.warn(
       { ...failureKind(err), tool: e.tool.name },
-      "[mcp] the operation's rule failed without a resource: it is not offered on behalf of a person"
+      `[mcp] the operation's rule failed without a resource: it is not offered${person ? " on behalf of a person" : ""}`
     );
     return false;
   }
@@ -270,10 +271,18 @@ async function visibleTo(user: OperationUser, e: Input): Promise<boolean> {
   return grantsOperation(e.konId, e.op, user);
 }
 
-/** The operation tools this session can see (for `tools/list`). */
-export async function operationTools(agent: SessionAgent): Promise<McpTool[]> {
+/**
+ * The operation tools this session can see (for `tools/list`). With `only`, of those: the
+ * permission of the others is not asked.
+ */
+export async function operationTools(
+  agent: SessionAgent,
+  only: (name: string) => boolean = () => true
+): Promise<McpTool[]> {
   const output: McpTool[] = [];
-  for (const e of tools().values()) if (await visible(agent, e)) output.push(e.tool);
+  for (const e of tools().values()) {
+    if (only(e.tool.name) && (await visible(agent, e))) output.push(e.tool);
+  }
   return output;
 }
 

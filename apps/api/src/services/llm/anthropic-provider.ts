@@ -225,9 +225,9 @@ export class AnthropicProvider implements LLMProviderAdapter {
 /**
  * Whether `output_config.format` can say what this schema says. It cannot express an untyped value, an open
  * object (a map, a loose object, a catchall: the transformation would close it and the extra keys would be
- * lost without an error), a tuple, `allOf` (the SDK helper throws on a typed node that has it, and closed
- * branches would refuse each other's fields) or a recursive schema. `$ref`s are followed through the root
- * `$defs`; a cycle, or a reference to anywhere else, is not native.
+ * lost without an error), a tuple, `allOf` (the SDK helper throws on the untyped branches Zod emits for two
+ * checks on one string, and closed branches would refuse each other's fields) or a recursive schema. `$ref`s
+ * are followed through the root `$defs`; a cycle, or a reference to anywhere else, is not native.
  */
 function fitsNativeOutput(schema: Record<string, unknown>): boolean {
   const defs = new Map(Object.entries((schema.$defs ?? {}) as object));

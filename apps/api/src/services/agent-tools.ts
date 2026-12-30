@@ -33,6 +33,7 @@ import { END_UNTRUSTED, START_UNTRUSTED, wrapText } from "../lib/provenance";
 
 import { logToolCall } from "./agent-audit";
 import { argumentNames, delegateOf, traceText, type Delegate } from "./agent-delegation";
+import { approvalOf } from "./agent-narrowing";
 import type { LLMTool, LLMToolParameter } from "./llm/types";
 import {
   listHardcodedMCPTools,
@@ -89,6 +90,8 @@ export interface AgentToolContext {
    * may still act for them is read again on every call (`executeDelegatedTool`).
    */
   onBehalfOf?: { userId: string };
+  /** Told when the call waits for a person's approval: its result is only text. */
+  onHeld?: (held: { proposalId: string }) => void;
 }
 
 /**
@@ -169,16 +172,16 @@ export async function listAgentTools(agent: {
 export async function listKonTools(agent: SessionAgent, t: EngineToolsets): Promise<LLMTool[]> {
   if (!t.run && !t.agent) return [];
   const { operationTools, operationToolCard } = await import("../lib/operations-mcp");
-  return (await operationTools(agent))
-    .filter((tool) => offersKonTool(t, tool.name, operationToolCard(tool.name)?.kon))
-    .map((tool) => ({
-      type: "function",
-      function: {
-        name: tool.name,
-        description: tool.description,
-        parameters: tool.inputSchema as unknown as LLMToolParameter,
-      },
-    }));
+  // The toolsets first: the rules of a kon the run does not use are not asked.
+  const offered = (name: string) => offersKonTool(t, name, operationToolCard(name)?.kon);
+  return (await operationTools(agent, offered)).map((tool) => ({
+    type: "function",
+    function: {
+      name: tool.name,
+      description: tool.description,
+      parameters: tool.inputSchema as unknown as LLMToolParameter,
+    },
+  }));
 }
 
 /** A kon operation's text as the model gets it: at most `MAX_KON_RESULT_CHARS`, and a notice when cut. */
@@ -237,7 +240,25 @@ async function heldForApproval(
   // Deferred import: approvals-mcp pulls in the engine facade, and this
   // file cannot import it at the top (see the comment on the imports).
   const { holdToolIfNeeded } = await import("../lib/approvals-mcp");
-  return holdToolIfNeeded(name, args, approvalAgent(context));
+  const held = await holdToolIfNeeded(name, args, approvalAgent(context));
+  const waiting = held && !held.isError ? approvalOf(held.structuredContent) : undefined;
+  if (waiting) context.onHeld?.(waiting);
+  return held;
+}
+
+/**
+ * An operation may store the proposal itself and answer the 202 (kon-registry's installs):
+ * that call waits too, if the proposal is this agent's.
+ */
+async function heldByOperation(
+  answer: { status?: number; data?: unknown } | undefined,
+  context: AgentToolContext
+): Promise<void> {
+  const waiting = answer?.status === 202 ? approvalOf(answer.data) : undefined;
+  if (!waiting) return;
+  const { proposalById } = await import("../lib/approvals");
+  const proposal = await proposalById(waiting.proposalId).catch(() => null);
+  if (proposal?.agentId === context.agentId) context.onHeld?.(waiting);
 }
 
 /**
@@ -295,7 +316,7 @@ async function executeKonTool(
       }));
     if (!result) throw new Error(`Tool '${name}' is no longer available.`);
     const answer = result.structuredContent as
-      { idempotentReplayed?: boolean; code?: string } | undefined;
+      { idempotentReplayed?: boolean; code?: string; status?: number; data?: unknown } | undefined;
     // Nor does one whose first call finished meanwhile: it ran nothing.
     if (answer?.idempotentReplayed || answer?.code === "KITSUDEN_E_IDEMPOTENCY_NOT_REPLAYABLE") {
       await giveBack?.();
@@ -307,6 +328,7 @@ async function executeKonTool(
       if (person && !/^KITSUDEN_E_\w+$/.test(error ?? "")) error = traceText(text, true);
       throw new Error(text);
     }
+    if (usage.write) await heldByOperation(answer, context);
     return text;
   } catch (err: unknown) {
     error ??= messageOf(err, String(err));

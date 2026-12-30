@@ -51,7 +51,7 @@ import { cacheGet, cacheSet, isValkeyAvailable, valkeyConfigured } from "@/lib/v
 import { agentSigner } from "./agent-auth";
 import { argumentNames, delegateOf, traceText, type Delegate } from "./agent-delegation";
 // @ts-ignore - Relative import resolved at runtime
-import { approvalOf, narrowTools } from "./agent-narrowing";
+import { narrowTools } from "./agent-narrowing";
 import {
   DECLINED,
   outputJsonSchema,
@@ -874,6 +874,8 @@ async function runAgentWithCredential(
         input: toolArguments,
       });
       let ok = true;
+      // What the hold itself says: the result's text may quote anything.
+      const held: { proposalId: string }[] = [];
       try {
         toolResultText = await executeAgentTool(toolCall.function.name, toolArguments, {
           agentId: agent.id,
@@ -892,6 +894,7 @@ async function runAgentWithCredential(
           budgetUnitsPerDay: agent.budgetUnitsPerDay ?? null,
           untrustedWrap,
           onBehalfOf: options.onBehalfOf,
+          onHeld: (waiting) => held.push(waiting),
         });
       } catch (err: unknown) {
         ok = false;
@@ -905,8 +908,8 @@ async function runAgentWithCredential(
       // What the run received (core tools also track their rows as they encode them).
       prompt.guard.marked.collectText(toolResultText);
 
-      // On behalf of a person nothing is proposed: a result that says so is just text.
-      const pendingApproval = delegation ? undefined : approvalOf(toolResultText);
+      // On behalf of a person nothing is proposed.
+      const pendingApproval = delegation ? undefined : held[0];
       emit({
         type: "tool-result",
         id: toolCall.id,
@@ -1010,6 +1013,7 @@ async function afterRun(
           limits: options.limits,
           unattended: options.unattended,
           holdWrites: options.holdWrites,
+          processors: options.processors,
         },
         resume: options.resume,
       }).catch((err: unknown) =>
@@ -1668,25 +1672,32 @@ async function finalizeTrace(
       totalDurationMs: durationMs,
       tokensIn,
       tokensOut,
-      estimatedCost: estimateCost(provider.name, tokensIn, tokensOut),
+      estimatedCost: estimateCost(provider, tokensIn, tokensOut),
       completedAt: new Date(),
     })
     .where(eq(agentTraces.id, trace.id));
 }
 
 /**
- * Simple cost estimate in USD.
+ * Simple cost estimate in USD, or `null` (unknown) for a model without a rate here: each
+ * rate is the one of the provider's default model. By the model asked for, because the
+ * answer may name a dated version of it.
  */
-function estimateCost(provider: string, tokensIn: number, tokensOut: number): number {
+function estimateCost(
+  provider: Pick<LLMProviderAdapter, "name" | "defaultModel">,
+  tokensIn: number,
+  tokensOut: number
+): number | null {
+  // It runs on the operator's own machine, whatever the model.
+  if (provider.name === "ollama") return 0;
   const rates: Record<string, { in: number; out: number }> = {
-    openai: { in: 0.000_000_15, out: 0.000_000_6 }, // gpt-4o-mini
-    anthropic: { in: 0.000_004, out: 0.000_020 }, // claude-opus-5-5, the provider's default
-    deepseek: { in: 0.000_000_14, out: 0.000_000_28 },
-    ollama: { in: 0, out: 0 },
+    "openai:gpt-4o-mini": { in: 0.000_000_15, out: 0.000_000_6 },
+    "anthropic:claude-opus-5-5": { in: 0.000_004, out: 0.000_020 },
+    "deepseek:deepseek-chat": { in: 0.000_000_14, out: 0.000_000_28 },
   };
 
-  const rate = rates[provider] || rates.openai;
-  return tokensIn * rate.in + tokensOut * rate.out;
+  const rate = rates[`${provider.name}:${provider.defaultModel}`];
+  return rate ? tokensIn * rate.in + tokensOut * rate.out : null;
 }
 
 /**

@@ -6,15 +6,16 @@
 import { createHash } from "node:crypto";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { db } from "../db";
-import { agentIdentities } from "../db/schema";
+import { agentIdentities, agentProposals, agentRunResumes, agentTraces } from "../db/schema";
+import { approvalsSnapshot, saveAgentMode, saveApprovalsConfig } from "../lib/approvals";
 import { konAgentRunOptions } from "../lib/kon-setup";
 import { effectiveLimits, type RunSettings } from "../lib/run-settings";
 import { createAgent } from "../services/agent-auth";
 import { cacheIdentity, runAgent, type AgentEngineOptions } from "../services/agent-engine";
-import { rememberPausedRun, resumeRun } from "../services/agent-resume";
+import { rememberPausedRun, resumeRun, type ResumableRunOptions } from "../services/agent-resume";
 
 import { startFakeLlm, type FakeTurn } from "./helpers/fake-llm";
 import { generateTestId, isDatabaseAvailable } from "./setup";
@@ -132,24 +133,6 @@ describe("the engine's limits", () => {
     expect(llm.requests[0].max_tokens).toBe(2048);
   });
 
-  it("keeps a run's limits when it continues after a decision", async () => {
-    if (!dbAvailable) return;
-    const agentId = await newAgent();
-    const proposalId = crypto.randomUUID();
-    await rememberPausedRun({
-      proposalId,
-      agentId,
-      sessionId: crypto.randomUUID(),
-      traceId: null,
-      toolName: "kitsuden_create_record",
-      options: { limits: { maxSteps: 2 } },
-      resume: {},
-    });
-    llm = startFakeLlm([ASKS_FOR_A_TOOL]);
-    await resumeRun({ proposalId, decision: "rejected" });
-    expect(llm.requests).toHaveLength(2);
-  });
-
   it("takes only numbers as a kon's run limits", () => {
     const options = konAgentRunOptions({
       agentId: "a",
@@ -167,6 +150,161 @@ describe("the engine's limits", () => {
       "This agent uses the provider 'anthropic', which has no key on this server."
     );
     expect(llm.requests).toHaveLength(0);
+  });
+});
+
+describe("a run that continues after a decision", () => {
+  const WRITE = "kitsuden_create_record";
+  const writes = (title: string): FakeTurn => ({
+    toolCalls: [{ name: WRITE, arguments: { collection: "nowhere", data: { title } } }],
+  });
+  let before = false;
+  beforeAll(async () => {
+    if (!dbAvailable) return;
+    before = (await approvalsSnapshot()).config.enabled;
+    await saveApprovalsConfig({ enabled: true }, "agent-engine-limits");
+  });
+  afterAll(async () => {
+    if (dbAvailable) await saveApprovalsConfig({ enabled: before }, "agent-engine-limits");
+  });
+
+  it("keeps what its caller set: limits, tools and filters, each time it continues", async () => {
+    if (!dbAvailable) return;
+    const { agent } = await createAgent({
+      name: `resume-${generateTestId()}`,
+      scopes: ["mcp:connect", "mcp:read", "mcp:write"],
+    });
+    createdAgents.push(agent.id);
+    await saveAgentMode(agent.id, "propose", "agent-engine-limits");
+    const waiting = async () => {
+      const [row] = await db
+        .select()
+        .from(agentRunResumes)
+        .where(and(eq(agentRunResumes.agentId, agent.id), eq(agentRunResumes.status, "waiting")));
+      return row!;
+    };
+    const mail = "somebody@example.com";
+    const caller = {
+      allowedTools: [WRITE],
+      limits: { maxSteps: 2, maxOutputTokens: 512 },
+      processors: [{ id: "personal-data" as const, strategy: "redact" as const }],
+    };
+
+    // As a kon starts it, paused on a write.
+    llm = startFakeLlm([writes("one"), { text: `write to ${mail}` }]);
+    const paused = await runAgent(
+      konAgentRunOptions({ agentId: agent.id, message: "go", resume: { queue: "x" }, ...caller })
+    );
+    expect(paused.response).toBe("write to [email removed]");
+    llm.stop();
+    const first = await waiting();
+    expect(first.runOptions).toEqual(caller);
+
+    // It continues and is paused again, until the steps its caller gave it run out.
+    llm = startFakeLlm([writes("two")]);
+    const again = await resumeRun({ proposalId: first.proposalId, decision: "rejected" });
+    expect(again!.response).toContain("limit of 2 steps");
+    expect(llm.requests).toHaveLength(2);
+    for (const request of llm.requests) {
+      expect(request.max_tokens).toBe(512);
+      expect(request.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
+        WRITE,
+      ]);
+    }
+    llm.stop();
+    const second = await waiting();
+    expect(second.proposalId).not.toBe(first.proposalId);
+    expect(second.runOptions).toEqual(caller);
+
+    llm = startFakeLlm([{ text: `write to ${mail}` }]);
+    const last = await resumeRun({ proposalId: second.proposalId, decision: "rejected" });
+    expect(last!.response).toBe("write to [email removed]");
+  });
+
+  /** A run paused with these options, as an earlier version may have stored them. */
+  async function pausedWith(runOptions: ResumableRunOptions) {
+    const agentId = await newAgent();
+    const [proposal] = await db
+      .insert(agentProposals)
+      .values({
+        agentId,
+        channel: "mcp",
+        method: "POST",
+        path: `mcp:${WRITE}`,
+        fingerprint: generateTestId(),
+        reason: "sensitive",
+        expiresAt: new Date(Date.now() + 3_600_000),
+      })
+      .returning({ id: agentProposals.id });
+    const proposalId = proposal!.id;
+    await rememberPausedRun({
+      proposalId,
+      agentId,
+      sessionId: crypto.randomUUID(),
+      traceId: null,
+      toolName: WRITE,
+      options: {},
+      resume: {},
+    });
+    await db
+      .update(agentRunResumes)
+      .set({ runOptions })
+      .where(eq(agentRunResumes.proposalId, proposalId));
+    return proposalId;
+  }
+  const status = "kitsuden_system_status";
+  const offered = () =>
+    (llm!.requests[0].tools ?? []).map((t: { function: { name: string } }) => t.function.name);
+
+  it.each(["all", "kon:nope, all"])(
+    "with the toolset %j, which narrowed nothing when it was stored, it has its usual tools",
+    async (toolset) => {
+      if (!dbAvailable) return;
+      const proposalId = await pausedWith({ toolset });
+      llm = startFakeLlm([{ text: "done" }]);
+      expect((await resumeRun({ proposalId, decision: "rejected" }))!.response).toBe("done");
+      expect(offered()).toContain(status);
+      expect(offered().length).toBeGreaterThan(1);
+      llm.stop();
+      // What did narrow it still does.
+      const narrowed = await pausedWith({ toolset, allowedTools: [status] });
+      llm = startFakeLlm([{ text: "done" }]);
+      await resumeRun({ proposalId: narrowed, decision: "rejected" });
+      expect(offered()).toEqual([status]);
+    }
+  );
+
+  it("with a kon's toolset, only its tools", async () => {
+    if (!dbAvailable) return;
+    const proposalId = await pausedWith({ toolset: "kon:nope" });
+    llm = startFakeLlm([{ text: "done" }]);
+    await resumeRun({ proposalId, decision: "rejected" });
+    expect(offered()).toEqual([]);
+  });
+});
+
+describe("the estimated cost of a run", () => {
+  const costOf = async (settings: RunSettings | undefined, model?: string) => {
+    llm = startFakeLlm([
+      { text: "done", usage: { in: 1_000_000, out: 1_000_000 }, ...(model ? { model } : {}) },
+    ]);
+    const { traceId } = await run(await newAgent(settings));
+    llm.stop();
+    const [trace] = await db.select().from(agentTraces).where(eq(agentTraces.id, traceId));
+    expect(trace!.tokensIn).toBe(1_000_000);
+    return trace!.estimatedCost;
+  };
+
+  it("of the model the rate was written for, as before", async () => {
+    if (!dbAvailable) return;
+    expect(await costOf(undefined)).toBeCloseTo(0.75, 6);
+    // The provider names the version that answered.
+    expect(await costOf(undefined, "gpt-4o-mini-2024-07-18")).toBeCloseTo(0.75, 6);
+  });
+
+  it("of another model: none, rather than a wrong one", async () => {
+    if (!dbAvailable) return;
+    expect(await costOf({ model: "gpt-4o" })).toBeNull();
   });
 });
 

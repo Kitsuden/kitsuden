@@ -406,9 +406,10 @@ absent in an older one:
 
 `toolset: "kon:crm/sales"` gives the run those kon operations and no other tool, within the agent's own
 toolset if it has one. Only `kon:<id>` and `kon:<id>/<set>` are accepted; anything else throws,
-except a kon that is not installed, which gives no tools. The group's writing operations come with
-it. The rules are in [toolsets.md](../agents/toolsets.md#runs-inside-kitsuden). A kon declares its sets in
-`mcpToolsets`: `{ sales: ["list-deals", "move-deal"] }`.
+and so does a set the kon does not declare, if it declares any. A kon that is not installed, or a set of a
+kon that declares none, gives no tools. The group's writing operations come with it. The rules are in
+[toolsets.md](../agents/toolsets.md#runs-inside-kitsuden). A kon declares its sets in `mcpToolsets`:
+`{ sales: ["list-deals", "move-deal"] }`.
 
 ### Limits
 

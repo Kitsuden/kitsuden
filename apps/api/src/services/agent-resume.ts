@@ -24,16 +24,34 @@ import { PermanentError, queue, type QueueJob } from "../../../../packages/engin
 import { asSystem, theRequestDb } from "../../../../packages/engine/src/rls-request";
 import { db } from "../db";
 import { logger } from "../lib/logger";
+import { parseToolset } from "../lib/mcp-settings";
+
+import { readProcessors, type ProcessorConfig } from "./agent-processors";
 
 export const RESUME_QUEUE = "kitsuden-agent-resume";
 
-/** How the paused run was narrowed: what the continued run must keep. */
+/**
+ * How the paused run was narrowed: what the continued run must keep. Not its `history` nor its `context`:
+ * they are content, and are not stored here (migration 0100). It has the session's own turns.
+ */
 export interface ResumableRunOptions {
   allowedTools?: string[];
   toolset?: string;
   limits?: { maxSteps?: number; maxOutputTokens?: number };
   unattended?: boolean;
   holdWrites?: boolean;
+  /** The caller's filters; the agent's are read again. */
+  processors?: ProcessorConfig[];
+}
+
+/**
+ * A stored toolset as the continued run takes it. `all` narrowed nothing when it could be stored, and a run
+ * refuses it now: without it, a run paused before that change goes on as it was. No other fixed toolset was
+ * ever accepted, so none can be stored.
+ */
+function storedToolset(toolset: string | undefined): string | undefined {
+  const parsed = parseToolset(toolset);
+  return parsed.ok && parsed.toolset.all ? undefined : toolset;
 }
 
 export interface ResumeRequest {
@@ -63,7 +81,10 @@ const run = (query: ReturnType<typeof sql>) =>
 
 const MAX_DATA_BYTES = 4096;
 
-/** Remembers a run held on a proposal. Called by the engine for each held call of a run that asked for it. */
+/**
+ * Remembers a run held on a proposal, if the proposal exists and is that agent's. Called by the engine for each
+ * held call of a run that asked for it.
+ */
 export async function rememberPausedRun(input: {
   proposalId: string;
   agentId: string;
@@ -83,12 +104,13 @@ export async function rememberPausedRun(input: {
     ...(input.options.limits ? { limits: input.options.limits } : {}),
     ...(input.options.unattended ? { unattended: true } : {}),
     ...(input.options.holdWrites ? { holdWrites: true } : {}),
+    ...(input.options.processors?.length ? { processors: input.options.processors } : {}),
   };
   await run(sql`INSERT INTO agent_run_resumes
       (proposal_id, agent_id, session_id, trace_id, tool_name, run_options, reply_queue, reply_data)
-    VALUES (${input.proposalId}::uuid, ${input.agentId}, ${input.sessionId}, ${input.traceId}::uuid,
-            ${input.toolName}, ${JSON.stringify(options)}::jsonb, ${input.resume.queue ?? null},
-            ${data}::jsonb)
+    SELECT id, agent_id, ${input.sessionId}::text, ${input.traceId}::uuid, ${input.toolName}::text,
+           ${JSON.stringify(options)}::jsonb, ${input.resume.queue ?? null}::text, ${data}::jsonb
+      FROM agent_proposals WHERE id = ${input.proposalId}::uuid AND agent_id = ${input.agentId}
     ON CONFLICT (proposal_id) DO NOTHING`);
 }
 
@@ -162,6 +184,8 @@ export async function resumeRun(job: {
         result: job.result,
       }),
       ...options,
+      toolset: storedToolset(options.toolset),
+      processors: readProcessors(options.processors),
       // Nobody waits on this run as it happens; a person may still decide what it proposes next.
       unattended: options.unattended ?? false,
       enableMemory: false,

@@ -240,7 +240,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `SELECT name, audience, toolset, agent_id FROM chat_bots WHERE toolset IS NOT NULL;`
 - **A run that names a toolset such as `all` now fails.** `ctx.agents.run` accepts only `kon:<id>` and
   `kon:<id>/<set>`. The other fixed toolsets already threw; `all` was taken as "no restriction". A bot
-  saved with it answers with an error until its toolset is changed or emptied.
+  saved with it answers with an error until its toolset is changed or emptied. A run that was already
+  waiting for an approval with `all` continues with no restriction, as it started.
+- **A run's estimated cost is stored only when the core knows the model's rate**: that of each
+  provider's default model (`gpt-4o-mini`, `claude-opus-5-5`, `deepseek-chat`) and zero for Ollama. Any other
+  model, chosen in the agent or with `OPENAI_MODEL`, `ANTHROPIC_MODEL`, `DEEPSEEK_MODEL` or
+  `KITSUDEN_LLM_MODEL`, leaves `estimatedCost` empty; it used to get the default model's figure. Sums over
+  that column skip those runs.
 - When a run is still calling tools at its last step, its answer says so with the limit ("I
   reached this agent's limit of 5 steps without a final answer…").
 - **One kon-schema.json.** `packages/schemas/kon-schema.json` is the only source. The CLI's
@@ -294,10 +300,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A text could pass for a call waiting for approval.** In a run of the engine, a tool result that quoted
+  `KITSUDEN_E_APPROVAL_REQUIRED` and a proposal, such as a row somebody wrote, was reported as held
+  (`ok: false`, with that `pendingApproval`) and could leave the run waiting on it. The proposal is now taken
+  only from the approval itself, and a run waits only on a proposal of its own agent.
+- **A run continued after an approval lost the filters its caller had set** (`processors` in
+  `ctx.agents.run`), so its answer could go out without them. It keeps them now, like its tools and limits. A
+  run paused before the update has none stored: it continues with the agent's own filters.
 - **The customer-data guard missed two forms of a value.** One written with escapes inside JSON or TOON
-  text (a line break as `\n`, a quote as `\"`) is now found. And a redacted answer was sent back to
-  Claude with its original blocks in the next turn; it no longer is, except in a turn that also calls
-  tools, whose blocks must go back unchanged.
+  text (a line break as `\n`, a quote as `\"`) is now found, also when the same value was read before written
+  another way. And a redacted answer was sent back to Claude with its original blocks in the next turn; it
+  no longer is, except in a turn that also calls tools, whose blocks must go back unchanged.
 - **An image with kons could not be built.** `docker/install-kons.mjs` took `@kitsuden/kon-sdk`
   for a kon, and optional peers for required ones, and stopped with «missing dependencies». It now
   follows the rule of `kitsuden kon add`, and takes an optional kon that is not in the image out

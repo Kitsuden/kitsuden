@@ -605,6 +605,34 @@ describe("what is left of it", () => {
     expect(sent()).not.toContain("not stored");
   });
 
+  it("a trace to continue is not reused: the run keeps its own, marked with the person", async () => {
+    if (!dbAvailable) return;
+    const agent = await newAgent();
+    const sessionId = generateTestId();
+    const traceOf = async (id: string) =>
+      (await db.select().from(agentTraces).where(eq(agentTraces.id, id)))[0]!;
+    const own = await run(agent, null, [{ text: "ok" }], { sessionId, message: "first" });
+    const before = await traceOf(own.traceId);
+
+    const question = "question-of-the-editor";
+    const delegated = await run(agent, people.editor, [DONE], {
+      sessionId,
+      message: question,
+      traceId: own.traceId,
+    });
+    expect(delegated.traceId).not.toBe(own.traceId);
+    const marked = { metadata: { onBehalfOf: people.editor.userId } };
+    expect(await traceOf(delegated.traceId)).toMatchObject(marked);
+    expect(await traceOf(own.traceId)).toEqual(before);
+
+    // Nor does a run as the agent that is given the person's trace take the mark away.
+    await run(agent, null, [{ text: "ok" }], { sessionId, traceId: delegated.traceId });
+    expect(await traceOf(delegated.traceId)).toMatchObject(marked);
+    expect(sent()).not.toContain(question);
+    await run(agent, null, [{ text: "ok" }], { sessionId, message: "again" });
+    expect(sent()).not.toContain(question);
+  });
+
   it("no memory, no cached answer and no score, whatever the caller asked", async () => {
     if (!dbAvailable) return;
     const agent = await newAgent(SCOPES, { scoreSampleRate: 1 });

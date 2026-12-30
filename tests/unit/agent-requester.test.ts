@@ -12,6 +12,7 @@ import {
   resolveRequester,
   withoutLiveRequest,
 } from "../../apps/api/src/lib/requester";
+import { toErrorEnvelope } from "../../packages/engine/src/errors";
 import { runInRequestScope, useRequest } from "../../packages/engine/src/request-scope";
 
 const KON = "kon-chat";
@@ -32,6 +33,21 @@ afterEach(() => {
 describe("who gets a handle", () => {
   it("nobody outside a request", () => {
     expect(() => issueRequester(KON)).toThrow(NONE);
+  });
+
+  it("the refusal is the core's 401, and says why", () => {
+    let refusal: unknown;
+    try {
+      issueRequester(KON);
+    } catch (err) {
+      refusal = err;
+    }
+    const { status, envelope } = toErrorEnvelope(refusal, { isDev: false });
+    expect(status).toBe(401);
+    expect(envelope.error).toMatchObject({
+      code: "UNAUTHENTICATED",
+      message: expect.stringMatching(NONE),
+    });
   });
 
   it("nobody in a scope with a user but no mark", () => {

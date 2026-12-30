@@ -91,8 +91,12 @@ open, and **no kon operations**. Two settings add them:
   run without asking anyone, unless [human approval](approvals.md) holds them: it is off by default, and an
   agent in `inherit` is only held at sensitive operations. Look at what is in a group before giving it.
 - Only `kon:<id>` and `kon:<id>/<set>` are accepted, comma-separated. Any other (`all`, `read`,
-  `kons`, a set that an installed kon does not declare) is refused with a `422` when saved in the agent,
-  and **throws** when a run passes it. That includes `all`, which before meant no restriction there.
+  `kons`) is refused with a `422` when saved in the agent, and **throws** when a run passes it. That
+  includes `all`, which before meant no restriction there; a run paused with it before the update
+  continues with no restriction.
+- **A set is only checked against a kon that declares sets.** There, one it does not declare is refused in
+  the same way. A kon without `mcpToolsets` has nothing to check it against: `kon:<id>/<set>` is accepted
+  and gives no kon operations.
 - **A kon that is not installed is not refused**, neither when saved nor in a run: `kon:nope` just gives no
   kon operations. A run that names only that has no tools at all. The server's log warns when an
   agent's own toolset gives a run nothing; check the spelling if an agent does not find its tools.
