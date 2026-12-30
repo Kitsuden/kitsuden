@@ -37,6 +37,8 @@ from here is reference.
 
 ## 4. Agents and approvals
 
+- [Agents acting for the person who asks](agents/on-behalf.md): that person's rows, within
+  the agent's own scopes
 - [Human approval](agents/approvals.md), and being told when a proposal is
   resolved (SSE or signed webhook)
 - [Typed clients](agents/clients.md) (TypeScript, Python, MCP)

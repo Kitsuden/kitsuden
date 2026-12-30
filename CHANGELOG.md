@@ -16,6 +16,34 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Agents run by Kitsuden can use the kons' operations.** A run of the engine (`ctx.agents.run`, an
+  action of type `agent`, the playground) gets the operations of the toolset it names, or of the one
+  in its agent's run settings: `kon:<id>` or `kon:<id>/<set>`, through the same authorization, quota,
+  approval and wrapping as over MCP. With both, only what is in both; with neither, none, as before.
+  Results over 100,000 characters are cut with a note. See "Changed" before updating
+  ([docs/agents/toolsets.md](docs/agents/toolsets.md#runs-inside-kitsuden)).
+- **Agents acting for the person who asks.** With `ctx.agents.requester()` and `asRequester`, a run
+  reads that person's rows, with the operations allowed to both the agent and the person. It needs
+  the new scope `user:on-behalf`, which `admin` and wildcards do not give, and works only with `GET`
+  operations their kon marks `delegable: true`. The agent's denials keep winning, on dataset rows
+  too. Traces and audit keep which tools ran and for whom, not what was read. No operation is
+  delegable until its kon says so
+  ([docs/agents/on-behalf.md](docs/agents/on-behalf.md)).
+- **Model and limits per agent.** Agents → (an agent) → Limits & approval → Runs, or
+  `GET`/`PUT /api/v1/agents/:id/run-settings`: steps, answer length, temperature, provider, model and
+  kon tools. They are versioned and restored with the agent. `AGENT_MAX_STEPS` (25) and
+  `AGENT_MAX_OUTPUT_TOKENS` (16000) are the server's caps; a kon can lower them for one run with
+  `limits`. An agent without settings keeps the values there were: 5 steps, 2048 tokens, 0.7
+  ([docs/agents/permissions.md](docs/agents/permissions.md#run-settings)).
+- **Runs that return validated data.** `output: { name, schema }` in `ctx.agents.run`: after using its
+  tools, the agent answers as JSON for a Zod schema, with up to 3 attempts, and the kon gets `data`,
+  or `outputError` or `blocked` with the reason
+  ([docs/kons/README.md](docs/kons/README.md#an-answer-as-data-output)).
+- **`ctx.agents.supports`** tells a kon which of these the core has. A kon that uses `asRequester`
+  must check it: an older core ignores the field and runs as the agent.
+- Migrations `0105_agent_run_settings.sql` (the `run_settings` column, part of each version) and
+  `0106_acting_agent_dataset_denials.sql` (a policy on `data_entries` for runs on behalf of a person;
+  it changes nothing for anybody else).
 - **More kons install from the panel, and the catalog says which.** Kons → Catalog shows each
   kon's name, category and maturity, filters by them, and tells before any download whether it
   installs here, waits for a restart or needs npm packages the image lacks. A kon that claims names
@@ -196,6 +224,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A kon-assistant bot that already has a tool group starts using it.** Until now the engine did not
+  find the kons' operations, so a team or channel bot with a `toolset` answered without
+  tools. After this update it reads for real, **with its agent's permissions, whoever asks**. Before
+  updating, review which bots have one and what their agents may do:
+  `SELECT name, audience, toolset, agent_id FROM chat_bots WHERE toolset IS NOT NULL;`
+- **A run that names a toolset such as `all` now fails.** `ctx.agents.run` accepts only `kon:<id>` and
+  `kon:<id>/<set>`. The other fixed toolsets already threw; `all` was taken as "no restriction". A bot
+  saved with it answers with an error until its toolset is changed or emptied.
+- When a run uses all its steps, its answer says so with the limit ("I reached this agent's limit of 5
+  steps without a final answer…").
 - **One kon-schema.json.** `packages/schemas/kon-schema.json` is the only source. The CLI's
   kons-repo template carried a copy two releases old (no `http`, `queues`, `events`, `contracts`,
   `formerIds` or `admin.team`); it is now a byte copy, watched by
@@ -247,6 +285,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The customer-data guard missed two forms of a value.** One written with escapes inside JSON or TOON
+  text (a line break as `\n`, a quote as `\"`) is now found. And a redacted answer was sent back to
+  Claude with its original blocks in the next turn; it no longer is, except in a turn that also calls
+  tools, whose blocks must go back unchanged.
 - **An image with kons could not be built.** `docker/install-kons.mjs` took `@kitsuden/kon-sdk`
   for a kon, and optional peers for required ones, and stopped with «missing dependencies». It now
   follows the rule of `kitsuden kon add`, and takes an optional kon that is not in the image out

@@ -1970,7 +1970,7 @@ const en = {
     createNewAgent: "New agent",
     access: "Access",
     modelStoredOnly:
-      "For now this is only stored with the agent: runs use the model set on the server (KITSUDEN_LLM_MODEL, or the provider default).",
+      "Only a note kept with the agent. The model its runs use is set in Limits & approval → Runs; without one, it is the server's.",
     accessReadOnly: "Read only",
     accessReadAndEdit: "Read and edit data",
     accessConnectOnly: "Connect only (no tools)",
@@ -2682,6 +2682,36 @@ const en = {
     saved: "MCP settings saved",
     errorLoading: "Could not load the MCP settings",
     errorSaving: "Could not save the MCP settings",
+  },
+  agentRunSettings: {
+    title: "Runs",
+    help: "Model and limits of the runs Kitsuden makes for this agent (kons, automations, the playground). Its own MCP and API sessions do not use them. Empty = the default.",
+    steps: "Steps per run",
+    stepsHelp:
+      "Model turns, 1 to 50. In use: {value}. Server cap: {cap}. A run that uses them all stops without an answer.",
+    length: "Answer length (tokens)",
+    lengthHelp: "256 to 32000 per model answer. In use: {value}. Server cap: {cap}.",
+    temperature: "Temperature",
+    temperatureHelp: "0 to 2. In use: {value}.",
+    default: "Default",
+    provider: "Provider",
+    providerServer: "The server's",
+    providerHelp: "Only the ones configured on this server.",
+    providerWithoutKey:
+      "{provider} has no key on this server: this agent's runs fail until it has one or you choose another provider.",
+    model: "Model",
+    modelDefault: "The provider's default",
+    modelHelp: "The exact name the provider uses. It is not checked until a run.",
+    toolset: "Kon tools",
+    toolsetNone: "None",
+    toolsetHelp:
+      "kon:<id> or kon:<id>/<set>, comma-separated. Its runs get these operations as well, if its permissions allow them. The MCP toolset does not apply here.",
+    anthropic:
+      "With Anthropic, an answer length below 16,000 does not shorten answers (its reasoning shares that budget), and the temperature is not sent.",
+    save: "Save run settings",
+    saved: "Run settings saved",
+    errorLoading: "Could not load the run settings",
+    errorSaving: "Could not save the run settings",
   },
   activity: {
     unknown: "Agent activity",

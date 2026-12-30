@@ -44,6 +44,15 @@ class SaveQuotasBody(TypedDict, total=False):
     budgetUnitsPerDay: Optional[int]
 
 
+class SaveRunSettingsBody(TypedDict, total=False):
+    maxSteps: Optional[int]
+    maxOutputTokens: Optional[int]
+    temperature: Optional[float]
+    provider: Optional[Literal["openai", "anthropic", "deepseek", "ollama"]]
+    model: Optional[str]
+    toolset: Optional[str]
+
+
 class SaveScopesBody(TypedDict):
     scopes: List[str]
 
@@ -63,6 +72,7 @@ ListKeysResult = Dict[str, Any]
 PermissionCatalogResult = Dict[str, Any]
 ReadMcpSettingsResult = Dict[str, Any]
 ReadQuotasResult = Dict[str, Any]
+ReadRunSettingsResult = Dict[str, Any]
 ReadSignerResult = Dict[str, Any]
 RestoreAgentVersionResult = Dict[str, Any]
 RevokeKeyResult = Dict[str, Any]
@@ -70,6 +80,7 @@ RotateKeyResult = Dict[str, Any]
 SaveMcpSettingsResult = Dict[str, Any]
 SaveQuotasResult = Dict[str, Any]
 SaveRequireDpopResult = Dict[str, Any]
+SaveRunSettingsResult = Dict[str, Any]
 SaveScopesResult = Dict[str, Any]
 SaveSignerResult = Dict[str, Any]
 
@@ -263,6 +274,23 @@ OPERATIONS: Dict[str, OperationInfo] = {
         mcp_tool=None,
         errors=("KITSUDEN_E_VALIDATION", "KITSUDEN_E_BAD_REQUEST", "KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_UNAUTHENTICATED", "KITSUDEN_E_FORBIDDEN", "KITSUDEN_E_RATE_LIMITED", "KITSUDEN_E_INTERNAL"),
     ),
+    "read-run-settings": OperationInfo(
+        kon="kon-agents",
+        id="read-run-settings",
+        operation_id="agents.read-run-settings",
+        method="GET",
+        path="/v1/agents/{id}/run-settings",
+        path_params=("id",),
+        query_params=(),
+        body=None,
+        responses={200: "json"},
+        idempotent=True,
+        read_only=True,
+        sensitive=False,
+        scope="kon:agents:read-run-settings",
+        mcp_tool=None,
+        errors=("KITSUDEN_E_VALIDATION", "KITSUDEN_E_BAD_REQUEST", "KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_UNAUTHENTICATED", "KITSUDEN_E_FORBIDDEN", "KITSUDEN_E_RATE_LIMITED", "KITSUDEN_E_INTERNAL"),
+    ),
     "read-signer": OperationInfo(
         kon="kon-agents",
         id="read-signer",
@@ -379,6 +407,23 @@ OPERATIONS: Dict[str, OperationInfo] = {
         read_only=False,
         sensitive=False,
         scope="kon:agents:save-require-dpop",
+        mcp_tool=None,
+        errors=("KITSUDEN_E_VALIDATION", "KITSUDEN_E_BAD_REQUEST", "KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_UNAUTHENTICATED", "KITSUDEN_E_FORBIDDEN", "KITSUDEN_E_IDEMPOTENCY_KEY_REUSED", "KITSUDEN_E_RATE_LIMITED", "KITSUDEN_E_INTERNAL"),
+    ),
+    "save-run-settings": OperationInfo(
+        kon="kon-agents",
+        id="save-run-settings",
+        operation_id="agents.save-run-settings",
+        method="PUT",
+        path="/v1/agents/{id}/run-settings",
+        path_params=("id",),
+        query_params=(),
+        body="json",
+        responses={200: "json"},
+        idempotent=True,
+        read_only=False,
+        sensitive=False,
+        scope="kon:agents:save-run-settings",
         mcp_tool=None,
         errors=("KITSUDEN_E_VALIDATION", "KITSUDEN_E_BAD_REQUEST", "KITSUDEN_E_NOT_FOUND", "KITSUDEN_E_UNAUTHENTICATED", "KITSUDEN_E_FORBIDDEN", "KITSUDEN_E_IDEMPOTENCY_KEY_REUSED", "KITSUDEN_E_RATE_LIMITED", "KITSUDEN_E_INTERNAL"),
     ),
@@ -555,6 +600,17 @@ class AgentsApi(KonApi):
         """
         return self._call(OPERATIONS["read-quotas"], {"id": id}, None, request_options)
 
+    def read_run_settings(self, *, id: Union[str, int], request_options: Optional[RequestOptions] = None) -> Outcome[ReadRunSettingsResult]:
+        """An agent's run settings
+
+        Model and limits of the agent's runs: what is set (settings), what a run gets after the server caps (effective), the caps (AGENT_MAX_STEPS, AGENT_MAX_OUTPUT_TOKENS) and the configured providers.
+
+        REST: `GET /api/v1/agents/{id}/run-settings` · scope `kon:agents:read-run-settings`
+        idempotent (safe to retry)
+        Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
+        """
+        return self._call(OPERATIONS["read-run-settings"], {"id": id}, None, request_options)
+
     def read_signer(self, *, id: Union[str, int], request_options: Optional[RequestOptions] = None) -> Outcome[ReadSignerResult]:
         """An agent's human signer
 
@@ -631,6 +687,17 @@ class AgentsApi(KonApi):
         Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
         """
         return self._call(OPERATIONS["save-require-dpop"], {"id": id}, body, request_options)
+
+    def save_run_settings(self, *, id: Union[str, int], body: SaveRunSettingsBody, request_options: Optional[RequestOptions] = None) -> Outcome[SaveRunSettingsResult]:
+        """Change an agent's run settings
+
+        { maxSteps (1-50), maxOutputTokens (256-32000), temperature (0-2), provider, model, toolset (kon:<id> or kon:<id>/<set>, comma-separated) }. Only the fields sent change; null removes one. A provider that is not configured is refused. Audited and versioned.
+
+        REST: `PUT /api/v1/agents/{id}/run-settings` · scope `kon:agents:save-run-settings`
+        idempotent (safe to retry)
+        Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
+        """
+        return self._call(OPERATIONS["save-run-settings"], {"id": id}, body, request_options)
 
     def save_scopes(self, *, id: Union[str, int], body: SaveScopesBody, request_options: Optional[RequestOptions] = None) -> Outcome[SaveScopesResult]:
         """Replace an agent's scopes
@@ -791,6 +858,17 @@ class AsyncAgentsApi(AsyncKonApi):
         """
         return await self._call(OPERATIONS["read-quotas"], {"id": id}, None, request_options)
 
+    async def read_run_settings(self, *, id: Union[str, int], request_options: Optional[RequestOptions] = None) -> Outcome[ReadRunSettingsResult]:
+        """An agent's run settings
+
+        Model and limits of the agent's runs: what is set (settings), what a run gets after the server caps (effective), the caps (AGENT_MAX_STEPS, AGENT_MAX_OUTPUT_TOKENS) and the configured providers.
+
+        REST: `GET /api/v1/agents/{id}/run-settings` · scope `kon:agents:read-run-settings`
+        idempotent (safe to retry)
+        Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
+        """
+        return await self._call(OPERATIONS["read-run-settings"], {"id": id}, None, request_options)
+
     async def read_signer(self, *, id: Union[str, int], request_options: Optional[RequestOptions] = None) -> Outcome[ReadSignerResult]:
         """An agent's human signer
 
@@ -867,6 +945,17 @@ class AsyncAgentsApi(AsyncKonApi):
         Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
         """
         return await self._call(OPERATIONS["save-require-dpop"], {"id": id}, body, request_options)
+
+    async def save_run_settings(self, *, id: Union[str, int], body: SaveRunSettingsBody, request_options: Optional[RequestOptions] = None) -> Outcome[SaveRunSettingsResult]:
+        """Change an agent's run settings
+
+        { maxSteps (1-50), maxOutputTokens (256-32000), temperature (0-2), provider, model, toolset (kon:<id> or kon:<id>/<set>, comma-separated) }. Only the fields sent change; null removes one. A provider that is not configured is refused. Audited and versioned.
+
+        REST: `PUT /api/v1/agents/{id}/run-settings` · scope `kon:agents:save-run-settings`
+        idempotent (safe to retry)
+        Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
+        """
+        return await self._call(OPERATIONS["save-run-settings"], {"id": id}, body, request_options)
 
     async def save_scopes(self, *, id: Union[str, int], body: SaveScopesBody, request_options: Optional[RequestOptions] = None) -> Outcome[SaveScopesResult]:
         """Replace an agent's scopes

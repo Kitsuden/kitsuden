@@ -15,16 +15,17 @@ Admin panel → Agents → (agent) → Quotas → MCP settings → Default tools
 PUT /api/v1/agents/:id/mcp-settings   { "toolset": "data" }    (null or "all" = no restriction)
 ```
 
-| Toolset    | Tools                                                                                                 |
-| ---------- | ----------------------------------------------------------------------------------------------------- |
-| `all`      | no restriction, and always the direct list (see discovery mode below)                                 |
-| `read`     | read-only: core tools with `mcp:read`, kon `GET` operations                                           |
-| `data`     | core dataset/collection tools: list, describe, query, create/update/delete/insert record              |
-| `core`     | every core `kitsuden_*` tool                                                                          |
-| `actions`  | engine actions (`kitsuden_define_action`)                                                             |
-| `kons`     | every kon SDK operation                                                                               |
-| `kon:<id>` | the operations of one kon (`kon:blog`, `kon:crm`…)                                                    |
-| `external` | approved tools of external MCP servers (`ext_*`, [external-mcp.md](external-mcp.md)); never in `read` |
+| Toolset          | Tools                                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------- |
+| `all`            | no restriction, and always the direct list (see discovery mode below)                                 |
+| `read`           | read-only: core tools with `mcp:read`, kon `GET` operations                                           |
+| `data`           | core dataset/collection tools: list, describe, query, create/update/delete/insert record              |
+| `core`           | every core `kitsuden_*` tool                                                                          |
+| `actions`        | engine actions (`kitsuden_define_action`)                                                             |
+| `kons`           | every kon SDK operation                                                                               |
+| `kon:<id>`       | the operations of one kon (`kon:blog`, `kon:crm`…)                                                    |
+| `kon:<id>/<set>` | a group of operations the kon declares (`mcpToolsets` in its definition): `kon:crm/sales`             |
+| `external`       | approved tools of external MCP servers (`ext_*`, [external-mcp.md](external-mcp.md)); never in `read` |
 
 Comma-separated values are a **union**. `kitsuden_proposal_status` is in every
 toolset (it only reads the agent's own proposals). An unknown name is a `400`
@@ -66,6 +67,39 @@ and their size.
 
 The saving of discovery mode and of the smaller results, measured before and after
 on the same install, is in [benchmarks.md §4](benchmarks.md#4-agent-context-tokens-per-call).
+
+### Runs inside Kitsuden
+
+A run of the engine (a kon's `ctx.agents.run`, an action of type `agent`, the playground) is not an
+MCP session, and the MCP toolset (`mcp-settings`, `?toolset=`) does not apply to it. Without a
+toolset of its own it gets the core's tools, the tool actions and the external tools its scopes
+open, and **no kon operations**. Two settings add them:
+
+- the run's `toolset`, which the kon passes;
+- the agent's, in its run settings (panel: Agents → (agent) → Limits & approval → Runs →
+  _Kon tools_; `PUT /api/v1/agents/:id/run-settings`, see
+  [permissions.md](permissions.md#run-settings)).
+
+| Set on         | The run gets                                          |
+| -------------- | ----------------------------------------------------- |
+| neither        | its usual tools and no kon operations                 |
+| the agent only | its usual tools **and** the operations of the toolset |
+| the run only   | only the tools of the toolset                         |
+| both           | only what is in **both**                              |
+
+- Only `kon:<id>` and `kon:<id>/<set>` are accepted, comma-separated. Any other (`all`, `read`,
+  `kons`, a set its kon does not declare) is refused with a `422` when saved in the agent, and
+  **throws** when a run passes it. That includes `all`, which before meant no restriction there.
+- An agent's saved toolset can stop resolving: its kon was removed, or no longer declares the set. Its
+  runs then get no kon operations, and the server's log warns. In the second case saving any other
+  run setting is refused too, until the toolset is corrected or removed.
+- As over MCP, a toolset never grants anything: `allowedTools`, the scopes, the quota, human approval and
+  the wrapper for untrusted content are applied by the same code. An operation the run was not offered
+  is refused even if the model asks for it.
+- A result of a kon operation over 100,000 characters is cut, with a note asking the model to filter or
+  to read page by page. It is a fixed limit: `MCP_RESULT_MAX_CHARS` does not change it.
+
+A run on behalf of the person who asks gets fewer: see [on-behalf.md](on-behalf.md).
 
 ### Smaller results
 
@@ -131,5 +165,6 @@ _Tokens saved by the auto format_).
 (discovery mode, result cap, `fields`), `lib/format-measure.ts`
 (the per-call measurement, no database), `lib/format-savings.ts` (the daily
 aggregate), `routes/mcp.ts` (wiring) and `routes/agent-permissions.ts`
-(`/mcp-settings`, `formatSavings`). Panel: `AgentMcpSettings.svelte`,
-`AgentQuotas.svelte`.
+(`/mcp-settings`, `/run-settings`, `formatSavings`). In the engine:
+`lib/engine-toolsets.ts`, `services/agent-narrowing.ts` and `services/agent-tools.ts`.
+Panel: `AgentMcpSettings.svelte`, `AgentRunSettings.svelte`, `AgentQuotas.svelte`.

@@ -224,6 +224,7 @@ That is all. The loader mounts `kon` like any other kon, and:
 | `idempotent` | no | Whether repeating the same request leaves the same state. Default: HTTP semantics (`GET`/`PUT`/`DELETE` yes, `POST`/`PATCH` no). Non-idempotent MCP tools get an optional `idempotency_key` argument. |
 | `upstream` | no | The outside service the handler calls before it answers, by a short name (`vlkr`, `stripe`, `discord`), or by its role when the site picks the provider (`payment-provider`). Only a call made while answering: a queued job does not count, and neither do the services the core provides (storage, the LLM, embeddings). Adds `KITSUDEN_E_BAD_GATEWAY` (502) to its errors, is published as `x-kitsuden-operation.upstream`, and contract fuzzing leaves the operation out (CI has none of those services). |
 | `cost` | no | Budget units one call spends from the agent's `budget_units_per_day` (integer ≥ 0, default 1). See [Agent permissions, keys and quotas](../agents/permissions.md). |
+| `delegable` | no | An agent may run it on behalf of the person who asks. Default: `false`. Only on a `GET` with `permission` and without `permission.resourceScope`; any other is refused when it is defined. Read [Delegable operations](#delegable-operations) before marking one. |
 | `errors` | no | Extra error codes it can return, from the `KITSUDEN_E_*` catalogue (`@kitsuden/shared`, `docs/install/errors-and-retries.md`). Validation, authentication, permission and internal errors are added automatically. |
 | `mcp` | no | Exposed by default. `{ exclude: "reason" }` to keep it out of MCP — the reason is mandatory (e.g. "multipart file upload", "returns image bytes"). |
 | `before` | no | Hono middleware that runs after authentication and before permission/validation (e.g. `bodyLimit` on an upload). An escape hatch. |
@@ -287,6 +288,24 @@ override it per operation in the panel (**Approvals → Settings**), and nothing
 is held back until an admin turns human approval on (globally, or for one agent
 with "propose only"). The key an admin overrides is the operation's fine scope,
 `kon:<kon>:<operation>`. See [Human approval](../agents/approvals.md).
+
+### Delegable operations
+
+`delegable: true` lets an agent run the operation **on behalf of the person who asks**: your handler
+sees that person as `user`, and row security gives their rows. It is your word that this is safe,
+because the core can check the declaration but not the handler. Before marking one, check that the
+handler, and everything it calls:
+
+- returns no row it read with `ctx.db.asSystem()` (or `ctx.db.background`): that read skips the
+  person's row security;
+- dispatches no job: a job keeps only the person, and loses what the agent has denied;
+- writes nothing;
+- does not rely on finding an agent: `c.get("agent")` is empty and `user.role` is the person's. What
+  tells it is `c.get("actingAgent")`, and `app.acting_agent_id` in SQL;
+- logs no content: what your kon logs stays in the log.
+
+The whole of it, with what the agent and the person each need, is in
+[Agents acting for the person who asks](../agents/on-behalf.md).
 
 ### Streaming operations (`output.flow`)
 
@@ -365,6 +384,95 @@ Tool names are `<kon>__<operation>` (e.g. `blog__create-post`). Arguments:
 `allowedTools` list and the operation permission). A failed call returns the
 same `application/problem+json` body as REST in `structuredContent`
 (`code`, `retryable`, `hint`…).
+
+---
+
+## Running an agent from a kon
+
+`ctx.agents.run({ agentId, message, … })` runs a message through one of the core's agents, with its
+model, scopes, tools, approvals and traces, and returns its `response`. A kon can narrow what that agent
+may do and never widen it. `ctx.agents` is absent in a host without an engine.
+
+A core ignores the options it does not know. `ctx.agents.supports` says which of these it has, and is
+absent in an older one:
+
+| Option        | `supports`    | Without it                                                  |
+| ------------- | ------------- | ----------------------------------------------------------- |
+| `toolset`     | `konTools`    | the run finds no kon operations                             |
+| `asRequester` | `asRequester` | **it runs as the agent**: check it and refuse               |
+| `output`      | `output`      | `response` is text, and `data` and `outputError` never come |
+
+### Tools
+
+`toolset: "kon:crm/sales"` gives the run those kon operations and no other tool, within the agent's own
+toolset if it has one. Only `kon:<id>` and `kon:<id>/<set>` are accepted; anything else throws. The rules
+are in [toolsets.md](../agents/toolsets.md#runs-inside-kitsuden). A kon declares its sets in
+`mcpToolsets`: `{ sales: ["list-deals", "move-deal"] }`.
+
+### Limits
+
+The model, the steps and the length of the answers are the agent's
+([run settings](../agents/permissions.md#run-settings)). `limits: { maxSteps, maxOutputTokens }` lowers
+them for one run; a higher value changes nothing.
+
+### On behalf of the person who asks
+
+```ts
+if (!ctx.agents?.supports?.asRequester || !ctx.agents.requester) {
+  throw AppError.conflict("This Kitsuden cannot run agents on behalf of a person");
+}
+const asRequester = ctx.agents.requester(); // in the handler, before returning or opening a stream
+// …within 15 minutes, also from a stream or `ctx.db.background`:
+await ctx.agents.run({ agentId, message, history, toolset: "kon:crm/sales", asRequester });
+```
+
+The run then uses only [delegable operations](#delegable-operations), on that person's rows. The handle
+is for your kon only and cannot be copied or stored. `asRequester: undefined` throws, so that a lost
+handle never turns into a run as the agent. What the run needs, what it cannot do and what is kept of
+it: [on-behalf.md](../agents/on-behalf.md).
+
+### An answer as data (`output`)
+
+```ts
+import { z } from "@kitsuden/kon-sdk/zod";
+
+const result = await ctx.agents.run({
+  agentId,
+  message: "Which clauses of this contract are a risk?",
+  context: contractText,
+  output: {
+    name: "clause-risks",
+    schema: z.object({
+      risks: z.array(z.object({ clause: z.string(), level: z.enum(["low", "high"]) })),
+    }),
+  },
+});
+if (result.blocked) {
+  // a filter stopped the message or withheld the answer, or the token limit stopped the run
+} else if (result.outputError) {
+  // no valid answer: `response` is the last text there was
+} else {
+  use(result.data); // validated by the schema
+}
+```
+
+The agent works as always, tools included. When it has its answer, the model is asked to write it as JSON
+for the schema, up to **3 times**, each time with the reason the last one failed. All of it counts in
+`tokensIn` and `tokensOut`, and towards the `token-limit` filter.
+
+- `data` is there only when the schema accepted it. `outputError` says why it is not: no attempt was
+  valid, the steps or the tokens ran out, or the model declined. It may quote the answer: treat it as
+  content, and do not log it. A run stopped by its token limit has both `blocked` and `outputError`.
+- `response` is the JSON behind `data`.
+- `name`: 1 to 64 lowercase letters, digits or hyphens. `schema`: a Zod 4 schema of at most 32 KB as JSON
+  Schema. A name or schema that is not valid makes `run` throw before the model is asked.
+- **Dates are strings.** `z.date()` has no JSON Schema and is refused. Take an ISO string and turn it into a
+  date: `z.string().datetime().transform((s) => new Date(s))`. If the agent has the `personal-data`
+  filter, prefer the full form with the time: it takes a bare `2026-12-30` for a phone number.
+- **The agent's filters read the texts and the keys of the object, not its numbers**: a phone number in a
+  numeric field is not found. Ask for such values as strings.
+- `onEvent` gets the tool events and no `text-delta`. The answer cache is not used.
+- It cannot be combined with `resume`: `run` throws.
 
 ---
 

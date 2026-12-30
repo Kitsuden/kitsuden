@@ -10,6 +10,8 @@ import type {
   AgentQuotas,
   AgentQuotaLimits,
   AgentMcpSettings,
+  AgentRunSettings,
+  RunSettingsChange,
   UntrustedWrap,
   AgentSponsor,
   Agent,
@@ -321,6 +323,23 @@ export function setAgentMcpSettings(
   return fetchJson<AgentMcpSettings>(`${API_BASE}/agents/${agentId}/mcp-settings`, {
     method: "PUT",
     ...json(settings),
+  });
+}
+
+// ============== Run settings (model and limits of its runs) ==============
+
+export function getAgentRunSettings(agentId: string): Promise<AgentRunSettings> {
+  return fetchJson<AgentRunSettings>(`${API_BASE}/agents/${agentId}/run-settings`);
+}
+
+/** Changes only the fields given; `null` removes one (the API validates them: 422 with the reason). */
+export function setAgentRunSettings(
+  agentId: string,
+  changes: RunSettingsChange
+): Promise<AgentRunSettings> {
+  return fetchJson<AgentRunSettings>(`${API_BASE}/agents/${agentId}/run-settings`, {
+    method: "PUT",
+    ...json(changes),
   });
 }
 

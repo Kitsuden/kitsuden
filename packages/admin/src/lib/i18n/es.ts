@@ -1982,7 +1982,7 @@ const es = {
     createNewAgent: "Nuevo agente",
     access: "Acceso",
     modelStoredOnly:
-      "Por ahora solo se guarda con el agente: al ejecutarlo se usa el modelo configurado en el servidor (KITSUDEN_LLM_MODEL o el del proveedor).",
+      "Solo una nota que se guarda con el agente. El modelo que usan sus ejecuciones se pone en Límites y aprobación → Ejecuciones; sin él, es el del servidor.",
     accessReadOnly: "Solo lectura",
     accessReadAndEdit: "Leer y editar datos",
     accessConnectOnly: "Solo conectar (sin herramientas)",
@@ -2699,6 +2699,37 @@ const es = {
     saved: "Ajustes MCP guardados",
     errorLoading: "No se pudieron cargar los ajustes MCP",
     errorSaving: "No se pudieron guardar los ajustes MCP",
+  },
+  agentRunSettings: {
+    title: "Ejecuciones",
+    help: "Modelo y límites de las ejecuciones que Kitsuden hace con este agente (kons, automatizaciones, el playground). Sus propias sesiones por MCP y por la API no los usan. Vacío = el valor por defecto.",
+    steps: "Pasos por ejecución",
+    stepsHelp:
+      "Turnos del modelo, de 1 a 50. En uso: {value}. Tope del servidor: {cap}. Una ejecución que los agota se detiene sin respuesta.",
+    length: "Largo de la respuesta (tokens)",
+    lengthHelp:
+      "De 256 a 32000 por respuesta del modelo. En uso: {value}. Tope del servidor: {cap}.",
+    temperature: "Temperatura",
+    temperatureHelp: "De 0 a 2. En uso: {value}.",
+    default: "Por defecto",
+    provider: "Proveedor",
+    providerServer: "El del servidor",
+    providerHelp: "Solo los configurados en este servidor.",
+    providerWithoutKey:
+      "{provider} no tiene clave en este servidor: las ejecuciones de este agente fallan hasta que la tenga o elijas otro proveedor.",
+    model: "Modelo",
+    modelDefault: "El del proveedor",
+    modelHelp: "El nombre exacto que usa el proveedor. No se comprueba hasta que se ejecuta.",
+    toolset: "Herramientas de kons",
+    toolsetNone: "Ninguna",
+    toolsetHelp:
+      "kon:<id> o kon:<id>/<grupo>, separados por comas. Sus ejecuciones reciben además estas operaciones, si sus permisos lo permiten. El grupo de herramientas de MCP no se aplica aquí.",
+    anthropic:
+      "Con Anthropic, un largo menor de 16.000 no acorta las respuestas (el razonamiento comparte ese presupuesto) y la temperatura no se envía.",
+    save: "Guardar los ajustes de ejecución",
+    saved: "Ajustes de ejecución guardados",
+    errorLoading: "No se pudieron cargar los ajustes de ejecución",
+    errorSaving: "No se pudieron guardar los ajustes de ejecución",
   },
   activity: {
     unknown: "Actividad de un agente",
