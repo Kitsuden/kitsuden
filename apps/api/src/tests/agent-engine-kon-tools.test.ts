@@ -52,7 +52,7 @@ import {
   type AgentToolContext,
 } from "../services/agent-tools";
 
-import { startFakeLlm } from "./helpers/fake-llm";
+import { startFakeLlm, type FakeTurn } from "./helpers/fake-llm";
 import { generateTestId, isDatabaseAvailable } from "./setup";
 
 const KON = "kon-qa-engine";
@@ -469,6 +469,7 @@ describe("what a kon is told", () => {
     expect(bound({ agents }).agents!.supports).toEqual({
       konTools: true,
       asRequester: true,
+      output: true,
     });
     expect(bound({}).agents).toBeUndefined();
   });
@@ -820,8 +821,14 @@ describe("customer data read through a kon operation", () => {
   });
 
   /** What a provider that is not on this machine receives after the tool ran. */
-  async function sentToProvider(tool: string, args: Record<string, unknown>, mcp?: object) {
-    llm = startFakeLlm([{ toolCalls: [{ name: tool, arguments: args }] }, { text: "done" }]);
+  async function sentToProvider(
+    tool: string,
+    args: Record<string, unknown>,
+    mcp?: object,
+    after: FakeTurn[] = [{ text: "done" }],
+    options: Partial<AgentEngineOptions> = {}
+  ) {
+    llm = startFakeLlm([{ toolCalls: [{ name: tool, arguments: args }] }, ...after]);
     const { url } = llm;
     const host = "http://llm.fake-provider.test";
     process.env.OPENAI_BASE_URL = host;
@@ -829,9 +836,9 @@ describe("customer data read through a kon operation", () => {
       const to = input instanceof Request ? input.url : String(input);
       return realFetch(to.startsWith(host) ? to.replace(host, url) : (input as never), init);
     }) as typeof fetch;
-    const result = await run(await newAgent({ mcp }), { toolset: "kon:qa-people" });
+    const result = await run(await newAgent({ mcp }), { toolset: "kon:qa-people", ...options });
     expect(result.toolCalls![0]!.ok).toBe(true);
-    expect(llm.requests).toHaveLength(2);
+    expect(llm.requests).toHaveLength(1 + after.length);
     return { sent: lastToolResult(), read: result.toolCalls![0]!.result };
   }
 
@@ -887,5 +894,25 @@ describe("customer data read through a kon operation", () => {
     expect(got).toContain("[Result cut");
     expect(sent).toContain("[Result cut");
     expect(sent).not.toContain("straddling");
+  });
+
+  it("also in the calls that give the answer its shape, and in their retries", async () => {
+    if (!dbAvailable) return;
+    const schema = z.object({ mails: z.array(z.string()) });
+    await sentToProvider(
+      PEOPLE,
+      { n: 12 },
+      undefined,
+      [
+        { text: "It is person.3@example.com" },
+        { text: '{"mails":"person.4@example.com"}' },
+        { text: '{"mails":["person.5@example.com"]}' },
+      ],
+      { output: { name: "mails", schema } }
+    );
+    for (const request of llm!.requests.slice(1)) {
+      expect(JSON.stringify(request)).not.toMatch(/person\.\d/);
+    }
+    expect(JSON.stringify(llm!.requests.at(-1)).split(REDACTED)).toHaveLength(15);
   });
 });

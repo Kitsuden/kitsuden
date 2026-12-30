@@ -158,6 +158,7 @@ export function konAgentRunOptions(options: KonAgentRun, konId?: string) {
     resume,
     processors,
     asRequester,
+    output,
   } = options ?? ({} as KonAgentRun);
   const delegated = "asRequester" in (options ?? {});
   if (delegated && resume) {
@@ -191,6 +192,10 @@ export function konAgentRunOptions(options: KonAgentRun, konId?: string) {
     // Filters a kon adds for its runs (a public bot): stricter than the agent's, never weaker.
     ...(Array.isArray(processors) ? { processors: readProcessors(processors) } : {}),
     ...(delegated ? { onBehalfOf: resolveRequester(asRequester, konId ?? "") } : {}),
+    // Not `instanceof`: a kon may bring its own copy of Zod. The engine checks the rest (services/agent-output.ts).
+    ...(typeof output?.schema?.safeParse === "function"
+      ? { output: { name: output.name, schema: output.schema } }
+      : {}),
     enableMemory: false,
     enableBrainSearch: false,
   };
@@ -264,7 +269,7 @@ export function bindKonContext(base: KonContext, konId: string): KonContext {
           agents: {
             run: (options) => base.agents!.run({ ...options, konId } as never),
             requester: () => issueRequester(konId),
-            supports: { konTools: true, asRequester: true },
+            supports: { konTools: true, asRequester: true, output: true },
           },
         }
       : {}),

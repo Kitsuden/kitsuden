@@ -735,6 +735,14 @@ export interface KonAgentRun {
    */
   asRequester?: KonRequester;
   /**
+   * The final answer as data: `schema` is a Zod schema (from `@kitsuden/kon-sdk/zod`), `name` says what it is in
+   * lowercase letters, digits and hyphens. Once the agent has its answer, the model writes it as JSON, with up to
+   * two retries, and the result brings it validated in `data`, or why not in `outputError`. `onEvent` hears no text.
+   * The schema must have a JSON Schema of at most 32 KB (`z.date()` has none: take a string and transform it).
+   * Refused with `resume`. An older host ignores it: check `ctx.agents.supports?.output`.
+   */
+  output?: { name: string; schema: ZodTypeAny };
+  /**
    * Filters for this run on top of the agent's own, stricter never weaker: `personal-data` (emails, phones, cards,
    * IBANs), `injection` (orders hidden in the message), `token-limit` (with `maxTokens`). Each with a strategy:
    * `block`, `redact` or `warn`. A bot that talks to strangers should at least redact personal data.
@@ -761,7 +769,12 @@ export type KonAgentEvent =
   | { type: "step-finish" };
 
 export interface KonAgentResult {
+  /** The answer. Of a run with `output`: the JSON behind `data`, or without it the last text there was. */
   response: string;
+  /** What `output` asked for, validated by its schema. Absent when there is none: see `outputError` and `blocked`. */
+  data?: unknown;
+  /** Why a run with `output` brings no `data`. It may quote the answer: treat it as content. */
+  outputError?: string;
   sessionId: string;
   traceId: string;
   provider: string;

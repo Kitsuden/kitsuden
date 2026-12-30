@@ -47,7 +47,19 @@ export interface StructuredProvider {
     text: string;
     tokensIn: number;
     tokensOut: number;
+    /** Set when this answer cannot be used, whatever its text says. */
+    discarded?: DiscardedAnswer;
   }>;
+}
+
+/**
+ * An answer that is not to be read (cut short, empty, declined): a failed
+ * attempt. The model is told the `reason`; the answer is not put back.
+ */
+export interface DiscardedAnswer {
+  reason: string;
+  /** Asking again is pointless or not allowed: stop here, with `reason` as the error. */
+  final?: boolean;
 }
 
 // ── Result ───────────────────────────────────────────────────────────────────
@@ -192,6 +204,21 @@ function describeIssues(error: z.ZodError): string {
     .join("\n");
 }
 
+/** Checks a candidate. A schema that throws (a transform of a bad value) has not accepted it. */
+export function checkAnswer<S extends ZodTypeAny>(
+  schema: S,
+  candidate: unknown
+): { ok: true; data: z.infer<S> } | { ok: false; error: string } {
+  try {
+    const parsed = schema.safeParse(candidate);
+    return parsed.success
+      ? { ok: true, data: parsed.data }
+      : { ok: false, error: describeIssues(parsed.error) };
+  } catch (err) {
+    return { ok: false, error: `- (root): ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+
 // ── Structured generation ────────────────────────────────────────────────────
 
 /**
@@ -253,6 +280,17 @@ export async function generateStructured<S extends ZodTypeAny>(
     tokensOut += response.tokensOut;
     raw = response.text;
 
+    if (response.discarded) {
+      const { reason, final } = response.discarded;
+      if (final) return { ok: false, error: reason, attempts: attempt, tokensIn, tokensOut, raw };
+      lastError = reason;
+      messages.push({
+        role: "user",
+        content: `Your last answer was discarded: ${reason}. Reply again with only the JSON.`,
+      });
+      continue;
+    }
+
     let candidate: unknown;
     try {
       candidate = extractJson(response.text);
@@ -270,12 +308,12 @@ export async function generateStructured<S extends ZodTypeAny>(
       continue;
     }
 
-    const parsed = input.schema.safeParse(candidate);
-    if (parsed.success) {
-      return { ok: true, data: parsed.data, attempts: attempt, tokensIn, tokensOut, raw };
+    const checked = checkAnswer(input.schema, candidate);
+    if (checked.ok) {
+      return { ok: true, data: checked.data, attempts: attempt, tokensIn, tokensOut, raw };
     }
 
-    lastError = describeIssues(parsed.error);
+    lastError = checked.error;
     messages.push(
       { role: "assistant", content: response.text },
       {

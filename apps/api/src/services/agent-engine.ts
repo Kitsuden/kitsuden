@@ -53,6 +53,14 @@ import { argumentNames, delegateOf, traceText, type Delegate } from "./agent-del
 // @ts-ignore - Relative import resolved at runtime
 import { approvalOf, narrowTools } from "./agent-narrowing";
 import {
+  DECLINED,
+  outputJsonSchema,
+  outputProblem,
+  structuredAnswer,
+  tokenLimitNotice,
+  type AgentOutput,
+} from "./agent-output";
+import {
   filtersOutput,
   mergeProcessors,
   processInput,
@@ -60,6 +68,7 @@ import {
   readProcessors,
   refusalFor,
   tokenLimitOf,
+  type Processed,
   type ProcessorConfig,
 } from "./agent-processors";
 import { rememberPausedRun, type ResumeRequest } from "./agent-resume";
@@ -140,6 +149,11 @@ export interface AgentEngineOptions {
    * does not keep the content.
    */
   onBehalfOf?: { userId: string };
+  /**
+   * The final answer as data of this shape (services/agent-output.ts). Its text is not
+   * streamed and the answer cache is not used. Refused with `resume`.
+   */
+  output?: AgentOutput;
 }
 
 export type AgentRunEvent =
@@ -158,6 +172,10 @@ export type AgentRunEvent =
 
 export interface AgentEngineResult {
   response: string;
+  /** With `output`: the answer, validated by its schema. */
+  data?: unknown;
+  /** With `output`: why there is no `data`. It may quote the answer. */
+  outputError?: string;
   /** A filter stopped the run: the message never reached the model, or the answer was withheld. */
   blocked?: { processor: string; reason: string; where: "message" | "answer" };
   traceId: string;
@@ -274,6 +292,7 @@ export async function runAgent(options: AgentEngineOptions): Promise<AgentEngine
 }
 
 async function runWithOwnCredential(options: AgentEngineOptions): Promise<AgentEngineResult> {
+  if (options.output !== undefined) await checkOutput(options.output, options.resume);
   const [row] = await db
     .select({ scopes: agentIdentities.scopes, isActive: agentIdentities.isActive })
     .from(agentIdentities)
@@ -295,6 +314,13 @@ async function runWithOwnCredential(options: AgentEngineOptions): Promise<AgentE
       logger.warn({ err, agentId: options.agentId }, "Could not revoke a run credential")
     );
   }
+}
+
+/** Refuses a run whose `output` cannot be asked for, before anything is spent on it. */
+async function checkOutput(output: AgentOutput, resume?: ResumeRequest): Promise<void> {
+  if (resume) throw new Error("A run with an output cannot resume after an approval.");
+  const problem = outputProblem(output, await outputJsonSchema(output));
+  if (problem) throw new Error(problem);
 }
 
 /** Who the run acts for and the scopes the agent keeps for them, or an error: it does not run as the agent. */
@@ -506,9 +532,10 @@ async function runAgentWithCredential(
   // Nor when the turn carries the session's earlier turns (loaded by `sessionId`), or
   // an event's data: the semantic cache matches on the last message only, so another
   // session's or another event's answer would come back (security audit 2026-11-19).
-  // Nor on behalf of a person: the answer is theirs.
+  // Nor on behalf of a person: the answer is theirs. Nor with an output: the data depends on its schema.
   const cacheable =
     !delegation &&
+    !options.output &&
     runIsCacheable({
       narrowed,
       context: options.context,
@@ -585,6 +612,8 @@ async function runAgentWithCredential(
   let totalTokensIn = 0;
   let totalTokensOut = 0;
   const executedToolCalls: AgentEngineResult["toolCalls"] = [];
+  const providerError = (err: unknown) =>
+    delegation ? withoutProviderText(err, provider.name) : err;
 
   while (iteration < limits.maxSteps) {
     iteration++;
@@ -600,22 +629,69 @@ async function runAgentWithCredential(
     };
     // Text as it is written when someone listens and the provider can stream it; in one piece otherwise.
     // Not when a filter may change the answer after it is written: the person would already have read it.
+    // Nor with an output: this answer is not the one returned.
     const streaming = Boolean(
-      options.onEvent && provider.completeStream && !filtersOutput(processors)
+      options.onEvent && provider.completeStream && !filtersOutput(processors) && !options.output
     );
     const response = await (
       streaming
         ? provider.completeStream!(request, (delta) => emit({ type: "text-delta", delta }))
         : provider.complete(request)
     ).catch((err: unknown) => {
-      throw delegation ? withoutProviderText(err, provider.name) : err;
+      throw providerError(err);
     });
-    // The answer as the person may read it (services/agent-processors.ts): only a final answer is filtered.
+    totalTokensIn += response.usage.promptTokens;
+    totalTokensOut += response.usage.completionTokens;
     const final = !response.toolCalls || response.toolCalls.length === 0;
-    const output = final ? processOutput(response.content, processors) : null;
-    if (output?.tripwire) response.content = refusalFor(output.tripwire, "answer");
-    else if (output) response.content = output.text;
-    if (!streaming && response.content) emit({ type: "text-delta", delta: response.content });
+    // With an output, the final answer is asked for again in its shape. A refusal is final as it is.
+    const shaped =
+      final && options.output && response.finishReason !== "refusal"
+        ? await structuredAnswer({
+            provider: {
+              name: provider.name,
+              defaultModel: provider.defaultModel,
+              structuredMode: provider.structuredMode,
+              complete: (shapeRequest) =>
+                provider.complete(shapeRequest).catch((err: unknown) => {
+                  throw providerError(err);
+                }),
+            },
+            conversation: response.content.trim()
+              ? [
+                  ...messages,
+                  {
+                    role: "assistant",
+                    content: response.content,
+                    providerContent: response.providerContent,
+                  },
+                ]
+              : messages,
+            tools,
+            output: options.output,
+            limits,
+            sendable: prompt.sendable,
+            processors,
+            tokensSpent: totalTokensIn + totalTokensOut,
+          })
+        : undefined;
+    // The answer as the person may read it (services/agent-processors.ts): only a final answer is filtered.
+    let output: Pick<Processed, "findings" | "tripwire"> | null = null;
+    if (shaped) {
+      output = { findings: shaped.findings, tripwire: shaped.blocked };
+      response.content = shaped.response;
+      response.model = shaped.model;
+      totalTokensIn += shaped.tokensIn;
+      totalTokensOut += shaped.tokensOut;
+    } else if (final) {
+      const processed = processOutput(response.content, processors);
+      output = processed;
+      response.content = processed.tripwire
+        ? refusalFor(processed.tripwire, "answer")
+        : processed.text;
+    }
+    if (!streaming && !options.output && response.content) {
+      emit({ type: "text-delta", delta: response.content });
+    }
     for (const finding of [
       ...(output?.findings ?? []),
       ...(output?.tripwire ? [output.tripwire] : []),
@@ -630,16 +706,13 @@ async function runAgentWithCredential(
       });
     }
 
-    totalTokensIn += response.usage.promptTokens;
-    totalTokensOut += response.usage.completionTokens;
-
     // A run's price ceiling: past it, no more model calls.
     if (
       !final &&
       tokenLimit?.strategy === "block" &&
       totalTokensIn + totalTokensOut > tokenLimit.maxTokens
     ) {
-      const stopped = `The run stopped at its token limit (${tokenLimit.maxTokens}) before finishing.`;
+      const stopped = tokenLimitNotice(tokenLimit.maxTokens);
       await finalizeTrace(
         trace,
         stopped,
@@ -652,6 +725,7 @@ async function runAgentWithCredential(
       await afterRun(agent, trace.id, sessionId, options, stopped, true, executedToolCalls);
       return {
         response: stopped,
+        ...(options.output ? { outputError: stopped } : {}),
         blocked: {
           processor: "token-limit",
           reason: `token-limit: ${tokenLimit.maxTokens}`,
@@ -711,11 +785,14 @@ async function runAgentWithCredential(
         sessionId,
         options,
         response.content,
-        false,
+        shaped?.blocked?.processor === "token-limit",
         executedToolCalls
       );
       return {
         response: response.content,
+        ...(shaped && "data" in shaped ? { data: shaped.data } : {}),
+        ...(options.output && !shaped ? { outputError: DECLINED } : {}),
+        ...(shaped?.outputError !== undefined ? { outputError: shaped.outputError } : {}),
         ...(output?.tripwire ? { blocked: { ...output.tripwire, where: "answer" as const } } : {}),
         traceId: trace.id,
         sessionId,
@@ -886,6 +963,7 @@ async function runAgentWithCredential(
   await afterRun(agent, trace.id, sessionId, options, fallbackResponse, true, executedToolCalls);
   return {
     response: fallbackResponse,
+    ...(options.output ? { outputError: fallbackResponse } : {}),
     traceId: trace.id,
     sessionId,
     provider: provider.name,

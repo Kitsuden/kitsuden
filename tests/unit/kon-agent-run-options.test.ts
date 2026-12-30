@@ -3,6 +3,7 @@
  * for, and never a person the kon names. A handle that is not valid refuses the run.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { bindKonContext, konAgentRunOptions } from "../../apps/api/src/lib/kon-setup";
 import {
@@ -73,7 +74,28 @@ describe("a run on behalf of the person who asks", () => {
     expect(bindKonContext(createTestKonContext({ agents }), KON).agents!.supports).toEqual({
       konTools: true,
       asRequester: true,
+      output: true,
     });
+  });
+});
+
+describe("a run that returns data", () => {
+  it("carries the output's name and schema, and nothing else of it", () => {
+    const schema = z.object({ a: z.string() });
+    const output = { name: "contact", schema, holdWrites: true };
+    expect(optionsOf({ output }).output).toStrictEqual({ name: "contact", schema });
+  });
+
+  it("only if its schema can check an answer", () => {
+    for (const output of [
+      undefined,
+      null,
+      "x",
+      { name: "x" },
+      { name: "x", schema: { type: "object" } },
+    ]) {
+      expect(optionsOf({ output })).not.toHaveProperty("output");
+    }
   });
 });
 

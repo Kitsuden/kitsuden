@@ -13,6 +13,10 @@ export interface FakeTurn {
   error?: string;
   /** Awaited before this turn is answered: to change the database between turns. */
   before?: () => void | Promise<void>;
+  /** What this answer cost. Default: one token each way (not reported when streamed). */
+  usage?: { in: number; out: number };
+  /** Why the model stopped, instead of the usual `stop` or `tool_calls`. */
+  finishReason?: string;
 }
 
 /** The same answer in pieces, as the API streams it: the text one character at a time. */
@@ -68,6 +72,7 @@ export function startFakeLlm(turns: FakeTurn[]) {
         },
       }));
       if (body.stream) return streamed(body.model, turn.text, toolCalls);
+      const usage = turn.usage ?? { in: 1, out: 1 };
       return Response.json({
         id: `chatcmpl-${n}`,
         object: "chat.completion",
@@ -81,10 +86,14 @@ export function startFakeLlm(turns: FakeTurn[]) {
               content: turn.text ?? null,
               ...(toolCalls ? { tool_calls: toolCalls } : {}),
             },
-            finish_reason: toolCalls ? "tool_calls" : "stop",
+            finish_reason: turn.finishReason ?? (toolCalls ? "tool_calls" : "stop"),
           },
         ],
-        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        usage: {
+          prompt_tokens: usage.in,
+          completion_tokens: usage.out,
+          total_tokens: usage.in + usage.out,
+        },
       });
     },
   });
