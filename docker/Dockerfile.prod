@@ -256,6 +256,8 @@ COPY --from=builder /app/packages/engine ./packages/engine
 COPY --from=builder /app/packages/core ./packages/core
 COPY --from=builder /app/packages/codegen ./packages/codegen
 COPY --from=builder /app/packages/sdk ./packages/sdk
+# What the kons import (`@kitsuden/kon-sdk`): without it none of them loads.
+COPY --from=builder /app/packages/kon-sdk ./packages/kon-sdk
 COPY --from=builder /app/packages/mcp-server ./packages/mcp-server
 # The signed registry client, shared with the CLI: the API installs kons from the panel with it
 # (apps/api/src/lib/kon-registry/registry-code.ts). Only node: built-ins, no dependencies.
