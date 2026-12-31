@@ -5,6 +5,8 @@
  * for all test suites.
  */
 
+import { randomInt } from "node:crypto";
+
 import { eq, sql } from "drizzle-orm";
 
 import { db, isPgMem } from "../db";
@@ -111,7 +113,10 @@ END $$`)
  * Generate unique test IDs
  */
 export function generateTestId(): string {
-  return `test-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+  const random = randomInt(36 ** 7)
+    .toString(36)
+    .padStart(7, "0");
+  return `test-${Date.now()}-${random}`;
 }
 
 /**
