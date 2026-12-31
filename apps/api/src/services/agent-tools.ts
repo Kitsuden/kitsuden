@@ -235,12 +235,13 @@ function approvalAgent(context: AgentToolContext): McpAgent {
 async function heldForApproval(
   name: string,
   args: Record<string, unknown>,
-  context: AgentToolContext
+  context: AgentToolContext,
+  operation: boolean
 ) {
   // Deferred import: approvals-mcp pulls in the engine facade, and this
   // file cannot import it at the top (see the comment on the imports).
   const { holdToolIfNeeded } = await import("../lib/approvals-mcp");
-  const held = await holdToolIfNeeded(name, args, approvalAgent(context));
+  const held = await holdToolIfNeeded(name, args, approvalAgent(context), { operation });
   const waiting = held && !held.isError ? approvalOf(held.structuredContent) : undefined;
   if (waiting) context.onHeld?.(waiting);
   return held;
@@ -295,7 +296,7 @@ async function executeKonTool(
         );
       }
     }
-    const held = person ? null : await heldForApproval(name, args, context);
+    const held = person ? null : await heldForApproval(name, args, context, true);
     if (held && !held.isError) return JSON.stringify(held.structuredContent);
     const result =
       held ??
@@ -496,7 +497,8 @@ export async function executeAgentTool(
     units: 1,
   });
 
-  const held = await heldForApproval(name, args, context);
+  // Never a kon operation here, even if one has this name.
+  const held = await heldForApproval(name, args, context, false);
   if (held) return JSON.stringify(held.structuredContent ?? held);
 
   if (external) {

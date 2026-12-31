@@ -648,7 +648,7 @@ type McpExecutor = (
   tool: string,
   args: Record<string, unknown>,
   agent: AgentAuthContext,
-  approval: { proposalId: string; approvedBy: string }
+  approval: { proposalId: string; approvedBy: string; operation: boolean }
 ) => Promise<ApprovalMcpResult>;
 let mcpExecutor: McpExecutor | null = null;
 
@@ -2407,7 +2407,10 @@ async function runReserved(reservedRow: Proposal, human: Human): Promise<Proposa
         if (!mcpExecutor) throw new Error("MCP did not register its executor");
         const sent = sendable(executed).body;
         const args = (sent && typeof sent === "object" ? sent : {}) as Record<string, unknown>;
-        const r = await mcpExecutor(p.tool, args, ctx.context, approval);
+        // What was approved: the kon's operation, or the tool that has its name. By its
+        // path, which the approval's hash covers (`konId` it does not).
+        const operation = !p.path.startsWith("mcp:");
+        const r = await mcpExecutor(p.tool, args, ctx.context, { ...approval, operation });
         const sc = r.structuredContent as { status?: unknown } | undefined;
         const status = typeof sc?.status === "number" ? sc.status : r.isError ? 400 : 200;
         const withoutSecrets = containsSecret(r) ? { omitted: "secret" } : trim(r);

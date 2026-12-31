@@ -1,8 +1,9 @@
 <!--
   What agents chose NOT to do, and why: recorded by the agents themselves
-  (MCP kitsuden_record_decision, POST /api/agent/decisions). Read-only, admins
-  only (GET /api/v1/agent-decisions). Shown next to the inbox, where the
-  rejected proposals are.
+  (MCP kitsuden_record_decision, POST /api/agent/decisions). Read-only: admins
+  see them all, an editor those of the agents they do not sponsor (GET
+  /api/v1/agent-decisions). Shown next to the inbox, where the rejected
+  proposals are.
 -->
 <script lang="ts">
   import {

@@ -23,14 +23,21 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
+import {
+  ADMIN_ONLY_ROUTES,
+  EARLY_ADMIN_ONLY_ROUTES,
+  ruleFor,
+} from "../../apps/api/src/middleware/auth-guard";
 import {
   compareWithMatrix,
   EXPECTATION,
   MATRIX,
   type Level,
 } from "../../apps/api/src/middleware/authorization-matrix";
+
+import { registerKonHttpGates } from "./fixtures/kon-http-gates";
 
 const LEVELS: Level[] = [
   "public",
@@ -146,6 +153,23 @@ describe("compareWithMatrix", () => {
 });
 
 const BASE = process.env.KITSUDEN_MATRIX_DB;
+
+describe("the table and the guard (auth-guard.ts)", () => {
+  beforeAll(registerKonHttpGates);
+
+  it("agree on whether an editor gets in", () => {
+    const guard = [...EARLY_ADMIN_ONLY_ROUTES, ...ADMIN_ONLY_ROUTES];
+    const disagree = Object.entries(MATRIX).filter(([key, level]) => {
+      const [method, path] = key.split(" ") as [string, string];
+      const rule = ruleFor(guard, method, path.replace(/:\w+/g, "x"));
+      // Behind the guard, some of its routes ask for an admin themselves.
+      if (!rule || (path.startsWith("/api/approvals/") && level === "admin")) return false;
+      if (rule.role === "staff") return level === "admin";
+      return ["staff", "content", "user", "public"].includes(level);
+    });
+    expect(disagree).toEqual([]);
+  });
+});
 
 describe.runIf(Boolean(BASE))("the real app against the table (KITSUDEN_MATRIX_DB)", () => {
   it(

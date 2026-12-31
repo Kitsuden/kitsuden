@@ -1230,7 +1230,8 @@ async function recordDecisionTool(args: unknown, id: string | number, session: M
 
 /** What changes when running an ALREADY approved proposal (see lib/approvals.ts). */
 interface ExecutionOptions {
-  approval?: { proposalId: string; approvedBy: string };
+  /** `operation`: what was approved is the kon operation of this name, not another tool. */
+  approval?: { proposalId: string; approvedBy: string; operation: boolean };
 }
 
 async function executeTool(
@@ -1319,7 +1320,13 @@ async function executeTool(
     // Kon SDK operations: they run through the same path as REST
     // (gates, idempotency, RLS, the operation's permission) with the identity
     // of this session's agent.
-    const ofOperation = await runOperationTool(name, args, session);
+    const approved = options.approval;
+    const ofOperation =
+      approved?.operation === false ? null : await runOperationTool(name, args, session);
+    // Approved, but its kon went away: nothing else takes its place.
+    if (approved?.operation && !ofOperation) {
+      throw new Error(`Tool '${name}' is no longer available.`);
+    }
     if (ofOperation) {
       // An idempotency repeat (`idempotency_key` already used)
       // ran nothing: it spends no quota.
