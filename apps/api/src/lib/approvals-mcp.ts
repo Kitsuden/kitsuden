@@ -58,7 +58,7 @@ import {
 } from "./approvals";
 import { isExternalToolName, resolveExternalTool } from "./external-mcp-bridge";
 import { VALID_IDEMPOTENCY_KEY, containsSecret } from "./idempotency";
-import { toolRequest } from "./operations-mcp";
+import { isOperationTool, toolRequest } from "./operations-mcp";
 import { ARG_IDEMPOTENCY } from "./operations-openapi";
 import { errorResult } from "./problems-mcp";
 
@@ -146,9 +146,9 @@ export function pendingResult(p: Proposal) {
   };
 }
 
-function toolFingerprint(name: string, args: Record<string, unknown>): string {
+function toolFingerprint(name: string, args: Record<string, unknown>, channel = "mcp"): string {
   return createHash("sha256")
-    .update(`mcp\n${name}\n${JSON.stringify(args)}`)
+    .update(`${channel}\n${name}\n${JSON.stringify(args)}`)
     .digest("hex");
 }
 
@@ -224,11 +224,15 @@ export async function operationNeedsApproval(
 /**
  * Must this call be held? If so, it stores the proposal and returns the
  * pending result; if not, `null` (the tool runs as usual).
+ *
+ * A tool action may have the name of a kon operation. `operation: false` says that
+ * the caller will not run the operation: what is judged, and stored, is what will run.
  */
 export async function holdToolIfNeeded(
   name: string,
   args: unknown,
-  agent: McpAgent
+  agent: McpAgent,
+  { operation = true }: { operation?: boolean } = {}
 ): Promise<ReturnType<typeof pendingResult> | ReturnType<typeof errorResult> | null> {
   const i = await approvalsSnapshot();
   const force = agent.holdWrites === true;
@@ -240,7 +244,7 @@ export async function holdToolIfNeeded(
   const user = { id: agent.agentId, role: "agent", scopes: agent.scopes };
 
   try {
-    const sdk = toolRequest(name, argsObject);
+    const sdk = operation ? toolRequest(name, argsObject) : null;
     if (sdk) {
       if ("error" in sdk) return null;
       const decision = operationDecision(i, sdk, agent);
@@ -309,7 +313,8 @@ export async function holdToolIfNeeded(
       path: `mcp:${name}`,
       body: argsObject,
       type: "application/json",
-      fingerprint: toolFingerprint(name, argsObject),
+      // Not the pending proposal of the operation with this name.
+      fingerprint: toolFingerprint(name, argsObject, isOperationTool(name) ? "action" : "mcp"),
       idempotencyKey: null,
       reason: decision.reason,
       key: decision.key,

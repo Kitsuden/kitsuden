@@ -61,7 +61,10 @@ vi.mock("../../apps/api/src/lib/external-mcp-bridge", () => ({
 }));
 
 vi.mock("@kitsuden/engine", () => ({ listMCPTools: () => [] }));
-vi.mock("../../apps/api/src/lib/operations-mcp", () => ({ toolRequest: () => null }));
+vi.mock("../../apps/api/src/lib/operations-mcp", () => ({
+  toolRequest: () => null,
+  isOperationTool: () => false,
+}));
 
 import { holdToolIfNeeded } from "../../apps/api/src/lib/approvals-mcp";
 

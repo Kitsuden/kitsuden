@@ -22,6 +22,7 @@ import {
   agentProposals,
   agentRunResumes,
   agentTraceSteps,
+  authUsers,
   dataEntries,
   dataSets,
 } from "../db/schema";
@@ -29,6 +30,7 @@ import { app } from "../index";
 import { agentUsage } from "../lib/agent-quotas";
 import {
   approvalsSnapshot,
+  approveProposal,
   saveAgentMode,
   saveAgentUnattended,
   saveApprovalsConfig,
@@ -69,6 +71,8 @@ const NAMED = "qa_engine_named";
 /** A kon with an operation and a tool action of the same name, and one with marked columns. */
 const TWIN_KON = "kon-qa-twin";
 const TWIN = "qa-twin__twin";
+/** The same, with an operation that writes. */
+const TWIN_WRITE = "qa-twin__twin-write";
 const PEOPLE_KON = "kon-qa-people";
 const PEOPLE = "qa-people__list-people";
 const EDGE = "qa-people__edge";
@@ -193,6 +197,20 @@ const twinOperations = [
     output: { schema: z.object({ from: z.string() }) },
     handle: () => ({ from: "the operation" }),
   }),
+  defineOperation({
+    id: "twin-write",
+    method: "POST",
+    route: "/twin",
+    summary: "Twin that writes",
+    description: "Has the name of a tool action, and writes.",
+    access: "session",
+    permission: { scopes: ["qa-engine:write"] },
+    output: { status: 201, schema: z.object({ from: z.string() }) },
+    handle: () => {
+      created.push("the operation");
+      return { from: "the operation" };
+    },
+  }),
 ];
 
 const Person = z.object({ note: z.string(), email: z.string() });
@@ -230,7 +248,7 @@ const peopleOperations = [
 ];
 
 const actionRuns: string[] = [];
-for (const name of [TWIN, ACTION]) {
+for (const name of [TWIN, TWIN_WRITE, ACTION]) {
   defineAction({
     trigger: `agent.tool:${name}`,
     description: `The action ${name}`,
@@ -292,6 +310,7 @@ const others = [
 let dbAvailable = false;
 let llm: ReturnType<typeof startFakeLlm> | undefined;
 const createdAgents: string[] = [];
+const approvers: string[] = [];
 const closers: (() => Promise<void>)[] = [];
 
 interface TestAgent {
@@ -438,6 +457,7 @@ afterAll(async () => {
   if (createdAgents.length) {
     await db.delete(agentIdentities).where(inArray(agentIdentities.id, createdAgents));
   }
+  if (approvers.length) await db.delete(authUsers).where(inArray(authUsers.id, approvers));
 });
 
 describe("a kon operation gives the same in the engine as over /api/mcp", () => {
@@ -916,6 +936,91 @@ describe("a core tool and a tool action held for approval", () => {
     await saveAgentMode(agent.id, "propose", "agent-engine-kon-tools");
     await expectHeld(agent, ACTION, await inEngine(agent, ACTION, {}, { konTools: [] }));
     expect(actionRuns).toEqual([]);
+  });
+
+  describe("a tool action with the name of an operation the run was not offered", () => {
+    const scopes = ["mcp:connect", "mcp:read", "mcp:write", "qa-engine:read", "qa-engine:write"];
+
+    async function proposing() {
+      const agent = await newAgent({ scopes });
+      await saveAgentMode(agent.id, "propose", "agent-engine-kon-tools");
+      return agent;
+    }
+    const proposalsOf = (agent: TestAgent) =>
+      db.select().from(agentProposals).where(eq(agentProposals.agentId, agent.id));
+
+    async function approve(id: string, operationHash: string | null) {
+      const admin = { id: generateTestId(), role: "admin" };
+      await db
+        .insert(authUsers)
+        .values({ ...admin, name: "QA", email: `${admin.id}@example.com` } as never);
+      approvers.push(admin.id);
+      return approveProposal(id, admin, null, { operationHash: operationHash ?? undefined });
+    }
+
+    // The operation is a read, which nobody approves; the action may do anything.
+    // With arguments the operation does not take, the call was not held either.
+    for (const [what, name, args] of [
+      ["that reads", TWIN, {}],
+      ["that reads, with arguments only the action takes", TWIN, { to: "someone" }],
+      ["that writes", TWIN_WRITE, {}],
+      ["that writes, with arguments only the action takes", TWIN_WRITE, { to: "someone" }],
+    ] as const) {
+      it(`${what}: the action is held, and approving it runs the action`, async () => {
+        if (!dbAvailable) return;
+        const agent = await proposing();
+        await expectHeld(agent, name, await inEngine(agent, name, args, { konTools: [] }));
+        expect(actionRuns).toEqual([]);
+        const [proposal] = await proposalsOf(agent);
+        // What the person reads is the tool, not the operation.
+        expect(proposal).toMatchObject({ path: `mcp:${name}`, konId: null, operationId: null });
+
+        const decided = await approve(proposal!.id, proposal!.operationHash);
+        expect(decided, JSON.stringify(decided)).toMatchObject({
+          ok: true,
+          proposal: { status: "executed" },
+        });
+        expect(actionRuns).toEqual([name]);
+        expect(created).toEqual([]);
+      });
+    }
+
+    it("the operation, when it was offered: it is held and approved as the operation", async () => {
+      if (!dbAvailable) return;
+      const agent = await proposing();
+      await expectHeld(agent, TWIN_WRITE, await inEngine(agent, TWIN_WRITE, {}));
+      const [proposal] = await proposalsOf(agent);
+      expect(proposal).toMatchObject({ konId: TWIN_KON, operationId: "twin-write" });
+      const decided = await approve(proposal!.id, proposal!.operationHash);
+      expect(decided, JSON.stringify(decided)).toMatchObject({ ok: true });
+      expect(created).toEqual(["the operation"]);
+      expect(actionRuns).toEqual([]);
+    });
+
+    it("the operation, approved when its kon is gone: the action does not take its place", async () => {
+      if (!dbAvailable) return;
+      const twin = others.find((k) => k.kon === TWIN_KON)!;
+      const agent = await proposing();
+      await expectHeld(agent, TWIN_WRITE, await inEngine(agent, TWIN_WRITE, {}));
+      const [proposal] = await proposalsOf(agent);
+      registerMountedOperations(twin.kon, twin.mount, [], twin.router);
+      try {
+        const decided = await approve(proposal!.id, proposal!.operationHash);
+        expect(decided, JSON.stringify(decided)).toMatchObject({ proposal: { status: "failed" } });
+      } finally {
+        registerMountedOperations(twin.kon, twin.mount, twin.ops, twin.router);
+      }
+      expect(actionRuns).toEqual([]);
+      expect(created).toEqual([]);
+    });
+
+    it("the two do not share a proposal", async () => {
+      if (!dbAvailable) return;
+      const agent = await proposing();
+      await inEngine(agent, TWIN_WRITE, {});
+      await inEngine(agent, TWIN_WRITE, {}, { konTools: [] });
+      expect((await proposalsOf(agent)).map((p) => p.konId).sort()).toEqual([TWIN_KON, null]);
+    });
   });
 });
 

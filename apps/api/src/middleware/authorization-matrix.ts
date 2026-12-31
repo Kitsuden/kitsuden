@@ -77,6 +77,8 @@ export const HUMANS_ONLY = [
   "/api/admin/audit",
   // Deleting a person's account is a human administrator's decision
   "/api/admin/accounts",
+  // What agents chose not to do: an agent reads its own in /api/agent/decisions
+  "/api/v1/agent-decisions",
 ];
 
 /**
@@ -894,8 +896,9 @@ const CORE_MATRIX: Record<string, Level> = {
   "GET /api/v1/agents/:id/sponsor": "admin",
   "GET /api/v1/agent-access/catalog": "admin",
   "GET /api/v1/agent-friction": "admin",
-  // What agents chose not to do (lib/agent-decisions.ts): admins read them all.
-  "GET /api/v1/agent-decisions": "admin",
+  // What agents chose not to do (lib/agent-decisions.ts): admins read them all, an
+  // editor those of the agents they do not sponsor.
+  "GET /api/v1/agent-decisions": "staff",
   // Versioned agents (lib/agent-versions.ts). Restoring is an agent write: people
   // only (index.ts blocks agents on /api/v1/agents writes).
   "GET /api/v1/agents/:id/versions": "admin",

@@ -16,6 +16,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   presence room and see who was there. A kon's room (`kon:<short>:<rest>`) now follows that
   kon's channel authorizer, any other room is for admins and editors, the session is re-read
   before entering, and the minute sweep takes a socket out of a room it may no longer be in.
+- **A tool action with the name of a kon operation is held for approval as itself.** In a run of
+  the engine that was not offered the operation, the action ran without waiting for a person when
+  the operation was a read or did not take those arguments; otherwise the proposal described the
+  operation, and approving it ran the operation. The proposal is now the action's, only an admin
+  approves it, and approving runs what was held.
 
 ### Added
 
