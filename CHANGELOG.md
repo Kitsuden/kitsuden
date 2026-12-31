@@ -316,6 +316,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   text (a line break as `\n`, a quote as `\"`) is now found, also when the same value was read before written
   another way. And a redacted answer was sent back to Claude with its original blocks in the next turn; it
   no longer is, except in a turn that also calls tools, whose blocks must go back unchanged.
+- **The API image loads the kons that use `@kitsuden/kon-sdk`.** The final stage of
+  `docker/Dockerfile.prod` did not copy that package: the image built and answered healthy, and each
+  kon that imports it failed to load. A test now checks that the image carries the workspace packages
+  its code imports.
 - **An image with kons could not be built.** `docker/install-kons.mjs` took `@kitsuden/kon-sdk`
   for a kon, and optional peers for required ones, and stopped with «missing dependencies». It now
   follows the rule of `kitsuden kon add`, and takes an optional kon that is not in the image out
