@@ -7,6 +7,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+> **Before updating a server with kon-assistant bots:** a bot with a tool group (`toolset`) starts using
+> it, and may write as well as read. See the first item of "Changed".
+
 ### Security
 
 - **Presence rooms are authorized.** Any signed-in account, readers included, could enter any
@@ -16,6 +19,34 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Agents run by Kitsuden can use the kons' operations.** A run of the engine (`ctx.agents.run`, an
+  action of type `agent`, the playground) gets the operations of the toolset it names, or of the one
+  in its agent's run settings: `kon:<id>` or `kon:<id>/<set>`, through the same authorization, quota,
+  approval and wrapping as over MCP. With both, only what is in both; with neither, none, as before.
+  Results over 100,000 characters are cut with a note. See "Changed" before updating: they
+  write too ([docs/agents/toolsets.md](docs/agents/toolsets.md#runs-inside-kitsuden)).
+- **Agents acting for the person who asks.** With `ctx.agents.requester()` and `asRequester`, a run
+  reads that person's rows, with the operations allowed to both the agent and the person. It needs
+  the new scope `user:on-behalf`, which `admin` and wildcards do not give, and works only with `GET`
+  operations their kon marks `delegable: true`. The agent's denials keep winning, on dataset rows
+  too. Traces and audit keep which tools ran and for whom, not what was read. No operation is
+  delegable until its kon says so
+  ([docs/agents/on-behalf.md](docs/agents/on-behalf.md)).
+- **Model and limits per agent.** Agents → (an agent) → Limits & approval → Runs, or
+  `GET`/`PUT /api/v1/agents/:id/run-settings`: steps, answer length, temperature, provider, model and
+  kon tools. They are versioned and restored with the agent. `AGENT_MAX_STEPS` (25) and
+  `AGENT_MAX_OUTPUT_TOKENS` (16000) are the server's caps; a kon can lower them for one run with
+  `limits`. An agent without settings keeps the values there were: 5 steps, 2048 tokens, 0.7
+  ([docs/agents/permissions.md](docs/agents/permissions.md#run-settings)).
+- **Runs that return validated data.** `output: { name, schema }` in `ctx.agents.run`: after using its
+  tools, the agent answers as JSON for a Zod schema, with up to 3 attempts, and the kon gets `data`,
+  or `outputError` or `blocked` with the reason
+  ([docs/kons/README.md](docs/kons/README.md#an-answer-as-data-output)).
+- **`ctx.agents.supports`** tells a kon which of these the core has. A kon that uses `asRequester`
+  must check it: an older core ignores the field and runs as the agent.
+- Migrations `0105_agent_run_settings.sql` (the `run_settings` column, part of each version) and
+  `0106_acting_agent_dataset_denials.sql` (a policy on `data_entries` for runs on behalf of a person;
+  it changes nothing for anybody else).
 - **More kons install from the panel, and the catalog says which.** Kons → Catalog shows each
   kon's name, category and maturity, filters by them, and tells before any download whether it
   installs here, waits for a restart or needs npm packages the image lacks. A kon that claims names
@@ -196,6 +227,28 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Check before updating: a kon-assistant bot that already has a tool group starts using it, to read
+  and to write.** Until now the engine did not find the kons' operations, so a team or channel bot with a
+  `toolset` answered without tools. After this update it reads and, if the group has writing operations
+  and its agent's permissions allow them, **writes**, whoever asks.
+  `kon:crm/sales`, for one, creates, changes and moves deals. kon-assistant does not check whether a group
+  only reads. **Nobody is asked first unless human approval is on, and it is off by default**; once on, an
+  agent left in `inherit` still writes without asking, except for sensitive operations: put it in `propose`
+  ([docs/agents/approvals.md](docs/agents/approvals.md#turning-it-on)).
+  Before updating, list the bots that have a group, and review the operations in each group (its kon's
+  `mcpToolsets`) as well as the scopes of each agent. Empty the `toolset` of a bot that should not have one:
+  `SELECT name, audience, toolset, agent_id FROM chat_bots WHERE toolset IS NOT NULL;`
+- **A run that names a toolset such as `all` now fails.** `ctx.agents.run` accepts only `kon:<id>` and
+  `kon:<id>/<set>`. The other fixed toolsets already threw; `all` was taken as "no restriction". A bot
+  saved with it answers with an error until its toolset is changed or emptied. A run that was already
+  waiting for an approval with `all` continues with no restriction, as it started.
+- **A run's estimated cost is stored only when the core knows the model's rate**: that of each
+  provider's default model (`gpt-4o-mini`, `claude-opus-5-5`, `deepseek-chat`) and zero for Ollama. Any other
+  model, chosen in the agent or with `OPENAI_MODEL`, `ANTHROPIC_MODEL`, `DEEPSEEK_MODEL` or
+  `KITSUDEN_LLM_MODEL`, leaves `estimatedCost` empty; it used to get the default model's figure. Sums over
+  that column skip those runs.
+- When a run is still calling tools at its last step, its answer says so with the limit ("I
+  reached this agent's limit of 5 steps without a final answer…").
 - **One kon-schema.json.** `packages/schemas/kon-schema.json` is the only source. The CLI's
   kons-repo template carried a copy two releases old (no `http`, `queues`, `events`, `contracts`,
   `formerIds` or `admin.team`); it is now a byte copy, watched by
@@ -247,6 +300,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A text could pass for a call waiting for approval.** In a run of the engine, a tool result that quoted
+  `KITSUDEN_E_APPROVAL_REQUIRED` and a proposal, such as a row somebody wrote, was reported as held
+  (`ok: false`, with that `pendingApproval`) and could leave the run waiting on it. The proposal is now taken
+  only from the approval itself, and a run waits only on a proposal of its own agent.
+- **A run continued after an approval lost the filters its caller had set** (`processors` in
+  `ctx.agents.run`), so its answer could go out without them. It keeps them now, like its tools and limits. A
+  run paused before the update has none stored: it continues with the agent's own filters.
+- **A filter could stop a run from continuing after an approval.** The `personal-data` filter also ran on the
+  message the core writes with the decision, and took some of its ids for phone numbers: with `block` the agent
+  was not called, with `redact` it did not get the id. The message filters no longer run on that message; what
+  a person writes and every answer are filtered as before. It names the record written only if its id is
+  letters, digits and `_ - . :`, up to 100.
+- **The customer-data guard missed two forms of a value.** One written with escapes inside JSON or TOON
+  text (a line break as `\n`, a quote as `\"`) is now found, also when the same value was read before written
+  another way. And a redacted answer was sent back to Claude with its original blocks in the next turn; it
+  no longer is, except in a turn that also calls tools, whose blocks must go back unchanged.
 - **The API image loads the kons that use `@kitsuden/kon-sdk`.** The final stage of
   `docker/Dockerfile.prod` did not copy that package: the image built and answered healthy, and each
   kon that imports it failed to load. A test now checks that the image carries the workspace packages

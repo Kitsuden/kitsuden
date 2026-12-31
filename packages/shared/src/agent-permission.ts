@@ -22,7 +22,8 @@
  *      is requested. A fine scope never takes anything away from a broad one.
  *   2. A denial (`!pattern`) BEATS any grant, `admin` included. It is the only
  *      way to take away: "the whole CRM except delete".
- *   3. `admin` / `admin:*` cover everything (except what is denied).
+ *   3. `admin` / `admin:*` cover everything (except what is denied, and
+ *      `user:on-behalf`, which no other scope covers).
  *
  * Wildcards only EXPAND within what they already covered before: `*:*`, `*` and
  * any pattern made only of wildcards cover nothing (they did not before either).
@@ -84,9 +85,13 @@ export function patternCovers(pattern: string, required: string): boolean {
   return true;
 }
 
-/** Does `granted` grant the scope `required`? `admin` covers everything. Without denials. */
+/**
+ * Does `granted` grant the scope `required`? `admin` covers everything, except
+ * `user:on-behalf`, which only its own name grants. Without denials.
+ */
 export function scopeCovers(granted: string, required: string): boolean {
   if (isDenial(granted)) return false;
+  if (required === SCOPE_ON_BEHALF) return granted === required;
   if (granted === "admin" || granted === "admin:*") return true;
   return patternCovers(granted, required);
 }
@@ -279,6 +284,7 @@ export const BROAD_CORE_SCOPES = [
   "promotion:propose",
   "mail:send",
   "user:act",
+  "user:on-behalf",
   "kon:*",
   "datasets:*:read",
   "datasets:*:write",
@@ -298,6 +304,23 @@ export const SCOPE_ACT_AS_USER = "user:act";
 
 export function agentActsAsUser(scopes: readonly string[] | undefined): boolean {
   return concedeScope(scopes, SCOPE_ACT_AS_USER);
+}
+
+/**
+ * ── ACTING FOR A PERSON ────────────────────────────────────────────────────
+ *
+ * The agent may run operations on behalf of the person who asks, seeing what
+ * that person sees. Only its exact name grants it: an `admin` agent was not
+ * given it by being one, and neither was one whose key was derived from an
+ * agent that no longer has it. SQL does not know this exception: no row rule
+ * asks for the scope, and such a run does not set `app.agent_scopes`
+ * (tests/unit/scopes-parity.test.ts).
+ */
+export const SCOPE_ON_BEHALF = "user:on-behalf";
+
+/** Is `user:on-behalf` in the list by name, with no denial that covers it? */
+export function carriesOnBehalf(scopes: readonly string[] | undefined): boolean {
+  return concedeScope(scopes, SCOPE_ON_BEHALF);
 }
 
 /**

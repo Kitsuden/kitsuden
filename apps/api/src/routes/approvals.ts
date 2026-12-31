@@ -112,7 +112,7 @@ import { logger } from "../lib/logger";
 import { proposalChannel, type ProposalView } from "../lib/proposal-notifications";
 import { subscribe } from "../lib/valkey";
 import { requireAuth, optionalAuth } from "../middleware/auth";
-import { requireAdminRole, requireStaff } from "../middleware/auth-guard";
+import { callerIsAgent, requireAdminRole, requireStaff } from "../middleware/auth-guard";
 import { writingTool, listHardcodedMCPTools } from "../services/mcp-tools";
 
 // ── Who ─────────────────────────────────────────────────────────────────────
@@ -124,11 +124,10 @@ function get(c: Context, k: string): unknown {
 /**
  * An agent NEVER decides or configures approvals, whatever scopes it
  * carries (`admin` included). Neither do the inherited `kitsuden_sk_*` keys
- * (a synthetic "admin", already retired).
+ * (a synthetic "admin", already retired), nor an agent acting for a person.
  */
 export const humansOnly: MiddlewareHandler = async (c, next) => {
-  const user = get(c, "user") as { id?: string; role?: string } | null;
-  if (get(c, "agent") || user?.role === "agent" || user?.id?.startsWith("machine-")) {
+  if (callerIsAgent(c)) {
     return c.json(
       { error: "Forbidden", message: "Agents cannot decide proposals or change approval settings" },
       403

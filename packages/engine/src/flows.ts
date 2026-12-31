@@ -100,6 +100,9 @@ function problem(status: number, code: string, title: string, detail?: string) {
   return { type: "about:blank", title, status, code, ...(detail ? { detail } : {}) };
 }
 
+/** An event that does not match the operation's schema. */
+class FlowEventError extends Error {}
+
 export interface FlowOptions {
   /** Where each step's transactions are opened from (the kon's `db`). */
   db: TransactionalConnection | null;
@@ -166,7 +169,9 @@ export function flowResponse(c: Context, result: unknown, o: FlowOptions): Respo
           const v = o.schema.safeParse(value);
           if (!v.success) {
             o.onFailure?.(
-              new Error(`${o.where}: event ${n + 1} does not match the schema: ${v.error.message}`)
+              new FlowEventError(
+                `${o.where}: event ${n + 1} does not match the schema: ${v.error.message}`
+              )
             );
             send({
               event: "error",

@@ -461,6 +461,10 @@ services:
       - AGENT_SHORT_TOKEN_MAX_TTL=${AGENT_SHORT_TOKEN_MAX_TTL:-}
       - AGENT_RUN_CREDENTIAL_TTL=${AGENT_RUN_CREDENTIAL_TTL:-}
       - DPOP_IAT_SKEW_SECONDS=${DPOP_IAT_SKEW_SECONDS:-}
+      # Server caps on the run settings of an agent; they win over the agent.
+      # Empty = 25 steps and 16000 output tokens.
+      - AGENT_MAX_STEPS=${AGENT_MAX_STEPS:-}
+      - AGENT_MAX_OUTPUT_TOKENS=${AGENT_MAX_OUTPUT_TOKENS:-}
       # Days the per-record change history is kept (docs/record-history.md).
       # Empty = 365; 0 = keep it forever.
       - RECORD_HISTORY_RETENTION_DAYS=${RECORD_HISTORY_RETENTION_DAYS:-}

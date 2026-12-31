@@ -498,6 +498,19 @@ export interface KonContext<TDb = any> {
    */
   agents?: {
     run(options: KonAgentRun): Promise<KonAgentResult>;
+    /**
+     * What this host's engine can do; absent on an older one, which ignores what it does not know.
+     * `konTools`: a run's `toolset` reaches the kons' operations. `asRequester`: a run on behalf of
+     * the person who asks. `output`: an answer validated against a schema.
+     */
+    supports?: { konTools?: true; asRequester?: true; output?: true };
+    /**
+     * A handle to the person of the current request, valid 15 minutes and for this kon only.
+     * Call it in the handler, before returning or opening a stream, and keep the handle: the
+     * request ends when the handler returns. Throws outside a live signed-in request (a stream
+     * already open, a job, a cron, an event, an agent's call). Absent on an older host.
+     */
+    requester?(): KonRequester;
   };
 
   /**
@@ -646,6 +659,14 @@ export interface KonKnowledgeHit {
 }
 
 /**
+ * Stands for the person of a live request (`ctx.agents.requester()`). It holds nothing: the core
+ * keeps who it is, so it cannot be built, copied, serialised or read.
+ */
+export interface KonRequester {
+  readonly kind: "requester";
+}
+
+/**
  * `ctx.knowledge`. Errors carry `code`: `invalid` (a name or language that is not valid) or `too-much` (a text of
  * more than 2,000 passages: split it). A provider that fails to embed throws and leaves the old passages.
  */
@@ -689,6 +710,11 @@ export interface KonAgentRun {
   allowedTools?: string[];
   /** Only the tools of these toolsets: `kon:<id>` or `kon:<id>/<set>`, comma-separated. */
   toolset?: string;
+  /**
+   * Lower limits for this run than the agent's: model turns and tokens per answer. Never higher.
+   * Optional: an older host ignores it.
+   */
+  limits?: { maxSteps?: number; maxOutputTokens?: number };
   /** Hears the run as it happens: text as it is written, each tool call, its result and any approval it waits for. */
   onEvent?: (event: KonAgentEvent) => void;
   /**
@@ -698,6 +724,24 @@ export interface KonAgentRun {
    * 4 KB): what the kon needs to find its conversation. Optional: an older host ignores it.
    */
   resume?: { queue: string; data?: unknown };
+  /**
+   * Run on behalf of the person this handle (`ctx.agents.requester()`) stands for: the agent uses only the
+   * operations their kon marks `delegable`, allowed to both the agent and that person, on that person's rows. It
+   * needs the scope `user:on-behalf` and an administrator or editor, checked again before each tool. No memory,
+   * and no earlier turns but `history`; the trace keeps `message` and no other content, so what the person may
+   * read goes in `context`. Refused with `resume`, and with a handle that is not valid (`undefined` too: leave the
+   * field out to run as the agent). An older host ignores it and runs as the agent: check
+   * `ctx.agents.supports?.asRequester` first and refuse without it.
+   */
+  asRequester?: KonRequester;
+  /**
+   * The final answer as data: `schema` is a Zod schema (from `@kitsuden/kon-sdk/zod`), `name` says what it is in
+   * lowercase letters, digits and hyphens. Once the agent has its answer, the model writes it as JSON, with up to
+   * two retries, and the result brings it validated in `data`, or why not in `outputError`. `onEvent` hears no text.
+   * The schema must have a JSON Schema of at most 32 KB (`z.date()` has none: take a string and transform it).
+   * Refused with `resume`. An older host ignores it: check `ctx.agents.supports?.output`.
+   */
+  output?: { name: string; schema: ZodTypeAny };
   /**
    * Filters for this run on top of the agent's own, stricter never weaker: `personal-data` (emails, phones, cards,
    * IBANs), `injection` (orders hidden in the message), `token-limit` (with `maxTokens`). Each with a strategy:
@@ -725,7 +769,12 @@ export type KonAgentEvent =
   | { type: "step-finish" };
 
 export interface KonAgentResult {
+  /** The answer. Of a run with `output`: the JSON behind `data`, or without it the last text there was. */
   response: string;
+  /** What `output` asked for, validated by its schema. Absent when there is none: see `outputError` and `blocked`. */
+  data?: unknown;
+  /** Why a run with `output` brings no `data`. It may quote the answer: treat it as content. */
+  outputError?: string;
   sessionId: string;
   traceId: string;
   provider: string;

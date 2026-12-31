@@ -70,6 +70,7 @@ With each value, its usual transformed copies are tracked too:
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Digests     | SHA-256, SHA-1 and MD5 of the value as read and of its normalised form, each as hex, base64 and base64url                                                    |
 | Digits only | For a value that is mostly digits (at least 7 digits and 60% of its visible characters: phone numbers, IBANs), its digits: `+34 600 111 222` → `34600111222` |
+| Escaped     | The value as it is written inside a JSON or TOON string, when that differs: line breaks as `\n`, quotes as `\"`. Each way the value was read written counts  |
 
 A value that is only digits is matched on whole digit groups only, so
 `600111222` is not found inside `16001112223`.
@@ -195,6 +196,8 @@ trying to:
   large body. Base64, base64url, hex, percent-encoding, the digests above and
   digits-only phone numbers are recognised.
 - **Short values.** Anything under the minimum length is not tracked.
+- **Two control characters in TOON text.** A value with a backspace or a form feed (`\b`, `\f`) is not
+  found inside a TOON result: TOON writes them in a different way from the JSON form that is tracked.
 - **Outside agents.** An agent connected over MCP or REST reads the data with
   its own permissions and then does what it likes with it, including putting
   it in its prompt to its model provider. Kitsuden does not see that traffic.

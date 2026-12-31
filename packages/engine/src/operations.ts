@@ -55,8 +55,8 @@ import {
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import type { z, ZodTypeAny } from "zod";
 
-import { can, type AuthzUser } from "./authz";
-import { AppError, respondError } from "./errors";
+import { can, deniedToActingAgent, type AuthzUser } from "./authz";
+import { AppError, failureKind, respondError } from "./errors";
 import { flowResponse } from "./flows";
 import type { TransactionalConnection, RlsUser } from "./rls-request";
 import { withRouteMeta, type RouteValidationMeta } from "./route-meta";
@@ -133,6 +133,13 @@ export async function grantsOperation(
     return false;
   }
   if (!permission) return true;
+  // The same denial `can()` looks at, before the person's role opens the operation.
+  if (permission.policy) {
+    const action = options.action ?? permission.policy.action;
+    if (deniedToActingAgent(user as AuthzUser | null, `${permission.policy.resource}:${action}`)) {
+      return false;
+    }
+  }
   if (scopes && grantsByScopes(scopes, konId, op, options.input, options.resource).granted) {
     return true;
   }
@@ -352,9 +359,16 @@ async function run(
         schema: op.output.schema,
         where: `${konId}/${op.id}`,
         onFailure: (err) =>
-          ctx.logger?.error?.(
-            `[stream] ${konId}/${op.id}: ${String((err as Error)?.message ?? err)}`
-          ),
+          isOnBehalf(c)
+            ? ctx.logger?.error?.(`[stream] ${ON_BEHALF_FAILURE}`, {
+                ...failureWithoutText(c, err),
+                // A kon runs its own copy of the engine, where nothing is mounted.
+                kon: konId,
+                operation: op.id,
+              })
+            : ctx.logger?.error?.(
+                `[stream] ${konId}/${op.id}: ${String((err as Error)?.message ?? err)}`
+              ),
       });
     }
     const status = op.output.status ?? 200;
@@ -552,6 +566,31 @@ export function routeOperation(method: string, path: string): RouteOperation | n
     if (r.method === m && r.pattern.test(clean)) return r.input;
   }
   return null;
+}
+
+// ── What a failure on behalf of a person leaves in the log ──────────────────
+
+/** Is an agent making this request for a person? (`callerIdentity`, lib/operations-mcp.ts of the core.) */
+export function isOnBehalf(c: Context): boolean {
+  return Boolean((c.get as (k: string) => unknown)("actingAgent"));
+}
+
+export const ON_BEHALF_FAILURE = "an operation failed on behalf of a person";
+
+/**
+ * A failure as the process log may keep it when an agent acts for a person: which
+ * operation, what kind of error and the request to look for. Never the message, the
+ * query's parameters or the path as it came: they carry what that person may read,
+ * and others read the log.
+ */
+export function failureWithoutText(c: Context, err: unknown): Record<string, unknown> {
+  const served = routeOperation(c.req.method, c.req.path);
+  return {
+    kon: served?.konId,
+    operation: served?.op.id,
+    ...failureKind(err),
+    requestId: (c.get as (k: string) => unknown)("requestId"),
+  };
 }
 
 /** For tests. */

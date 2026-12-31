@@ -643,6 +643,11 @@ export const agentIdentities = pgTable(
      * and `untrustedWrap`. `{}` = as before.
      */
     mcpSettings: jsonb("mcp_settings").default({}).notNull(),
+    /**
+     * Model and limits of its runs (migration 0105, lib/run-settings.ts).
+     * `{}` = the engine's usual values.
+     */
+    runSettings: jsonb("run_settings").default({}).notNull(),
     /** Filters around the model (migration 0100, services/agent-processors.ts). `[]` = none. */
     processors: jsonb("processors").default([]).notNull(),
     /** Share of its runs scored by the deterministic checks (migration 0100, services/agent-scores.ts). */

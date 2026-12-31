@@ -81,6 +81,40 @@ describe("agent permissions service", () => {
     expect(calls[1]!.body).toEqual({ toolset: "read", untrustedWrap: "delimiters" });
   });
 
+  it("run settings: GET and PUT to /run-settings with only what is given, null included", async () => {
+    const calls: { what: string; body: unknown }[] = [];
+    global.fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({
+        what: `${init?.method ?? "GET"} ${String(url)}`,
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      });
+      return response({});
+    }) as typeof fetch;
+    const s = await import("./services/agents");
+    await s.getAgentRunSettings("a1");
+    await s.setAgentRunSettings("a1", { maxSteps: 12, model: null });
+    expect(calls).toEqual([
+      { what: `GET ${BASE}/api/v1/agents/a1/run-settings`, body: undefined },
+      { what: `PUT ${BASE}/api/v1/agents/a1/run-settings`, body: { maxSteps: 12, model: null } },
+    ]);
+  });
+
+  it("run settings the server refuses carry its reason", async () => {
+    global.fetch = vi.fn(async () =>
+      response(
+        {
+          error: "Validation failed",
+          message: "Provider 'deepseek' is not configured on this server.",
+        },
+        422
+      )
+    ) as typeof fetch;
+    const { setAgentRunSettings } = await import("./services/agents");
+    await expect(setAgentRunSettings("a1", { provider: "deepseek" })).rejects.toThrow(
+      "Provider 'deepseek' is not configured on this server."
+    );
+  });
+
   it("an invalid scope carries the API's reason", async () => {
     global.fetch = vi.fn(async () =>
       response(

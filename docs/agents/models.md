@@ -19,6 +19,9 @@ normal `defineKonSdk` kon, so the module loader, the per-request RLS
 transaction, the OpenAPI document, the MCP server, the coverage test and the
 authorization matrix treat it like any other.
 
+> These are data models. The LLM an agent's runs use is one of its
+> [run settings](permissions.md#run-settings).
+
 ## A model
 
 ```ts

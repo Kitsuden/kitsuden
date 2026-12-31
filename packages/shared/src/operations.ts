@@ -364,6 +364,14 @@ export interface KonOperation<
    * of those services, so it would only test the 502.
    */
   upstream?: string;
+  /**
+   * An agent may run it ON BEHALF OF the person who asks: the handler then sees
+   * that person as the user, and RLS gives their rows. Default: `false`. Only on
+   * a GET with `permission` and without `permission.resourceScope`. Before marking
+   * it, check that the handler returns no row it read with `asSystem()`: that
+   * read skips the person's RLS.
+   */
+  delegable?: boolean;
   /** MCP exposure (yes by default). */
   mcp?: OperationMcp;
   /** Usage guide for agents (see `OperationGuide`). Optional. */
@@ -399,6 +407,18 @@ export function isSensitive(op: Pick<KonOperation, "method" | "sensitive">): boo
 /** Changes nothing? GETs, and the POSTs that declare it. */
 export function isReadOnly(op: Pick<KonOperation, "method" | "readOnly">): boolean {
   return op.method === "GET" || (op.method === "POST" && op.readOnly === true);
+}
+
+/** Can an agent run it on behalf of a person? Marked, and of the only shape that may be. */
+export function isDelegable(
+  op: Pick<KonOperation, "delegable" | "method" | "permission">
+): boolean {
+  return (
+    op.delegable === true &&
+    op.method === "GET" &&
+    op.permission !== undefined &&
+    op.permission.resourceScope === undefined
+  );
 }
 
 /** Budget units it consumes (1 by default). */
@@ -654,6 +674,11 @@ export function defineOperation<
   }
   if (op.readOnly && (op.sensitive || op.input?.format === "multipart")) {
     throw new Error(`${where}: a readOnly operation cannot be sensitive or receive files`);
+  }
+  if (op.delegable && !isDelegable(op)) {
+    throw new Error(
+      `${where}: delegable is only for a GET with a permission and without permission.resourceScope`
+    );
   }
   if (op.output.flow) {
     if (!op.output.schema) throw new Error(`${where}: a flow needs the schema of each event`);

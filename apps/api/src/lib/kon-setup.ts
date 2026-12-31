@@ -56,6 +56,7 @@ import { registerKonWorkers } from "./kon-workers";
 import { bindKonQueue, installKonQueueGuard, konQueueName, runAsKon } from "./queue-kon-access";
 import { konCapability, konMayBroadcast, registerKonChannels } from "./realtime-kon-channels";
 import { registerReleaseKind } from "./release-kinds";
+import { issueRequester, resolveRequester } from "./requester";
 
 // `queue` from `@kitsuden/engine` checks every kon's queue names from now on (lib/queue-kon-access.ts).
 // Here, because every kon the host loads is bound by this module first.
@@ -139,6 +140,9 @@ function bindAutomation(owner: string, base: KonAutomation): KonAutomation {
  * engine-only ones (`holdWrites`, `enableMemory`, a user to act as). Memory and
  * brain notes stay off: one agent serves every visitor of a kon, and they are
  * shared by all its sessions.
+ *
+ * `asRequester` becomes `onBehalfOf`, the only way a run gets one. If the kon sent
+ * the field, it gets that person's run or an error, never the agent's own run.
  */
 export function konAgentRunOptions(options: KonAgentRun, konId?: string) {
   const {
@@ -149,10 +153,19 @@ export function konAgentRunOptions(options: KonAgentRun, konId?: string) {
     context,
     allowedTools,
     toolset,
+    limits,
     onEvent,
     resume,
     processors,
+    asRequester,
+    output,
   } = options ?? ({} as KonAgentRun);
+  const delegated = "asRequester" in (options ?? {});
+  if (delegated && resume) {
+    throw new Error(
+      "KITSUDEN: asRequester cannot be combined with resume: a run on behalf of a person never waits for an approval."
+    );
+  }
   return {
     agentId,
     message,
@@ -161,6 +174,7 @@ export function konAgentRunOptions(options: KonAgentRun, konId?: string) {
     context,
     allowedTools,
     toolset,
+    ...(limits ? { limits: numericLimits(limits) } : {}),
     onEvent,
     // The reply goes to the kon's OWN queue: the name is mapped into its namespace here, so a kon cannot aim a
     // continuation at another kon's queue or the core's. Without the kon's id (an older caller), no reply queue.
@@ -177,8 +191,20 @@ export function konAgentRunOptions(options: KonAgentRun, konId?: string) {
       : {}),
     // Filters a kon adds for its runs (a public bot): stricter than the agent's, never weaker.
     ...(Array.isArray(processors) ? { processors: readProcessors(processors) } : {}),
+    ...(delegated ? { onBehalfOf: resolveRequester(asRequester, konId ?? "") } : {}),
+    // Valid or not: the engine refuses a bad one (services/agent-output.ts), and ignoring it would hide the mistake.
+    ...(output === undefined ? {} : { output: { name: output?.name, schema: output?.schema } }),
     enableMemory: false,
     enableBrainSearch: false,
+  };
+}
+
+/** A kon's run limits with numbers only: whatever else it sent is dropped. */
+function numericLimits(limits: NonNullable<KonAgentRun["limits"]>) {
+  const { maxSteps, maxOutputTokens } = limits;
+  return {
+    ...(typeof maxSteps === "number" ? { maxSteps } : {}),
+    ...(typeof maxOutputTokens === "number" ? { maxOutputTokens } : {}),
   };
 }
 
@@ -237,7 +263,13 @@ export function bindKonContext(base: KonContext, konId: string): KonContext {
     knowledge: bindKonKnowledge(konId),
     // Its agent runs: a continuation's reply goes to this kon's own queue (services/agent-resume.ts).
     ...(base.agents
-      ? { agents: { run: (options) => base.agents!.run({ ...options, konId } as never) } }
+      ? {
+          agents: {
+            run: (options) => base.agents!.run({ ...options, konId } as never),
+            requester: () => issueRequester(konId),
+            supports: { konTools: true, asRequester: true, output: true },
+          },
+        }
       : {}),
   };
 }

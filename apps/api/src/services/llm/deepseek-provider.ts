@@ -17,6 +17,8 @@ export interface DeepSeekProviderConfig {
 
 export class DeepSeekProvider extends OpenAIProvider {
   readonly name: LLMProviderName = "deepseek";
+  /** Its API has no `json_schema` response format. */
+  readonly structuredMode = "prompt";
   constructor(config: DeepSeekProviderConfig = {}) {
     super({
       apiKey: config.apiKey,

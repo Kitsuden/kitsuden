@@ -101,6 +101,7 @@ import { setupWorkers, emailQueue, queueStatus, shutdownQueues } from "./lib/que
 import { realtimeManager, type WSClientData } from "./lib/realtime";
 import { wireRealtimeAuthorization, bridgeEventsToRealtime } from "./lib/realtime-wiring";
 import { startReleaseScheduler } from "./lib/releases";
+import { endLiveRequest, markLiveRequest } from "./lib/requester";
 import { verifyRlsConnection } from "./lib/rls-connection-guard";
 import { accessLineWithoutSecrets, logPath } from "./lib/route-for-log";
 import { setHttpStop, shutDown, shutdownTimeoutMs } from "./lib/shutdown";
@@ -704,7 +705,15 @@ app.use("*", async (c, next) => {
   }
   c.set("user", s?.user || null);
   c.set("session", s?.session || null);
-  await next();
+  if (!s?.user) return next();
+  // Only here: a person's own session. It lets a kon ask for a handle to them while the request
+  // lasts (lib/requester.ts). No other way of authenticating may mark a request.
+  markLiveRequest(s.user.id);
+  try {
+    await next();
+  } finally {
+    endLiveRequest();
+  }
 });
 
 // Enrich user context with ACL fields (roles, department)

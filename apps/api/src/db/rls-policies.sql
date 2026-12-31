@@ -234,18 +234,34 @@ BEGIN
 END
 $FN$;
 
--- Is there an agent denial that covers `p_required`?
-CREATE OR REPLACE FUNCTION kitsuden_agent_denied(p_required text)
-RETURNS boolean LANGUAGE plpgsql STABLE AS $FN$
+-- Does a comma-separated scope list hold a denial that covers `p_required`? And the two lists it
+-- is asked of: the agent's, when it is the user, and the one of an agent acting for a person.
+CREATE OR REPLACE FUNCTION kitsuden_scopes_deny(p_scopes text, p_required text)
+RETURNS boolean LANGUAGE plpgsql IMMUTABLE AS $FN$
 DECLARE
-  raw_scopes text := coalesce(current_setting('app.agent_scopes', true), '');
   s text;
 BEGIN
-  IF raw_scopes = '' THEN RETURN false; END IF;
-  FOREACH s IN ARRAY string_to_array(raw_scopes, ',') LOOP
+  IF coalesce(p_scopes, '') = '' THEN RETURN false; END IF;
+  FOREACH s IN ARRAY string_to_array(p_scopes, ',') LOOP
     IF left(s, 1) = '!' AND kitsuden_pattern_covers(substr(s, 2), p_required) THEN RETURN true; END IF;
   END LOOP;
   RETURN false;
+END
+$FN$;
+
+CREATE OR REPLACE FUNCTION kitsuden_agent_denied(p_required text)
+RETURNS boolean LANGUAGE plpgsql STABLE AS $FN$
+BEGIN
+  RETURN kitsuden_scopes_deny(current_setting('app.agent_scopes', true), p_required);
+END
+$FN$;
+
+-- The same for an agent acting for a person (app.acting_agent_scopes): there the user is the
+-- person and app.agent_scopes is not set. Only denials are read from it; it grants nothing.
+CREATE OR REPLACE FUNCTION kitsuden_acting_agent_denied(p_required text)
+RETURNS boolean LANGUAGE plpgsql STABLE AS $FN$
+BEGIN
+  RETURN kitsuden_scopes_deny(current_setting('app.acting_agent_scopes', true), p_required);
 END
 $FN$;
 
@@ -295,6 +311,36 @@ CREATE POLICY data_entries_dataset_read ON data_entries
             AND NOT kitsuden_agent_denied('datasets:' || ds.slug || ':read')
         )
     );
+
+-- Policy: a dataset denied to an agent stays closed when it acts for a person (migration 0106)
+--
+-- There the user is the person, so the policies above open what the PERSON reads. This one is
+-- RESTRICTIVE: Postgres requires it as well as one of the others, so it can only take rows away.
+-- Without app.acting_agent_scopes (everybody else, the system included) it asks nothing.
+--
+-- It lists the datasets that are allowed, not the denied ones: a dataset the subquery cannot see
+-- is closed. As in data_entries_dataset_read, the subquery does not depend on the row.
+--
+-- One DO block: this file runs on every migrate, each statement on its own. Between a DROP and a
+-- CREATE apart, a live server would have no denial: without a permissive policy rows are missing,
+-- without this one they are shown.
+DO $POLICY$
+BEGIN
+    DROP POLICY IF EXISTS data_entries_acting_agent_denied ON data_entries;
+
+    CREATE POLICY data_entries_acting_agent_denied ON data_entries
+        AS RESTRICTIVE
+        FOR SELECT
+        TO PUBLIC
+        USING (
+            COALESCE(current_setting('app.acting_agent_scopes', true), '') = ''
+            OR data_set_id IN (
+                SELECT ds.id FROM data_sets ds
+                WHERE NOT kitsuden_acting_agent_denied('datasets:' || ds.slug || ':read')
+            )
+        );
+END
+$POLICY$;
 
 CREATE OR REPLACE FUNCTION kitsuden_agent_opens_by_policy(p_data_set_id uuid, p_action text)
 RETURNS boolean LANGUAGE plpgsql STABLE AS $FN$

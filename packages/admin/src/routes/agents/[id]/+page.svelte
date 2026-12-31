@@ -6,7 +6,7 @@
     Overview            what it can do, what waits for a person, what it did last
     Permissions         scopes (AgentPermissions)
     Keys                API keys (AgentKeys)
-    Limits & approval   quotas, MCP limits, approval mode, code promotion
+    Limits & approval   quotas, MCP limits, run settings, approval mode, code promotion
     Activity            its traces, step by step, and what it chose not to do
     Settings            name, description, model, sponsor, versions of its definition, delete
 
@@ -26,6 +26,7 @@
   import AgentPermissions from "$lib/components/agents/AgentPermissions.svelte";
   import AgentPromotion from "$lib/components/agents/AgentPromotion.svelte";
   import AgentQuotas from "$lib/components/agents/AgentQuotas.svelte";
+  import AgentRunSettings from "$lib/components/agents/AgentRunSettings.svelte";
   import AgentSponsor from "$lib/components/agents/AgentSponsor.svelte";
   import AgentVersions from "$lib/components/agents/AgentVersions.svelte";
   import ChatInterface from "$lib/components/agents/ChatInterface.svelte";
@@ -521,6 +522,7 @@
         <div class="agent-stack">
           <AgentQuotas {agentId} />
           <AgentMcpSettings {agentId} />
+          <AgentRunSettings {agentId} />
           <AgentApproval {agentId} />
           <AgentPromotion {agentId} />
         </div>

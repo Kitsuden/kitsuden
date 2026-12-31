@@ -120,6 +120,15 @@ export type ReadQuotasParams = {
 /** Success response of `agents.read-quotas`. */
 export type ReadQuotasResponse = Record<string, unknown>;
 
+/** Arguments of `agents.read-run-settings`: path and query parameters flat, the body under `body` (same shape as its MCP tool). */
+export type ReadRunSettingsParams = {
+  /** Path parameter. */
+  id: string | number;
+};
+
+/** Success response of `agents.read-run-settings`. */
+export type ReadRunSettingsResponse = Record<string, unknown>;
+
 /** Arguments of `agents.read-signer`: path and query parameters flat, the body under `body` (same shape as its MCP tool). */
 export type ReadSignerParams = {
   /** Path parameter. */
@@ -222,6 +231,33 @@ export type SaveRequireDpopParams = {
 /** Success response of `agents.save-require-dpop`. */
 export type SaveRequireDpopResponse = Record<string, unknown>;
 
+/** Body of `agents.save-run-settings`. */
+export type SaveRunSettingsBody = {
+  /** Model turns per run. Default: 5. */
+  maxSteps?: number | null;
+  /** Tokens per model answer. Default: 2048. */
+  maxOutputTokens?: number | null;
+  /** Default: 0.7. */
+  temperature?: number | null;
+  /** LLM provider. Default: the server's. */
+  provider?: ("openai" | "anthropic" | "deepseek" | "ollama") | null;
+  /** Model name. Default: the provider's. */
+  model?: string | null;
+  /** Kon tools of its runs: kon:<id> or kon:<id>/<set>, comma-separated. */
+  toolset?: string | null;
+};
+
+/** Arguments of `agents.save-run-settings`: path and query parameters flat, the body under `body` (same shape as its MCP tool). */
+export type SaveRunSettingsParams = {
+  /** Path parameter. */
+  id: string | number;
+  /** JSON body. */
+  body: SaveRunSettingsBody;
+};
+
+/** Success response of `agents.save-run-settings`. */
+export type SaveRunSettingsResponse = Record<string, unknown>;
+
 /** Body of `agents.save-scopes`. */
 export type SaveScopesBody = {
   scopes: string[];
@@ -267,6 +303,7 @@ export const operations = {
   "permissionCatalog": {"kon":"kon-agents","id":"permission-catalog","operationId":"agents.permission-catalog","method":"GET","path":"/v1/agent-access/catalog","pathParams":[],"queryParams":[],"body":null,"responses":{"200":"json"},"idempotent":true,"readOnly":true,"sensitive":false,"scope":"kon:agents:permission-catalog","mcpTool":null,"errors":["KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
   "readMcpSettings": {"kon":"kon-agents","id":"read-mcp-settings","operationId":"agents.read-mcp-settings","method":"GET","path":"/v1/agents/{id}/mcp-settings","pathParams":["id"],"queryParams":[],"body":null,"responses":{"200":"json"},"idempotent":true,"readOnly":true,"sensitive":false,"scope":"kon:agents:read-mcp-settings","mcpTool":null,"errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
   "readQuotas": {"kon":"kon-agents","id":"read-quotas","operationId":"agents.read-quotas","method":"GET","path":"/v1/agents/{id}/quotas","pathParams":["id"],"queryParams":[],"body":null,"responses":{"200":"json"},"idempotent":true,"readOnly":true,"sensitive":false,"scope":"kon:agents:read-quotas","mcpTool":null,"errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
+  "readRunSettings": {"kon":"kon-agents","id":"read-run-settings","operationId":"agents.read-run-settings","method":"GET","path":"/v1/agents/{id}/run-settings","pathParams":["id"],"queryParams":[],"body":null,"responses":{"200":"json"},"idempotent":true,"readOnly":true,"sensitive":false,"scope":"kon:agents:read-run-settings","mcpTool":null,"errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
   "readSigner": {"kon":"kon-agents","id":"read-signer","operationId":"agents.read-signer","method":"GET","path":"/v1/agents/{id}/sponsor","pathParams":["id"],"queryParams":[],"body":null,"responses":{"200":"json"},"idempotent":true,"readOnly":true,"sensitive":false,"scope":"kon:agents:read-signer","mcpTool":null,"errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
   "restoreAgentVersion": {"kon":"kon-agents","id":"restore-agent-version","operationId":"agents.restore-agent-version","method":"POST","path":"/v1/agents/{id}/versions/{version}/restore","pathParams":["id","version"],"queryParams":[],"body":null,"responses":{"200":"json"},"idempotent":false,"readOnly":false,"sensitive":false,"scope":"kon:agents:restore-agent-version","mcpTool":null,"errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_IDEMPOTENCY_KEY_REUSED","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
   "revokeKey": {"kon":"kon-agents","id":"revoke-key","operationId":"agents.revoke-key","method":"POST","path":"/v1/agents/{id}/keys/{keyId}/revoke","pathParams":["id","keyId"],"queryParams":[],"body":null,"responses":{"200":"json"},"idempotent":true,"readOnly":false,"sensitive":false,"scope":"kon:agents:revoke-key","mcpTool":null,"errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_IDEMPOTENCY_KEY_REUSED","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
@@ -274,6 +311,7 @@ export const operations = {
   "saveMcpSettings": {"kon":"kon-agents","id":"save-mcp-settings","operationId":"agents.save-mcp-settings","method":"PUT","path":"/v1/agents/{id}/mcp-settings","pathParams":["id"],"queryParams":[],"body":"json","responses":{"200":"json"},"idempotent":true,"readOnly":false,"sensitive":false,"scope":"kon:agents:save-mcp-settings","mcpTool":null,"errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_IDEMPOTENCY_KEY_REUSED","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
   "saveQuotas": {"kon":"kon-agents","id":"save-quotas","operationId":"agents.save-quotas","method":"PUT","path":"/v1/agents/{id}/quotas","pathParams":["id"],"queryParams":[],"body":"json","responses":{"200":"json"},"idempotent":true,"readOnly":false,"sensitive":false,"scope":"kon:agents:save-quotas","mcpTool":null,"errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_IDEMPOTENCY_KEY_REUSED","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
   "saveRequireDpop": {"kon":"kon-agents","id":"save-require-dpop","operationId":"agents.save-require-dpop","method":"PUT","path":"/v1/agents/{id}/dpop","pathParams":["id"],"queryParams":[],"body":"json","responses":{"200":"json"},"idempotent":true,"readOnly":false,"sensitive":false,"scope":"kon:agents:save-require-dpop","mcpTool":null,"errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_IDEMPOTENCY_KEY_REUSED","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
+  "saveRunSettings": {"kon":"kon-agents","id":"save-run-settings","operationId":"agents.save-run-settings","method":"PUT","path":"/v1/agents/{id}/run-settings","pathParams":["id"],"queryParams":[],"body":"json","responses":{"200":"json"},"idempotent":true,"readOnly":false,"sensitive":false,"scope":"kon:agents:save-run-settings","mcpTool":null,"errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_IDEMPOTENCY_KEY_REUSED","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
   "saveScopes": {"kon":"kon-agents","id":"save-scopes","operationId":"agents.save-scopes","method":"PUT","path":"/v1/agents/{id}/scopes","pathParams":["id"],"queryParams":[],"body":"json","responses":{"200":"json"},"idempotent":true,"readOnly":false,"sensitive":false,"scope":"kon:agents:save-scopes","mcpTool":null,"errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_IDEMPOTENCY_KEY_REUSED","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
   "saveSigner": {"kon":"kon-agents","id":"save-signer","operationId":"agents.save-signer","method":"PUT","path":"/v1/agents/{id}/sponsor","pathParams":["id"],"queryParams":[],"body":"json","responses":{"200":"json"},"idempotent":true,"readOnly":false,"sensitive":false,"scope":"kon:agents:save-signer","mcpTool":null,"errors":["KITSUDEN_E_VALIDATION","KITSUDEN_E_BAD_REQUEST","KITSUDEN_E_NOT_FOUND","KITSUDEN_E_UNAUTHENTICATED","KITSUDEN_E_FORBIDDEN","KITSUDEN_E_IDEMPOTENCY_KEY_REUSED","KITSUDEN_E_RATE_LIMITED","KITSUDEN_E_INTERNAL"]},
 } as const satisfies Record<string, OperationInfo>;
@@ -395,6 +433,16 @@ export interface AgentsApi {
    */
   readonly readQuotas: Operation<ReadQuotasParams, ReadQuotasResponse>;
   /**
+   * An agent's run settings
+   *
+   * Model and limits of the agent's runs: what is set (settings), what a run gets after the server caps (effective), the caps (AGENT_MAX_STEPS, AGENT_MAX_OUTPUT_TOKENS) and the configured providers.
+   *
+   * REST: `GET /api/v1/agents/{id}/run-settings` · scope `kon:agents:read-run-settings`
+   * idempotent (safe to retry)
+   * Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
+   */
+  readonly readRunSettings: Operation<ReadRunSettingsParams, ReadRunSettingsResponse>;
+  /**
    * An agent's human signer
    *
    * The admin or editor account that signs what the agent creates (blog post author, dataset entry owner), whether it is still valid, and the accounts that can be chosen.
@@ -464,6 +512,16 @@ export interface AgentsApi {
    * Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
    */
   readonly saveRequireDpop: Operation<SaveRequireDpopParams, SaveRequireDpopResponse>;
+  /**
+   * Change an agent's run settings
+   *
+   * { maxSteps (1-50), maxOutputTokens (256-32000), temperature (0-2), provider, model, toolset (kon:<id> or kon:<id>/<set>, comma-separated) }. Only the fields sent change; null removes one. A provider that is not configured is refused. Audited and versioned.
+   *
+   * REST: `PUT /api/v1/agents/{id}/run-settings` · scope `kon:agents:save-run-settings`
+   * idempotent (safe to retry)
+   * Errors: `KITSUDEN_E_VALIDATION`, `KITSUDEN_E_BAD_REQUEST`, `KITSUDEN_E_NOT_FOUND`, `KITSUDEN_E_UNAUTHENTICATED`, `KITSUDEN_E_FORBIDDEN`, `KITSUDEN_E_IDEMPOTENCY_KEY_REUSED`, `KITSUDEN_E_RATE_LIMITED`, `KITSUDEN_E_INTERNAL`
+   */
+  readonly saveRunSettings: Operation<SaveRunSettingsParams, SaveRunSettingsResponse>;
   /**
    * Replace an agent's scopes
    *

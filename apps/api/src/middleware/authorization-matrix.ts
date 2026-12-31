@@ -890,6 +890,7 @@ const CORE_MATRIX: Record<string, Level> = {
   "GET /api/v1/agents/:id/keys": "admin",
   "GET /api/v1/agents/:id/quotas": "admin",
   "GET /api/v1/agents/:id/mcp-settings": "admin",
+  "GET /api/v1/agents/:id/run-settings": "admin",
   "GET /api/v1/agents/:id/sponsor": "admin",
   "GET /api/v1/agent-access/catalog": "admin",
   "GET /api/v1/agent-friction": "admin",
@@ -997,6 +998,7 @@ const CORE_MATRIX: Record<string, Level> = {
 
   "PUT /api/v1/agents/:id/quotas": "admin",
   "PUT /api/v1/agents/:id/mcp-settings": "admin",
+  "PUT /api/v1/agents/:id/run-settings": "admin",
   "PUT /api/v1/agents/:id/sponsor": "admin",
   "PUT /api/v1/agents/:id/scopes": "admin",
   // ── restricted (15) — None of the six identities: own role or scope (instructor, agent with memory:*, guest token…).

@@ -192,7 +192,9 @@ const newBudget = (): DecodeBudget => ({
 /** A run of the base64 / base64url alphabet (hex is a subset of it). */
 const ENCODED_RUN = /[A-Za-z0-9+/_-]{12,}={0,2}/g;
 const PERCENT_RUN = /(?:%[0-9A-Fa-f]{2})+/g;
-const PERCENT_TOKEN = /[^\s"'<>]*%[0-9A-Fa-f]{2}[^\s"'<>]*/g;
+/** Any token: asking for the `%XX` here too would scan a long run again from each of its characters. */
+const TOKEN = /[^\s"'<>]+/g;
+const PERCENT = /%[0-9A-Fa-f]{2}/;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const utf8 = new TextDecoder("utf-8", { fatal: true });
@@ -424,6 +426,8 @@ export class MarkedValues {
   /** First `PREFIX` chars → values starting with them (one scan of the text). */
   private readonly byPrefix = new Map<string, string[]>();
   private readonly min: number;
+  /** Length of the longest value read, as it came: how far around a cut to look. */
+  private longest = 0;
   /**
    * Which record (one object read: an entry, a row) each value came from, and
    * the tracked keys (value, digests, digits) of each record. Lets the email
@@ -474,11 +478,14 @@ export class MarkedValues {
     return out;
   }
 
-  /** Every key `v` is tracked under: itself, its digits, its digests. */
+  /** Every key `v` is tracked under: itself, its digits, itself escaped, its digests. */
   private static keysOf(v: string, raw: string): string[] {
     const keys = [v];
     const digits = digitsOnly(v);
     if (digits) keys.push(digits);
+    // Line breaks and quotes, as they are inside JSON or TOON text that cannot be parsed.
+    const escaped = normalize(JSON.stringify(raw).slice(1, -1));
+    if (escaped !== v) keys.push(escaped);
     for (const form of raw === v ? [v] : [raw, v]) keys.push(...digestsOf(form));
     return keys;
   }
@@ -486,7 +493,6 @@ export class MarkedValues {
   private link(v: string, keys: readonly string[], record: number): void {
     let recs = this.recordsOf.get(v);
     if (!recs) this.recordsOf.set(v, (recs = new Set()));
-    if (recs.has(record)) return;
     recs.add(record);
     let own = this.recordKeys.get(record);
     if (!own) this.recordKeys.set(record, (own = new Set()));
@@ -511,19 +517,18 @@ export class MarkedValues {
       const raw = String(value);
       const v = normalize(raw);
       if (v.length < this.min) return;
-      if (this.read.has(v)) {
-        // Already tracked; remember that this record holds it too.
-        if (!this.recordsOf.get(v)?.has(rec)) this.link(v, MarkedValues.keysOf(v, raw), rec);
-        return;
-      }
-      if (this.read.size >= MAX_TRACKED_VALUES) {
+      // A value already read may come written another way (a line break where there was a
+      // space): its escaped form and its digests are other keys. `track` skips the known ones.
+      const known = this.read.has(v);
+      if (!known && this.read.size >= MAX_TRACKED_VALUES) {
         this.overflow = true;
         return;
       }
       this.read.add(v);
       const keys = MarkedValues.keysOf(v, raw);
+      this.longest = Math.max(this.longest, raw.length, ...keys.map((k) => k.length));
       const digits = digitsOnly(v);
-      if (digits) this.digits.set(digits, label);
+      if (digits && !known) this.digits.set(digits, label);
       // A value that is only digits is matched on whole digit groups, not inside
       // a longer number (an id, a timestamp).
       if (!(digits && digits === v)) this.track(v, label);
@@ -735,6 +740,34 @@ export class MarkedValues {
     return { text: out, redacted: [...redacted] };
   }
 
+  /**
+   * Where to cut `text` so that at most `at` characters stay: `at`, or the start
+   * of the tracked value a cut there would split. Half a value is not found
+   * afterwards, so it would leave.
+   */
+  cutPoint(text: string, at: number): number {
+    if (this.empty || at <= 0 || at >= text.length) return at;
+    // Digests are tracked too (128 hex characters at most), and spacing may differ.
+    const reach = this.longest + 256;
+    const base = Math.max(0, at - reach);
+    const near = text.slice(base, at + reach);
+    const ranges: Array<[number, number]> = digitHits(near, this.digits, false).map((h) => [
+      h.start,
+      h.end,
+    ]);
+    const { t, from, to } = normalizedWithMap(near);
+    for (let i = 0; i + PREFIX <= t.length; i++) {
+      for (const v of this.byPrefix.get(t.slice(i, i + PREFIX)) ?? []) {
+        if (t.startsWith(v, i)) ranges.push([from[i]!, to[i + v.length - 1]!]);
+      }
+    }
+    // From the last one back: moving the cut may split a value that overlaps.
+    let cut = at - base;
+    let split: [number, number] | undefined;
+    while ((split = ranges.find(([start, end]) => start < cut && cut < end))) cut = split[0];
+    return base + cut;
+  }
+
   private redactPlain(s: string, redacted: Set<string>): string {
     if (!s || this.empty) return s;
     if (s.length > MAX_CUT_TEXT) {
@@ -777,7 +810,8 @@ export class MarkedValues {
       }
       return run;
     });
-    out = out.replace(PERCENT_TOKEN, (token) => {
+    out = out.replace(TOKEN, (token) => {
+      if (!PERCENT.test(token)) return token;
       const hit = this.find(percentDecode(token), budget);
       if (!hit) return token;
       redacted.add(hit);
@@ -797,10 +831,15 @@ export class MarkedValues {
  * The messages of a model request with tracked values cut out of their text
  * and of the tool-call arguments. Copies; `redacted` lists the labels (never
  * values) of what was cut.
+ *
+ * `providerContent`, the turn as the provider wrote it, is sent instead of `content`
+ * where there is one: a redacted answer loses it, or the value would leave with it. A
+ * turn with tool calls keeps it even so: its thinking blocks have to go back unchanged.
  */
 export function redactPromptMessages<
   T extends {
     content: string;
+    providerContent?: unknown;
     toolCalls?: Array<{ function: { name: string; arguments: string } }>;
   },
 >(marked: MarkedValues, messages: T[]): { messages: T[]; redacted: string[] } {
@@ -809,7 +848,12 @@ export function redactPromptMessages<
   const out = messages.map((m) => {
     const content = marked.redactText(m.content ?? "");
     content.redacted.forEach((l) => redacted.add(l));
-    if (!m.toolCalls?.length) return content.redacted.length ? { ...m, content: content.text } : m;
+    if (!m.toolCalls?.length) {
+      if (!content.redacted.length) return m;
+      const copy = { ...m, content: content.text };
+      delete copy.providerContent;
+      return copy;
+    }
     const toolCalls = m.toolCalls.map((tc) => {
       const args = marked.redactText(tc.function.arguments ?? "");
       args.redacted.forEach((l) => redacted.add(l));

@@ -270,6 +270,26 @@ describe("generateStructured", () => {
     expect(system.content).toContain("JSON Schema");
   });
 
+  test("a schema that throws rejects the call, with its own error and no retry", async () => {
+    const { provider, calls } = scripted(['{"link":"nowhere"}']);
+    const call = generateStructured(provider, {
+      messages: [{ role: "user", content: "x" }],
+      schema: z.object({ link: z.string().transform((s) => new URL(s).host) }),
+    });
+    await expect(call).rejects.toThrow(TypeError);
+    expect(calls).toHaveLength(1);
+  });
+
+  test("the prompts ask for a JSON object", async () => {
+    const { provider, calls } = scripted(["nothing", "[1]"], "prompt");
+    const messages = [{ role: "user" as const, content: "x" }];
+    await generateStructured(provider, { messages, schema: z.array(z.number()) });
+    expect(calls[0].messages[0].content).toStartWith(
+      "Reply ONLY with a valid JSON object that matches this JSON Schema. "
+    );
+    expect(calls[1].messages.at(-1).content).toEndWith("Reply only with the JSON object.");
+  });
+
   test("garbage text fails cleanly, without throwing", async () => {
     const { provider } = scripted(["sorry, I cannot"]);
     const r = await generateStructured(

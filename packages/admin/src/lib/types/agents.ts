@@ -278,6 +278,30 @@ export interface AgentMcpSettings {
   options: { toolsets: string[]; kons: string[]; untrustedWrap: UntrustedWrap[] };
 }
 
+/** Run settings of an agent: what is set; a field that is not there uses the default. */
+export interface RunSettingsValues {
+  maxSteps?: number;
+  maxOutputTokens?: number;
+  temperature?: number;
+  provider?: string;
+  model?: string;
+  /** `kon:<id>` or `kon:<id>/<set>`, comma-separated. */
+  toolset?: string;
+}
+
+/** What a save sends: only the fields that change; `null` removes one. */
+export type RunSettingsChange = { [K in keyof RunSettingsValues]?: RunSettingsValues[K] | null };
+
+/** The run settings as the API shows them (routes/agent-permissions.ts). */
+export interface AgentRunSettings {
+  settings: RunSettingsValues;
+  /** What a run gets after the server caps. */
+  effective: { maxSteps: number; maxOutputTokens: number; temperature: number };
+  caps: { maxSteps: number; maxOutputTokens: number };
+  /** The providers configured on the server. */
+  providers: string[];
+}
+
 /** An agent's human signer (routes/agent-permissions.ts). */
 export interface AgentSponsor {
   sponsor: {

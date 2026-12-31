@@ -425,14 +425,16 @@ export function logToolCall(
   args: string[],
   durationMs: number,
   success: boolean,
-  error?: string
+  error?: string,
+  /** The person it acted for (their user id). The actor is still the agent. */
+  onBehalfOf?: string
 ): void {
   logAgentAction({
     agentId,
     keyId,
     action: "tool_call",
     resource: toolName,
-    details: { args },
+    details: { args, ...(onBehalfOf ? { onBehalfOf } : {}) },
     durationMs,
     success,
     errorMessage: error,

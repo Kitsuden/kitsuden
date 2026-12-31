@@ -20,6 +20,7 @@ Keys / Quotas**, in English or Spanish.
 - [Where each check happens](#where-each-check-happens)
 - [Keys: expiry, rotation, revocation, last use](#keys-expiry-rotation-revocation-last-use)
 - [Quotas](#quotas)
+- [Run settings](#run-settings)
 - [API reference](#api-reference)
 - [Upgrading](#upgrading)
 
@@ -78,6 +79,7 @@ deny needs at least two segments.
 | `kon:*`                                  | Every operation of every kon built with the SDK. It does **not** open legacy routes or make the agent a kon administrator.                                                                                                                                         |
 | `datasets:*:read` / `:write` / `:delete` | That action on every dataset.                                                                                                                                                                                                                                      |
 | `mcp-external:<server>:<tool>`           | One approved tool of an external MCP server (`mcp-external:github:*`, `mcp-external:*` for more). Never granted by `admin`: it must be explicit. See [external-mcp.md](external-mcp.md#letting-agents-use-the-tools).                                              |
+| `user:on-behalf`                         | Act for the person who asks: run the operations their kon marks `delegable`, allowed to both the agent and that person, on that person's rows. Never granted by `admin` or a wildcard: it must be explicit. See [on-behalf.md](on-behalf.md).                      |
 
 The panel computes, from the mounted kons and the existing datasets, which
 operations and dataset permissions each broad scope actually opens
@@ -139,7 +141,11 @@ rule, in TypeScript and in SQL, compared by a test:
 | `agentCanInKon(user, "members", "member:view")` | `kitsuden_agent_can_in_kon('members', 'member:view')` | the above, or the whole kon, unless `!members:*` closes it        |
 
 A deny always wins, also over a policy rule that says yes: `can()` refuses
-`<resource>:<action>` when the key denies it.
+`<resource>:<action>` when the key denies it. When an agent acts for a person
+(`user:on-behalf`), its own scopes must grant the operation, by name or by the
+`<resource>:<action>` of its policy: a rule that says yes to everybody does not
+count for it. The rules are then asked about the person, and the agent's denies
+still win. See [on-behalf.md](on-behalf.md).
 
 > An agent is not a user account. Operations that store an author or an owner
 > pointing at an account need one: for example a blog post needs `authorId`
@@ -164,7 +170,10 @@ Row-Level Security:
   sees, and Postgres RLS still applies: the API passes the agent's scopes to
   the transaction (`app.agent_scopes`) and the `data_entries_agent_*` policies
   evaluate them with `kitsuden_agent_opens_dataset()`, the same rule in SQL. A
-  bug in a handler cannot leak entries of a dataset the scopes do not open.
+  bug in a handler cannot leak entries of a dataset the scopes do not open;
+- when the agent acts for a person, Postgres gives that person's rows, minus the
+  datasets whose reading the agent has denied (`app.acting_agent_scopes`, policy
+  `data_entries_acting_agent_denied`). Its grants add nothing.
 
 `write` and `delete` also let the agent _reach_ the dataset to write (it does
 not need `read` to create an entry), but listing and reading entries needs
@@ -401,6 +410,41 @@ anything charged on entry is refunded when the response turns out to be a
 replay. The same holds over MCP for kon SDK tools called again with the same
 `idempotency_key`.
 
+## Run settings
+
+The model and the limits of the runs Kitsuden makes for the agent: a kon's `ctx.agents.run`, an
+action of type `agent`, the playground. They do not touch what the agent does with its own key over
+MCP or REST. Panel: **Agents → (an agent) → Limits & approval → Runs**.
+
+| Field             | Default           | Range                                         | Server cap                        |
+| ----------------- | ----------------- | --------------------------------------------- | --------------------------------- |
+| `maxSteps`        | 5                 | 1 to 50 model turns                           | `AGENT_MAX_STEPS` (25)            |
+| `maxOutputTokens` | 2048              | 256 to 32000 tokens per model answer          | `AGENT_MAX_OUTPUT_TOKENS` (16000) |
+| `temperature`     | 0.7               | 0 to 2                                        |                                   |
+| `provider`        | the server's      | `openai`, `anthropic`, `deepseek`, `ollama`   | needs its key on the server       |
+| `model`           | the provider's    | up to 100 characters; not checked when saved  |                                   |
+| `toolset`         | no kon operations | `kon:<id>`, `kon:<id>/<set>`, comma-separated |                                   |
+
+- An agent without settings runs as before they existed.
+- **The lower of the agent's value and the server's cap applies.** Saving a value over the cap is
+  allowed, and the panel shows the one in use; a value out of range, or a provider without its key
+  on the server, is a `422`. A run may ask for less (`limits`, [kons](../kons/README.md#limits)), never for more.
+- A run still calling tools at its last step ends saying so, without an answer.
+- **Ollama is always accepted**: it needs no key, so it is listed on every server and saving it is never
+  refused. If no Ollama answers at `OLLAMA_BASE_URL` (`http://localhost:11434`), the agent's runs fail.
+- **An agent whose provider lost its key fails its runs** with an error that names the provider. It is
+  never answered by another model. Its other settings can still be saved.
+- **With Anthropic, an answer length below 16,000 does not shorten anything**: the model's reasoning
+  shares that budget, so the core never asks for less. An `AGENT_MAX_OUTPUT_TOKENS` below
+  16,000 has no effect there either. What limits spending there is the `token-limit` filter and, for tool calls, the agent's daily units. The temperature is not sent: current Claude models refuse it.
+- More steps take longer. A run's credential still expires after `AGENT_RUN_CREDENTIAL_TTL` seconds
+  (600), and its tools are then refused with an error that names the variable
+  ([run credentials](dpop-and-short-tokens.md#run-credentials)).
+- They are part of the agent's definition, so they are [versioned and restored](versions.md) with it,
+  and every change is audited. An agent cannot change them, not even its own.
+
+`toolset` is explained in [toolsets.md](toolsets.md#runs-inside-kitsuden).
+
 ## API reference
 
 All under `/api/v1`, admin only:
@@ -416,6 +460,8 @@ All under `/api/v1`, admin only:
 | `POST` | `/agents/:id/keys/:keyId/revoke` | → `{ key }`                                                                                                                                      |
 | `GET`  | `/agents/:id/quotas`             | `{ limits, usage }`                                                                                                                              |
 | `PUT`  | `/agents/:id/quotas`             | `{ "requestsPerMinute"?, "writesPerDay"?, "budgetUnitsPerDay"? }` (`null` = no daily limit)                                                      |
+| `GET`  | `/agents/:id/run-settings`       | `{ settings, effective, caps, providers }`: what is set, what a run gets, the server caps, the providers it can use                              |
+| `PUT`  | `/agents/:id/run-settings`       | the fields of [Run settings](#run-settings); only the ones sent change, `null` removes one                                                       |
 
 **Keys expire by default.** A key created without `expiresInDays` (here, in
 `POST /api/admin/agents`, `POST /api/admin/agents/:id/keys`, a rotation, or
@@ -462,5 +508,9 @@ curl -X PUT "$API/api/v1/agents/$AGENT/quotas" -H "Authorization: Bearer $ADMIN_
   already carries a deny with a leading wildcard, such as `!*:write` or
   `!*:read`: that deny now also covers the matching legacy core routes, as it
   reads.
+- Migration `0105_agent_run_settings.sql` adds `agent_identities.run_settings` (`{}` for every
+  agent) and `0106_acting_agent_dataset_denials.sql` the policy that keeps an agent's dataset
+  denials when it acts for a person. Both are idempotent. No existing agent has
+  `user:on-behalf`, `admin` ones included.
 - The per-minute limit used to answer `401` and was counted twice per MCP
   message; it now answers `429` and is counted once.

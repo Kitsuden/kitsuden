@@ -47,7 +47,19 @@ export interface StructuredProvider {
     text: string;
     tokensIn: number;
     tokensOut: number;
+    /** Set when this answer cannot be used, whatever its text says. */
+    discarded?: DiscardedAnswer;
   }>;
+}
+
+/**
+ * An answer that is not to be read (cut short, empty, declined): a failed
+ * attempt. The model is told the `reason`; the answer is not put back.
+ */
+export interface DiscardedAnswer {
+  reason: string;
+  /** Asking again is pointless or not allowed: stop here, with `reason` as the error. */
+  final?: boolean;
 }
 
 // ── Result ───────────────────────────────────────────────────────────────────
@@ -71,7 +83,18 @@ export interface StructuredOptions {
   maxRetries?: number;
   /** Extra context prepended as a system message. */
   system?: string;
+  /** JSON Schema dialect sent to the provider. Default `openapi-3.0`. */
+  schemaTarget?: SchemaTarget;
+  /**
+   * What the schema throws on an answer (a transform of a bad value) is a failed attempt,
+   * and its asynchronous checks are awaited. Default: off, whatever it throws rejects the call.
+   */
+  tolerateSchemaErrors?: boolean;
+  /** What the prompts call the answer: `value` for a schema whose root is not an object. Default `object`. */
+  rootKind?: "object" | "value";
 }
+
+export type SchemaTarget = "openapi-3.0" | "draft-2020-12";
 
 // ── JSON extraction ──────────────────────────────────────────────────────────
 
@@ -157,17 +180,18 @@ export function extractJson(text: string): unknown {
 // ── Zod → JSON Schema ────────────────────────────────────────────────────────
 
 /**
- * Converts a Zod schema to JSON Schema (OpenAPI 3.0 dialect, the one LLM
- * providers ask for). It never throws: without the exact schema, Zod
+ * Converts a Zod schema to JSON Schema: the OpenAPI 3.0 dialect unless another
+ * `target` is asked for. It never throws: without the exact schema, Zod
  * validation remains the real guarantee.
  */
 export async function toJsonSchema(
   schema: ZodTypeAny,
-  _name: string
+  _name: string,
+  target: SchemaTarget = "openapi-3.0"
 ): Promise<Record<string, unknown>> {
   try {
     const { $schema: _s, ...rest } = z.toJSONSchema(schema, {
-      target: "openapi-3.0",
+      target,
       io: "input",
       unrepresentable: "any",
     }) as Record<string, unknown>;
@@ -185,6 +209,25 @@ function describeIssues(error: z.ZodError): string {
       return `- ${path}: ${i.message}`;
     })
     .join("\n");
+}
+
+type Checked<T> = { ok: true; data: T } | { ok: false; error: string };
+
+const checkedBy = <T>(parsed: z.ZodSafeParseResult<T>): Checked<T> =>
+  parsed.success
+    ? { ok: true, data: parsed.data }
+    : { ok: false, error: describeIssues(parsed.error) };
+
+/** Checks a candidate as `tolerateSchemaErrors` does: a schema that throws has not accepted it. */
+export async function checkAnswer<S extends ZodTypeAny>(
+  schema: S,
+  candidate: unknown
+): Promise<Checked<z.infer<S>>> {
+  try {
+    return checkedBy(await schema.safeParseAsync(candidate));
+  } catch (err) {
+    return { ok: false, error: `- (root): ${err instanceof Error ? err.message : String(err)}` };
+  }
 }
 
 // ── Structured generation ────────────────────────────────────────────────────
@@ -212,7 +255,8 @@ export async function generateStructured<S extends ZodTypeAny>(
 ): Promise<StructuredResult<z.infer<S>>> {
   const maxRetries = options.maxRetries ?? 2;
   const schemaName = input.schemaName ?? "Output";
-  const jsonSchema = await toJsonSchema(input.schema, schemaName);
+  const rootKind = options.rootKind ?? "object";
+  const jsonSchema = await toJsonSchema(input.schema, schemaName, options.schemaTarget);
 
   const messages = [...input.messages];
   if (options.system) {
@@ -225,7 +269,7 @@ export async function generateStructured<S extends ZodTypeAny>(
     messages.unshift({
       role: "system",
       content:
-        "Reply ONLY with a valid JSON object that matches this JSON Schema. " +
+        `Reply ONLY with a valid JSON ${rootKind} that matches this JSON Schema. ` +
         "No explanations, no code blocks, only the JSON.\n\n" +
         JSON.stringify(jsonSchema, null, 2),
     });
@@ -248,6 +292,17 @@ export async function generateStructured<S extends ZodTypeAny>(
     tokensOut += response.tokensOut;
     raw = response.text;
 
+    if (response.discarded) {
+      const { reason, final } = response.discarded;
+      if (final) return { ok: false, error: reason, attempts: attempt, tokensIn, tokensOut, raw };
+      lastError = reason;
+      messages.push({
+        role: "user",
+        content: `Your last answer was discarded: ${reason}. Reply again with only the JSON.`,
+      });
+      continue;
+    }
+
     let candidate: unknown;
     try {
       candidate = extractJson(response.text);
@@ -259,18 +314,20 @@ export async function generateStructured<S extends ZodTypeAny>(
         { role: "assistant", content: response.text },
         {
           role: "user",
-          content: `That is not valid JSON (${lastError}). Reply only with the JSON object.`,
+          content: `That is not valid JSON (${lastError}). Reply only with the JSON ${rootKind}.`,
         }
       );
       continue;
     }
 
-    const parsed = input.schema.safeParse(candidate);
-    if (parsed.success) {
-      return { ok: true, data: parsed.data, attempts: attempt, tokensIn, tokensOut, raw };
+    const checked = options.tolerateSchemaErrors
+      ? await checkAnswer(input.schema, candidate)
+      : checkedBy(input.schema.safeParse(candidate));
+    if (checked.ok) {
+      return { ok: true, data: checked.data, attempts: attempt, tokensIn, tokensOut, raw };
     }
 
-    lastError = describeIssues(parsed.error);
+    lastError = checked.error;
     messages.push(
       { role: "assistant", content: response.text },
       {

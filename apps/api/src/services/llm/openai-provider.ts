@@ -26,6 +26,7 @@ export class OpenAIProvider implements LLMProviderAdapter {
   readonly name: LLMProviderName = "openai";
   /** The configured model (OPENAI_MODEL or the call's config), which the engine sends with each request. */
   readonly defaultModel: string;
+  readonly structuredMode: LLMProviderAdapter["structuredMode"] = "json_schema";
 
   private clientPromise: Promise<OpenAI> | null = null;
   private readonly options: ConstructorParameters<typeof OpenAI>[0];
@@ -49,8 +50,6 @@ export class OpenAIProvider implements LLMProviderAdapter {
     const model = options.model || this.model;
     const timeoutMs = options.timeoutMs ?? 60000;
 
-    const messages = this.buildMessages(options);
-
     const abortController = new AbortController();
     const externalSignal = options.signal;
     const externalAbortHandler = () => abortController.abort();
@@ -63,24 +62,9 @@ export class OpenAIProvider implements LLMProviderAdapter {
     try {
       const response = await (
         await this.client()
-      ).chat.completions.create(
-        {
-          model,
-          messages,
-          temperature: options.temperature ?? 0.7,
-          max_tokens: options.maxTokens,
-          top_p: options.topP,
-          tools: options.tools?.map((t) => ({
-            type: "function",
-            function: {
-              name: t.function.name,
-              description: t.function.description,
-              parameters: t.function.parameters as unknown as Record<string, unknown>,
-            },
-          })),
-        },
-        { signal: abortController.signal }
-      );
+      ).chat.completions.create(this.requestParams(model, options), {
+        signal: abortController.signal,
+      });
 
       const choice = response.choices[0];
       const message = choice?.message;
@@ -95,6 +79,7 @@ export class OpenAIProvider implements LLMProviderAdapter {
         model: response.model,
         provider: this.name,
         finishReason: choice?.finish_reason || null,
+        ...(message?.refusal ? { refusal: message.refusal } : {}),
         toolCalls: message?.tool_calls
           ?.filter((tc) => tc.type === "function")
           .map((tc) => {
@@ -134,19 +119,7 @@ export class OpenAIProvider implements LLMProviderAdapter {
         await this.client()
       ).chat.completions.create(
         {
-          model,
-          messages: this.buildMessages(options),
-          temperature: options.temperature ?? 0.7,
-          max_tokens: options.maxTokens,
-          top_p: options.topP,
-          tools: options.tools?.map((t) => ({
-            type: "function",
-            function: {
-              name: t.function.name,
-              description: t.function.description,
-              parameters: t.function.parameters as unknown as Record<string, unknown>,
-            },
-          })),
+          ...this.requestParams(model, options),
           stream: true,
           stream_options: { include_usage: true },
         },
@@ -154,6 +127,7 @@ export class OpenAIProvider implements LLMProviderAdapter {
       );
 
       let content = "";
+      let refusal = "";
       let finishReason: string | null = null;
       let modelName = model;
       let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
@@ -176,6 +150,7 @@ export class OpenAIProvider implements LLMProviderAdapter {
           content += delta.content;
           onText(delta.content);
         }
+        if (delta?.refusal) refusal += delta.refusal;
         for (const tc of delta?.tool_calls ?? []) {
           const call = calls.get(tc.index) ?? { id: "", name: "", arguments: "" };
           if (tc.id) call.id = tc.id;
@@ -198,6 +173,7 @@ export class OpenAIProvider implements LLMProviderAdapter {
         model: modelName,
         provider: this.name,
         finishReason,
+        ...(refusal ? { refusal } : {}),
         toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
       };
     } finally {
@@ -239,6 +215,37 @@ export class OpenAIProvider implements LLMProviderAdapter {
       throw new Error("OpenAI returned fewer embeddings than texts");
     }
     return out;
+  }
+
+  /** The request body, the same whole or streamed. */
+  private requestParams(model: string, options: LLMRequestOptions) {
+    const schema = this.structuredMode === "json_schema" ? options.responseSchema : undefined;
+    return {
+      model,
+      messages: this.buildMessages(options),
+      temperature: options.temperature ?? 0.7,
+      max_tokens: options.maxTokens,
+      top_p: options.topP,
+      tools: options.tools?.map((t) => ({
+        type: "function" as const,
+        function: {
+          name: t.function.name,
+          description: t.function.description,
+          parameters: t.function.parameters as unknown as Record<string, unknown>,
+        },
+      })),
+      // Not strict: strict mode refuses optional fields, and the answer is validated anyway.
+      ...(schema
+        ? {
+            response_format: {
+              type: "json_schema" as const,
+              json_schema: { name: schema.name, schema: schema.schema, strict: false },
+            },
+          }
+        : {}),
+      // The API refuses `tool_choice` without `tools`.
+      ...(options.toolChoice && options.tools?.length ? { tool_choice: options.toolChoice } : {}),
+    };
   }
 
   private buildMessages(options: LLMRequestOptions): OpenAI.Chat.ChatCompletionMessageParam[] {

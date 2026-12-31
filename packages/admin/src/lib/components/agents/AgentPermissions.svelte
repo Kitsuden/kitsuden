@@ -151,6 +151,7 @@
     "brain:read": () => t("agentAccess.broadBrainRead"),
     "brain:write": () => t("agentAccess.broadBrainWrite"),
     "promotion:propose": () => t("agentAccess.broadPromotionPropose"),
+    "user:on-behalf": () => t("agentAccess.broadOnBehalf"),
     "kon:*": () => t("agentAccess.broadAllKonOps"),
     "datasets:*:read": () => t("agentAccess.broadAllDatasetsRead"),
     "datasets:*:write": () => t("agentAccess.broadAllDatasetsWrite"),

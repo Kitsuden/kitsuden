@@ -26,7 +26,10 @@ import {
   redactPromptMessages,
   type EgressBlock,
 } from "../lib/customer-data";
+import { encodeResponse } from "../lib/formats";
 import { executeSandbox, type SandboxInput, type SandboxResponse } from "../lib/worker-sandbox";
+import type { LLMMessage } from "../services/llm";
+import { toAnthropicMessages } from "../services/llm/anthropic-provider";
 
 setDefaultTimeout(60_000);
 
@@ -264,12 +267,132 @@ describe("redacting free text (model prompts)", () => {
     expect(redacted).toEqual(["dataset:clients.email (customer)"]);
   });
 
+  test("a final answer sent back to Claude carries the redacted text, not its original blocks", () => {
+    const m = reading();
+    const thinking = { type: "thinking", thinking: "hm", signature: "s" };
+    const answer = (text: string) => ({
+      role: "assistant" as const,
+      content: text,
+      providerContent: [thinking, { type: "text", text }],
+    });
+    const call = {
+      ...answer("Asking ana.gil@example.com"),
+      toolCalls: [
+        { id: "c1", type: "function" as const, function: { name: "t", arguments: "{}" } },
+      ],
+    };
+    const sent = (message: LLMMessage) =>
+      toAnthropicMessages({ messages: redactPromptMessages(m, [message]).messages }).messages[0];
+
+    expect(sent(answer("It is ana.gil@example.com"))).toEqual({
+      role: "assistant",
+      content: `It is ${REDACTED}`,
+    });
+    // Nothing cut: as the provider wrote it.
+    const clean = answer("It is somebody");
+    expect(sent(clean)).toEqual({ role: "assistant", content: clean.providerContent } as never);
+    // With tool calls, its blocks have to go back unchanged.
+    expect(sent(call)).toEqual({ role: "assistant", content: call.providerContent } as never);
+  });
+
   test("text without tracked values is returned as it was", () => {
     const m = reading();
     expect(m.redactText("nothing to see, 100% sure").text).toBe("nothing to see, 100% sure");
     expect(redactPromptMessages(new MarkedValues(catalog), [{ content: "x" }]).redacted).toEqual(
       []
     );
+  });
+});
+
+describe("a tool result that is not JSON", () => {
+  test("a long unbroken run (a file in base64) does not hold the process", () => {
+    const m = new MarkedValues(catalog);
+    m.collect({ full_name: "Beatriz Ortega" });
+    const run = "x".repeat(100_000);
+    const start = performance.now();
+    expect(m.redactText(`${run} Beatriz%20Ortega`).text).toBe(`${run} ${REDACTED}`);
+    // It took over 20 seconds.
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+
+  test("a value with line breaks and quotes is found as the encoders write it", () => {
+    const m = new MarkedValues(catalog);
+    const rows = Array.from({ length: 12 }, (_, i) => ({
+      n: `row ${i}`,
+      full_name: `Beatriz "Bea" Ortega\nsecond line ${i}`,
+    }));
+    m.collect(rows);
+    const encoded = encodeResponse(rows, "auto").text;
+    const cutJson = JSON.stringify(rows).slice(0, -2);
+    for (const text of [encoded, cutJson]) {
+      expect(() => JSON.parse(text)).toThrow();
+      expect(text).toContain("Bea");
+      const r = m.redactText(text).text;
+      expect(r).not.toContain("Bea");
+      expect(r).toContain("row 11");
+    }
+  });
+});
+
+describe("one value read written in several ways", () => {
+  const PLAIN = "Main Street 12 Springfield";
+  const BROKEN = "Main Street 12\nSpringfield";
+  /** The value inside a text that is not JSON, as an encoder escapes it. */
+  const escaped = (s: string) => `row: ${JSON.stringify(s)} end`;
+
+  for (const order of [
+    [PLAIN, BROKEN],
+    [BROKEN, PLAIN],
+  ]) {
+    test(`${JSON.stringify(order[0])} first: every form is found`, () => {
+      const m = new MarkedValues(catalog);
+      m.collect(order.map((full_name) => ({ full_name })));
+      expect(m.size).toBe(1);
+      for (const value of order) {
+        expect(m.redactText(escaped(value)).text).toBe(`row: "${REDACTED}" end`);
+        expect(m.find(`id ${hash("sha256", value, "hex")}`)).not.toBeNull();
+      }
+    });
+  }
+
+  test("also when one record holds both, and the record's own forms are excused", () => {
+    const m = new MarkedValues(catalog);
+    m.collect({ full_name: [PLAIN, BROKEN] });
+    expect(m.redactText(escaped(BROKEN)).text).toBe(`row: "${REDACTED}" end`);
+    expect(m.find(escaped(BROKEN), undefined, m.ownRecordOf(PLAIN))).toBeNull();
+  });
+
+  test("a cut looks as far around as the longest form", () => {
+    const m = new MarkedValues(catalog);
+    const long = `Main Street 12${"\n".repeat(400)}Springfield`;
+    m.collect([{ full_name: PLAIN }, { full_name: long }]);
+    const text = `row: ${JSON.stringify(long)} end`;
+    const start = text.indexOf("Main");
+    expect(m.cutPoint(text, text.indexOf("ngfield"))).toBe(start);
+  });
+});
+
+describe("where to cut a long text", () => {
+  const m = new MarkedValues(catalog);
+  m.collect([{ full_name: "Beatriz Ortega" }, entry({ phone: "+34 600 111 222" })]);
+
+  test("before a tracked value the cut would split, at the limit otherwise", () => {
+    const text = `Hello BEATRIZ  Ortega, bye`;
+    const start = text.indexOf("BEATRIZ");
+    const end = text.indexOf(", bye");
+    for (let at = 0; at <= text.length + 1; at++) {
+      expect(m.cutPoint(text, at)).toBe(at > start && at < end ? start : at);
+    }
+    expect(m.cutPoint("call 34600111222 now", 10)).toBe(5);
+  });
+
+  test("far into a long text", () => {
+    const text = `${"x ".repeat(50_000)}Beatriz Ortega${" y".repeat(50_000)}`;
+    expect(m.cutPoint(text, 100_005)).toBe(100_000);
+  });
+
+  test("with nothing tracked, at the limit", () => {
+    expect(new MarkedValues(catalog).cutPoint("Beatriz Ortega", 5)).toBe(5);
   });
 });
 

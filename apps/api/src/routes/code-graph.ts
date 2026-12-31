@@ -236,16 +236,19 @@ app.get("/semantic", protectRoute, async (c) => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 /**
- * Is the caller an agent (its key, a session with role `agent`, or an inherited
- * `machine-*` key)? `requireAdmin` admits an agent whose scopes include `admin`,
- * but agents never write the server's source: code reaches the server through
- * promotion, which is human-only (security audit 2026-11-19). A dry run stays
- * open to agents: it only returns the diff.
+ * Is the caller an agent (its key, one acting for a person, a session with role
+ * `agent`, or an inherited `machine-*` key)? `requireAdmin` admits an agent whose
+ * scopes include `admin`, but agents never write the server's source: code reaches
+ * the server through promotion, which is human-only (security audit 2026-11-19). A
+ * dry run stays open to agents: it only returns the diff.
  */
 export function callerIsAgent(get: (key: string) => unknown): boolean {
   const user = get("user") as { id?: string; role?: string } | null | undefined;
   return (
-    Boolean(get("agent")) || user?.role === "agent" || Boolean(user?.id?.startsWith("machine-"))
+    Boolean(get("agent")) ||
+    Boolean(get("actingAgent")) ||
+    user?.role === "agent" ||
+    Boolean(user?.id?.startsWith("machine-"))
   );
 }
 

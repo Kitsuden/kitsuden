@@ -22,6 +22,8 @@ export {
   generateStructured,
   extractJson,
   toJsonSchema,
+  checkAnswer,
+  type DiscardedAnswer,
   type StructuredProvider,
   type StructuredRequest,
   type StructuredMode,

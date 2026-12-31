@@ -17,6 +17,7 @@
 import { createHash } from "node:crypto";
 
 import { messageOf } from "@kitsuden/engine";
+import { carriesOnBehalf } from "@kitsuden/shared";
 import { and, desc, eq, gte, or, sql } from "drizzle-orm";
 
 import { db } from "@/db";
@@ -34,13 +35,32 @@ import {
   redactPromptMessages,
   type CustomerDataGuard,
 } from "@/lib/customer-data";
+import { engineToolsets, konToolsetProblem, NO_KON_TOOLS } from "@/lib/engine-toolsets";
 import { logger } from "@/lib/logger";
 import { readMcpSettings } from "@/lib/mcp-settings";
 import { END_UNTRUSTED, START_UNTRUSTED, wrapText } from "@/lib/provenance";
+import { withoutLiveRequest } from "@/lib/requester";
+import {
+  effectiveLimits,
+  readRunSettings,
+  type RunLimits,
+  type RunSettings,
+} from "@/lib/run-settings";
 import { cacheGet, cacheSet, isValkeyAvailable, valkeyConfigured } from "@/lib/valkey";
 
+import { agentSigner } from "./agent-auth";
+import { argumentNames, delegateOf, traceText, type Delegate } from "./agent-delegation";
 // @ts-ignore - Relative import resolved at runtime
-import { approvalOf, narrowTools } from "./agent-narrowing";
+import { narrowTools } from "./agent-narrowing";
+import {
+  DECLINED,
+  outputJsonSchema,
+  outputProblem,
+  refusalText,
+  structuredAnswer,
+  tokenLimitNotice,
+  type AgentOutput,
+} from "./agent-output";
 import {
   filtersOutput,
   mergeProcessors,
@@ -49,11 +69,12 @@ import {
   readProcessors,
   refusalFor,
   tokenLimitOf,
+  type Processed,
   type ProcessorConfig,
 } from "./agent-processors";
 import { rememberPausedRun, type ResumeRequest } from "./agent-resume";
 import { maybeScoreRun } from "./agent-scores";
-import { listAgentTools, executeAgentTool } from "./agent-tools";
+import { listAgentTools, listKonTools, executeAgentTool, storedToolName } from "./agent-tools";
 import { embeddingForColumn, embeddingsTarget } from "./embeddings";
 // @ts-ignore - Relative import resolved at runtime
 import {
@@ -63,6 +84,7 @@ import {
   type LLMConfig,
   type LLMMessage,
   type LLMProviderAdapter,
+  type LLMProviderName,
   type LLMTool,
 } from "./llm";
 import { getLlmCache } from "./llm-cache";
@@ -107,6 +129,8 @@ export interface AgentEngineOptions {
   allowedTools?: string[];
   /** Only the tools of these toolsets: `kon:<id>` or `kon:<id>/<set>`. */
   toolset?: string;
+  /** Lower limits for this run than the agent's (lib/run-settings.ts), never higher. */
+  limits?: { maxSteps?: number; maxOutputTokens?: number };
   /** Reference material for this turn only (what a search found), shown to the model as information. */
   context?: string;
   /** Hears the run as it happens: text as it is written, each tool call and its result. */
@@ -118,6 +142,24 @@ export interface AgentEngineOptions {
   resume?: ResumeRequest;
   /** Filters for this run on top of the agent's own (services/agent-processors.ts): stricter, never weaker. */
   processors?: ProcessorConfig[];
+  /**
+   * The core wrote `message` from its own data: the filters do not run on it, only on the
+   * answer. Set only by `resumeRun`; `konAgentRunOptions` drops it.
+   */
+  messageFromCore?: boolean;
+  /**
+   * The person this run acts for (services/agent-delegation.ts). Set only by
+   * `konAgentRunOptions`, from a handle the core issued to that kon. Such a run has
+   * the kons' delegable operations and no other tool, no memory, no notes, no cache
+   * and no history but the caller's; it is never paused nor scored, and its trace
+   * does not keep the content.
+   */
+  onBehalfOf?: { userId: string };
+  /**
+   * The final answer as data of this shape (services/agent-output.ts). Its text is not
+   * streamed and the answer cache is not used. Refused with `resume`.
+   */
+  output?: AgentOutput;
 }
 
 export type AgentRunEvent =
@@ -136,6 +178,10 @@ export type AgentRunEvent =
 
 export interface AgentEngineResult {
   response: string;
+  /** With `output`: the answer, validated by its schema. */
+  data?: unknown;
+  /** With `output`: why there is no `data`. It may quote the answer. */
+  outputError?: string;
   /** A filter stopped the run: the message never reached the model, or the answer was withheld. */
   blocked?: { processor: string; reason: string; where: "message" | "answer" };
   traceId: string;
@@ -234,7 +280,6 @@ const CACHE_TTL_SECONDS = 60 * 60; // 1 hour
 const MAX_HISTORY_MESSAGES = 20;
 const MAX_MEMORY_ITEMS = 5;
 const MAX_BRAIN_NOTES = 3;
-const MAX_TOOL_ITERATIONS = 5;
 
 /**
  * Runs a message through the Agent Engine, under a credential of its own.
@@ -244,8 +289,16 @@ const MAX_TOOL_ITERATIONS = 5;
  * as the call's `keyId` (audit, proposals) and revoked when the run ends,
  * however it ends. A run that outlives `AGENT_RUN_CREDENTIAL_TTL`, or whose
  * agent is deactivated mid-run, cannot call tools any more.
+ *
+ * It may run inside a person's request, but it is not that person: nothing it
+ * calls can take a handle to them (lib/requester.ts).
  */
 export async function runAgent(options: AgentEngineOptions): Promise<AgentEngineResult> {
+  return withoutLiveRequest(() => runWithOwnCredential(options));
+}
+
+async function runWithOwnCredential(options: AgentEngineOptions): Promise<AgentEngineResult> {
+  if (options.output !== undefined) await checkOutput(options.output, options.resume);
   const [row] = await db
     .select({ scopes: agentIdentities.scopes, isActive: agentIdentities.isActive })
     .from(agentIdentities)
@@ -253,14 +306,15 @@ export async function runAgent(options: AgentEngineOptions): Promise<AgentEngine
     .limit(1);
   if (!row) throw new Error(`Agent not found: ${options.agentId}`);
   if (!row.isActive) throw new Error(`Agent is inactive: ${options.agentId}`);
+  const scopes = (row.scopes as string[] | null) ?? [];
+  const delegation = options.onBehalfOf
+    ? await startDelegation(options, options.onBehalfOf.userId, scopes)
+    : undefined;
+  if (delegation) options = { ...options, enableMemory: false, enableBrainSearch: false };
   const { mintRunCredential, revokeShortToken } = await import("./agent-short-tokens");
-  const credential = await mintRunCredential(
-    options.agentId,
-    (row.scopes as string[] | null) ?? [],
-    crypto.randomUUID()
-  );
+  const credential = await mintRunCredential(options.agentId, scopes, crypto.randomUUID());
   try {
-    return await runAgentWithCredential(options, credential.id);
+    return await runAgentWithCredential(options, credential.id, delegation);
   } finally {
     await revokeShortToken(credential.id).catch((err: unknown) =>
       logger.warn({ err, agentId: options.agentId }, "Could not revoke a run credential")
@@ -268,9 +322,50 @@ export async function runAgent(options: AgentEngineOptions): Promise<AgentEngine
   }
 }
 
+/** Refuses a run whose `output` cannot be asked for, before anything is spent on it. */
+async function checkOutput(output: unknown, resume?: ResumeRequest): Promise<void> {
+  if (resume) throw new Error("A run with an output cannot resume after an approval.");
+  const problem = outputProblem(output, await outputJsonSchema(output));
+  if (problem) throw new Error(problem);
+}
+
+/** Who the run acts for and the scopes the agent keeps for them, or an error: it does not run as the agent. */
+async function startDelegation(
+  options: AgentEngineOptions,
+  userId: string,
+  scopes: string[]
+): Promise<{ person: Delegate; scopes: string[] }> {
+  if (options.resume) {
+    throw new Error("A run on behalf of a person cannot resume after an approval.");
+  }
+  if (!carriesOnBehalf(scopes)) {
+    throw new Error(
+      "This agent may not act on behalf of people (it needs the scope user:on-behalf)."
+    );
+  }
+  const found = await delegateOf(userId, scopes);
+  if (!found.ok) throw new Error(`This agent may not act for this person: ${found.reason}.`);
+  return found;
+}
+
+/**
+ * The provider's error in a run on behalf of a person. Its message may quote what it
+ * was sent, and whoever catches an error logs it: only what kind it was goes on.
+ */
+function withoutProviderText(err: unknown, provider: string): Error {
+  const e = (err ?? {}) as { name?: unknown; status?: unknown; code?: unknown };
+  const kind = [e.name, typeof e.status === "number" ? `HTTP ${e.status}` : undefined, e.code]
+    .filter((v) => typeof v === "string" && /^[\w .-]{1,64}$/.test(v))
+    .join(", ");
+  return new Error(
+    `The model provider '${provider}' failed in a run on behalf of a person (${kind || "no details"}).`
+  );
+}
+
 async function runAgentWithCredential(
   options: AgentEngineOptions,
-  runCredentialId: string
+  runCredentialId: string,
+  delegation?: { person: Delegate; scopes: string[] }
 ): Promise<AgentEngineResult> {
   const startTime = Date.now();
   const sessionId = options.sessionId || crypto.randomUUID();
@@ -295,12 +390,15 @@ async function runAgentWithCredential(
     readProcessors(agent.processors),
     readProcessors(options.processors ?? [])
   );
-  const input = processInput(options.message, processors);
+  // Not on a decision the core wrote: an id in it may read as a phone number.
+  const input = processInput(options.message, options.messageFromCore ? [] : processors);
   if (input.text !== options.message) options = { ...options, message: input.text };
   const tokenLimit = tokenLimitOf(processors);
 
-  // 2. Select LLM provider
-  const providerConfig = getLLMProviderConfig();
+  // 2. Select LLM provider: the agent's own model and limits (lib/run-settings.ts), or the server's.
+  const settings = readRunSettings(agent.runSettings);
+  const limits = effectiveLimits(settings, options.limits);
+  const providerConfig = getLLMProviderConfig(settings);
   const provider = createLLMProvider(providerConfig);
 
   // 2b. Customer data (docs/agents/egress.md): one guard per run. What the
@@ -333,7 +431,8 @@ async function runAgentWithCredential(
     traceId: trace.id,
     stepOrder: 0,
     stepType: "user_input",
-    content: message,
+    // Without the context the kon passed: it is what that person may read.
+    content: trace.delegated ? prompt.forModel(options.message) : message,
     createdAt: new Date(),
   });
 
@@ -350,7 +449,7 @@ async function runAgentWithCredential(
   }
   if (input.tripwire) {
     const refusal = refusalFor(input.tripwire, "message");
-    await finalizeTrace(trace.id, refusal, 0, 0, provider, false, startTime);
+    await finalizeTrace(trace, refusal, 0, 0, provider, false, startTime);
     return {
       response: refusal,
       blocked: { ...input.tripwire, where: "message" },
@@ -366,17 +465,63 @@ async function runAgentWithCredential(
   }
 
   // 5. Determine available tools: core tools plus the approved external MCP tools its scopes grant
-  // explicitly. Whoever runs the agent (a kon, say) may narrow them, never widen them; the gate at
-  // execution gets the same list, because the model may ask for a tool it was not shown.
+  // explicitly, plus the kon operations its toolset or the run's names. On behalf of a person, only the
+  // latter, and of those the ones they may delegate (lib/operations-mcp.ts). Whoever runs the agent (a kon,
+  // say) may narrow them, never widen them; the gate at execution gets the same list, because the model
+  // may ask for a tool it was not shown.
   const agentTools = (agent.allowedTools as string[] | undefined) || [];
-  const narrowed = options.allowedTools !== undefined || options.toolset !== undefined;
-  const { tools, allowedTools } = narrowTools(
-    await listAgentTools({
-      scopes: (agent.scopes as string[] | undefined) || [],
+  const agentScopes = (agent.scopes as string[] | undefined) || [];
+  const { untrustedWrap } = readMcpSettings(agent.mcpSettings);
+  // A stored toolset may stop resolving (its kon removed, the set renamed): it then holds no tool.
+  const toolsetProblem = settings.toolset ? konToolsetProblem(settings.toolset) : null;
+  const toolsets = toolsetProblem
+    ? { ...engineToolsets(options.toolset), agent: NO_KON_TOOLS }
+    : engineToolsets(options.toolset, settings.toolset);
+  const withKonTools = Boolean(toolsets.run || toolsets.agent);
+  const sponsor = withKonTools ? await agentSigner(agent.sponsorUserId) : null;
+  const konTools = await listKonTools(
+    {
+      agentId: agent.id,
+      agentName: agent.name,
+      apiKeyId: runCredentialId,
+      scopes: delegation?.scopes ?? agentScopes,
       allowedTools: agentTools,
-    }),
+      sponsor,
+      untrustedWrap,
+      onBehalfOf: delegation?.person,
+    },
+    toolsets
+  );
+  if (settings.toolset && konTools.length === 0) {
+    logger.warn(
+      { agentId: agent.id, toolset: settings.toolset, problem: toolsetProblem },
+      "The agent's toolset gives this run no kon tools"
+    );
+  }
+  const konToolNames = new Set(konTools.map((t) => t.function.name));
+  const konToolList = [...konToolNames];
+  const declaredArguments = (name: string) =>
+    Object.keys(
+      konTools.find((t) => t.function.name === name)?.function.parameters.properties ?? {}
+    );
+  const otherTools = delegation
+    ? []
+    : await listAgentTools({ scopes: agentScopes, allowedTools: agentTools });
+  const narrowed =
+    delegation !== undefined ||
+    withKonTools ||
+    options.allowedTools !== undefined ||
+    options.toolset !== undefined;
+  const { tools, allowedTools } = narrowTools(
+    // A name taken twice is the operation's, as at execution.
+    [...otherTools.filter((t) => !konToolNames.has(t.function.name)), ...konTools],
     agentTools,
-    options
+    {
+      allowedTools: options.allowedTools,
+      toolsets,
+      konTools: konToolNames,
+      exact: narrowed,
+    }
   );
 
   // 6. Build messages for the LLM
@@ -394,12 +539,16 @@ async function runAgentWithCredential(
   // Nor when the turn carries the session's earlier turns (loaded by `sessionId`), or
   // an event's data: the semantic cache matches on the last message only, so another
   // session's or another event's answer would come back (security audit 2026-11-19).
-  const cacheable = runIsCacheable({
-    narrowed,
-    context: options.context,
-    historyTurns: messages.length - 2,
-    event: options.customerData?.event,
-  });
+  // Nor on behalf of a person: the answer is theirs. Nor with an output: the data depends on its schema.
+  const cacheable =
+    !delegation &&
+    !options.output &&
+    runIsCacheable({
+      narrowed,
+      context: options.context,
+      historyTurns: messages.length - 2,
+      event: options.customerData?.event,
+    });
 
   // 7. Check cache
   //
@@ -409,8 +558,16 @@ async function runAgentWithCredential(
   // the meaning. The exact one stays as a safety net without embeddings.
   // The key hashes the message as written too: two runs whose prompts differ
   // only in redacted customer data do not share an answer.
-  const cacheKey = buildCacheKey(provider, messages, tools, options.message);
-  const cacheScope = `${agent.id}:${provider.name}`;
+  const { key: cacheKey, scope: cacheScope } = cacheIdentity({
+    agentId: agent.id,
+    provider,
+    messages,
+    tools,
+    written: options.message,
+    settings,
+    limits,
+    asked: options.limits,
+  });
   const semanticCache = await getLlmCache();
 
   const semanticHit =
@@ -429,7 +586,7 @@ async function runAgentWithCredential(
   if (cached) {
     emit({ type: "text-delta", delta: cached.content });
     await finalizeTrace(
-      trace.id,
+      trace,
       cached.content,
       cached.tokensIn,
       cached.tokensOut,
@@ -462,8 +619,10 @@ async function runAgentWithCredential(
   let totalTokensIn = 0;
   let totalTokensOut = 0;
   const executedToolCalls: AgentEngineResult["toolCalls"] = [];
+  const providerError = (err: unknown) =>
+    delegation ? withoutProviderText(err, provider.name) : err;
 
-  while (iteration < MAX_TOOL_ITERATIONS) {
+  while (iteration < limits.maxSteps) {
     iteration++;
 
     emit({ type: "step-start" });
@@ -472,23 +631,77 @@ async function runAgentWithCredential(
       // Redacted on every call: a tool result may have revealed more values.
       messages: prompt.sendable(messages),
       tools: tools.length > 0 ? tools : undefined,
-      temperature: 0.7,
-      maxTokens: 2048,
+      temperature: limits.temperature,
+      maxTokens: limits.maxOutputTokens,
     };
     // Text as it is written when someone listens and the provider can stream it; in one piece otherwise.
     // Not when a filter may change the answer after it is written: the person would already have read it.
+    // Nor with an output: this answer is not the one returned.
     const streaming = Boolean(
-      options.onEvent && provider.completeStream && !filtersOutput(processors)
+      options.onEvent && provider.completeStream && !filtersOutput(processors) && !options.output
     );
-    const response = streaming
-      ? await provider.completeStream!(request, (delta) => emit({ type: "text-delta", delta }))
-      : await provider.complete(request);
-    // The answer as the person may read it (services/agent-processors.ts): only a final answer is filtered.
+    const response = await (
+      streaming
+        ? provider.completeStream!(request, (delta) => emit({ type: "text-delta", delta }))
+        : provider.complete(request)
+    ).catch((err: unknown) => {
+      throw providerError(err);
+    });
+    totalTokensIn += response.usage.promptTokens;
+    totalTokensOut += response.usage.completionTokens;
     const final = !response.toolCalls || response.toolCalls.length === 0;
-    const output = final ? processOutput(response.content, processors) : null;
-    if (output?.tripwire) response.content = refusalFor(output.tripwire, "answer");
-    else if (output) response.content = output.text;
-    if (!streaming && response.content) emit({ type: "text-delta", delta: response.content });
+    // With an output, the final answer is asked for again in its shape. A refusal is final as it is.
+    const declined = final && options.output ? refusalText(response) : undefined;
+    if (declined !== undefined) response.content = declined;
+    const shaped =
+      final && options.output && declined === undefined
+        ? await structuredAnswer({
+            provider: {
+              name: provider.name,
+              defaultModel: provider.defaultModel,
+              structuredMode: provider.structuredMode,
+              complete: (shapeRequest) =>
+                provider.complete(shapeRequest).catch((err: unknown) => {
+                  throw providerError(err);
+                }),
+            },
+            conversation: response.content.trim()
+              ? [
+                  ...messages,
+                  {
+                    role: "assistant",
+                    content: response.content,
+                    providerContent: response.providerContent,
+                  },
+                ]
+              : messages,
+            tools,
+            output: options.output,
+            limits,
+            sendable: prompt.sendable,
+            processors,
+            tokensSpent: totalTokensIn + totalTokensOut,
+            answeredBy: response.model,
+          })
+        : undefined;
+    // The answer as the person may read it (services/agent-processors.ts): only a final answer is filtered.
+    let output: Pick<Processed, "findings" | "tripwire"> | null = null;
+    if (shaped) {
+      output = { findings: shaped.findings, tripwire: shaped.blocked };
+      response.content = shaped.response;
+      response.model = shaped.model;
+      totalTokensIn += shaped.tokensIn;
+      totalTokensOut += shaped.tokensOut;
+    } else if (final) {
+      const processed = processOutput(response.content, processors);
+      output = processed;
+      response.content = processed.tripwire
+        ? refusalFor(processed.tripwire, "answer")
+        : processed.text;
+    }
+    if (!streaming && !options.output && response.content) {
+      emit({ type: "text-delta", delta: response.content });
+    }
     for (const finding of [
       ...(output?.findings ?? []),
       ...(output?.tripwire ? [output.tripwire] : []),
@@ -503,18 +716,15 @@ async function runAgentWithCredential(
       });
     }
 
-    totalTokensIn += response.usage.promptTokens;
-    totalTokensOut += response.usage.completionTokens;
-
     // A run's price ceiling: past it, no more model calls.
     if (
       !final &&
       tokenLimit?.strategy === "block" &&
       totalTokensIn + totalTokensOut > tokenLimit.maxTokens
     ) {
-      const stopped = `The run stopped at its token limit (${tokenLimit.maxTokens}) before finishing.`;
+      const stopped = tokenLimitNotice(tokenLimit.maxTokens);
       await finalizeTrace(
-        trace.id,
+        trace,
         stopped,
         totalTokensIn,
         totalTokensOut,
@@ -525,6 +735,7 @@ async function runAgentWithCredential(
       await afterRun(agent, trace.id, sessionId, options, stopped, true, executedToolCalls);
       return {
         response: stopped,
+        ...(options.output ? { outputError: stopped } : {}),
         blocked: {
           processor: "token-limit",
           reason: `token-limit: ${tokenLimit.maxTokens}`,
@@ -558,7 +769,7 @@ async function runAgentWithCredential(
         });
       }
       await finalizeTrace(
-        trace.id,
+        trace,
         response.content,
         totalTokensIn,
         totalTokensOut,
@@ -584,11 +795,14 @@ async function runAgentWithCredential(
         sessionId,
         options,
         response.content,
-        false,
+        shaped?.blocked?.processor === "token-limit",
         executedToolCalls
       );
       return {
         response: response.content,
+        ...(shaped && "data" in shaped ? { data: shaped.data } : {}),
+        ...(declined !== undefined ? { outputError: DECLINED } : {}),
+        ...(shaped?.outputError !== undefined ? { outputError: shaped.outputError } : {}),
         ...(output?.tripwire ? { blocked: { ...output.tripwire, where: "answer" as const } } : {}),
         traceId: trace.id,
         sessionId,
@@ -624,6 +838,11 @@ async function runAgentWithCredential(
     for (let i = 0; i < response.toolCalls.length; i++) {
       const toolCall = response.toolCalls[i];
       const toolStartTime = Date.now();
+      // As it may be stored.
+      const loggedName = storedToolName(toolCall.function.name, {
+        konTools: konToolList,
+        onBehalfOf: options.onBehalfOf,
+      });
       let toolResultText: string;
 
       let toolArguments: Record<string, unknown>;
@@ -632,7 +851,7 @@ async function runAgentWithCredential(
       } catch (err: unknown) {
         toolResultText = `Error parsing arguments for tool ${toolCall.function.name}: ${messageOf(err)}`;
         logger.warn(
-          { error: err, toolName: toolCall.function.name },
+          delegation ? { toolName: loggedName } : { error: err, toolName: toolCall.function.name },
           "Agent tool arguments parse failed"
         );
         // Every call gets its result: the model learns what went wrong, and providers that pair calls with
@@ -661,13 +880,17 @@ async function runAgentWithCredential(
         input: toolArguments,
       });
       let ok = true;
+      // What the hold itself says: the result's text may quote anything.
+      const held: { proposalId: string }[] = [];
       try {
         toolResultText = await executeAgentTool(toolCall.function.name, toolArguments, {
           agentId: agent.id,
           agentName: agent.name,
-          scopes: (agent.scopes as string[] | undefined) || [],
+          scopes: agentScopes,
           traceId: trace.id,
           allowedTools,
+          konTools: konToolList,
+          sponsor,
           unattended: options.unattended === true,
           holdWrites,
           customerData: prompt.guard,
@@ -675,13 +898,15 @@ async function runAgentWithCredential(
           // The same daily quotas and untrusted-content wrapper as over /api/mcp.
           writesPerDay: agent.writesPerDay ?? null,
           budgetUnitsPerDay: agent.budgetUnitsPerDay ?? null,
-          untrustedWrap: readMcpSettings(agent.mcpSettings).untrustedWrap,
+          untrustedWrap,
+          onBehalfOf: options.onBehalfOf,
+          onHeld: (waiting) => held.push(waiting),
         });
       } catch (err: unknown) {
         ok = false;
         toolResultText = `Error executing tool ${toolCall.function.name}: ${messageOf(err)}`;
         logger.warn(
-          { error: err, toolName: toolCall.function.name },
+          delegation ? { toolName: loggedName } : { error: err, toolName: toolCall.function.name },
           "Agent tool execution failed"
         );
       }
@@ -689,7 +914,8 @@ async function runAgentWithCredential(
       // What the run received (core tools also track their rows as they encode them).
       prompt.guard.marked.collectText(toolResultText);
 
-      const pendingApproval = approvalOf(toolResultText);
+      // On behalf of a person nothing is proposed.
+      const pendingApproval = delegation ? undefined : held[0];
       emit({
         type: "tool-result",
         id: toolCall.id,
@@ -710,9 +936,18 @@ async function runAgentWithCredential(
         traceId: trace.id,
         stepOrder: iteration * 10 + i,
         stepType: "tool_call",
-        toolName: toolCall.function.name,
-        toolInput: toolArguments,
-        content: toolResultText,
+        toolName: loggedName,
+        toolInput: trace.delegated
+          ? {
+              argumentNames: argumentNames(
+                toolArguments,
+                declaredArguments(toolCall.function.name)
+              ),
+            }
+          : toolArguments,
+        content: traceText(toolResultText, trace.delegated),
+        // Without the text, whether it worked would be lost.
+        ...(trace.delegated ? { metadata: { ok } } : {}),
         durationMs: Date.now() - toolStartTime,
         createdAt: new Date(),
       });
@@ -727,11 +962,10 @@ async function runAgentWithCredential(
     emit({ type: "step-finish" });
   }
 
-  // The maximum number of iterations was reached
-  const fallbackResponse =
-    "I reached the maximum number of tool interactions without a final answer. Please refine your request.";
+  // The run used all its steps
+  const fallbackResponse = `I reached this agent's limit of ${limits.maxSteps} steps without a final answer. Please narrow your request.`;
   await finalizeTrace(
-    trace.id,
+    trace,
     fallbackResponse,
     totalTokensIn,
     totalTokensOut,
@@ -742,6 +976,7 @@ async function runAgentWithCredential(
   await afterRun(agent, trace.id, sessionId, options, fallbackResponse, true, executedToolCalls);
   return {
     response: fallbackResponse,
+    ...(options.output ? { outputError: fallbackResponse } : {}),
     traceId: trace.id,
     sessionId,
     provider: provider.name,
@@ -757,7 +992,7 @@ async function runAgentWithCredential(
 /**
  * What happens when a run ends with an answer: its held proposals are remembered so the run continues when they
  * are decided (when the caller asked for it), and the run is scored when it falls in the agent's sample. Neither
- * may break the run: failures are logged.
+ * may break the run: failures are logged. A run on behalf of a person has neither.
  */
 async function afterRun(
   agent: { id: string; scoreSampleRate?: number | null },
@@ -768,6 +1003,7 @@ async function afterRun(
   stopped: boolean,
   toolCalls: NonNullable<AgentEngineResult["toolCalls"]>
 ): Promise<void> {
+  if (options.onBehalfOf) return;
   if (options.resume) {
     for (const call of toolCalls) {
       if (!call.pendingApproval) continue;
@@ -780,8 +1016,10 @@ async function afterRun(
         options: {
           allowedTools: options.allowedTools,
           toolset: options.toolset,
+          limits: options.limits,
           unattended: options.unattended,
           holdWrites: options.holdWrites,
+          processors: options.processors,
         },
         resume: options.resume,
       }).catch((err: unknown) =>
@@ -896,9 +1134,37 @@ async function promptGuardFor(
 
 /**
  * The LLM provider's configuration (the provider is created from it; the prompt
- * guard reads its base URL).
+ * guard reads its base URL): the agent's provider and model when it names them,
+ * the server's otherwise. An agent's provider without a key fails the run: it is
+ * never answered by another model.
  */
-function getLLMProviderConfig(): LLMConfig {
+function getLLMProviderConfig(settings: RunSettings): LLMConfig {
+  const config = settings.provider ? providerConfigFor(settings.provider) : serverProviderConfig();
+  return settings.model ? { ...config, model: settings.model } : config;
+}
+
+/** The configuration of the provider an agent chose: the server's when it is the same one. */
+function providerConfigFor(provider: LLMProviderName): LLMConfig {
+  const byDefault = process.env.KITSUDEN_LLM_PROVIDER
+    ? serverProviderConfig()
+    : getDefaultProviderConfig();
+  const config: LLMConfig =
+    byDefault?.provider === provider
+      ? byDefault
+      : {
+          provider,
+          model: process.env[`${provider.toUpperCase()}_MODEL`],
+          apiKey: getApiKeyForProvider(provider),
+          baseUrl: getBaseUrlForProvider(provider),
+        };
+  // Ollama needs no key.
+  if (provider !== "ollama" && !config.apiKey) {
+    throw new Error(`This agent uses the provider '${provider}', which has no key on this server.`);
+  }
+  return config;
+}
+
+function serverProviderConfig(): LLMConfig {
   const explicitProvider = process.env.KITSUDEN_LLM_PROVIDER as any;
   const explicitModel = process.env.KITSUDEN_LLM_MODEL;
 
@@ -941,22 +1207,31 @@ function getBaseUrlForProvider(provider: string): string | undefined {
   return undefined;
 }
 
+/** A run's trace; `delegated`: it does not keep the content (services/agent-delegation.ts). */
+interface RunTrace {
+  id: string;
+  delegated: boolean;
+}
+
 /**
- * Creates a new trace or updates an existing one.
+ * Creates a new trace or updates an existing one. A run on behalf of a person always
+ * has its own, marked with who it was for: `loadSessionHistory` leaves those out.
  */
 async function createOrUpdateTrace(
   options: AgentEngineOptions,
   agentId: string,
   sessionId: string
-): Promise<{ id: string }> {
-  if (options.traceId) {
+): Promise<RunTrace> {
+  const { onBehalfOf } = options;
+  const delegated = onBehalfOf !== undefined;
+  if (options.traceId && !delegated) {
     const [trace] = await db
       .select()
       .from(agentTraces)
       .where(eq(agentTraces.id, options.traceId))
       .limit(1);
     const reused = traceToReuse(trace, agentId);
-    if (reused) return { id: reused };
+    if (reused) return { id: reused, delegated };
   }
 
   const [trace] = await db
@@ -965,13 +1240,18 @@ async function createOrUpdateTrace(
       agentId,
       sessionId,
       name: `Chat: ${options.message.slice(0, 50)}...`,
-      input: { message: options.message, sessionId, history: options.history },
+      input: {
+        message: options.message,
+        sessionId,
+        ...(delegated ? {} : { history: options.history }),
+      },
+      ...(onBehalfOf ? { metadata: { onBehalfOf: onBehalfOf.userId } } : {}),
       status: "running",
       startedAt: new Date(),
     })
     .returning({ id: agentTraces.id });
 
-  return trace;
+  return { id: trace.id, delegated };
 }
 
 /**
@@ -991,13 +1271,16 @@ async function buildMessages(
   const enrichedSystem = await buildSystemPrompt(systemPrompt, tools);
   messages.push({ role: "system", content: enrichedSystem });
 
-  // Session history: what the caller keeps, or what the engine recorded for this session.
+  // Session history: what the caller keeps, or what the engine recorded for this session (never on
+  // behalf of a person: their conversation is only the caller's).
   const sessionHistory: LLMMessage[] = options.history?.length
     ? options.history.map((h) => ({
         role: h.role === "assistant" ? "assistant" : "user",
         content: h.content,
       }))
-    : await loadSessionHistory(sessionId, agentId);
+    : options.onBehalfOf
+      ? []
+      : await loadSessionHistory(sessionId, agentId);
   messages.push(...sessionHistory.slice(-MAX_HISTORY_MESSAGES));
 
   // Current message, with memories and notes before it as reference material
@@ -1125,13 +1408,20 @@ export function knowledgeSection(
 /**
  * Loads a session's history from agentTraces/agentTraceSteps: only this agent's
  * traces. A session id is just a string the caller passes; another agent's
- * session must not put that agent's conversation into this run's prompt.
+ * session must not put that agent's conversation into this run's prompt. Nor a run
+ * on behalf of a person: what they asked is not for whoever comes next.
  */
 async function loadSessionHistory(sessionId: string, agentId: string): Promise<LLMMessage[]> {
   const traces = await db
     .select()
     .from(agentTraces)
-    .where(and(eq(agentTraces.sessionId, sessionId), eq(agentTraces.agentId, agentId)))
+    .where(
+      and(
+        eq(agentTraces.sessionId, sessionId),
+        eq(agentTraces.agentId, agentId),
+        sql`${agentTraces.metadata}->>'onBehalfOf' IS NULL`
+      )
+    )
     .orderBy(agentTraces.createdAt);
 
   const messages: LLMMessage[] = [];
@@ -1356,8 +1646,8 @@ export async function saveConversationMemory(
  * Finalizes a trace with the LLM's response.
  */
 async function finalizeTrace(
-  traceId: string,
-  response: string,
+  trace: RunTrace,
+  answer: string,
   tokensIn: number,
   tokensOut: number,
   provider: LLMProviderAdapter,
@@ -1366,9 +1656,10 @@ async function finalizeTrace(
   model?: string
 ): Promise<void> {
   const durationMs = Date.now() - startTime;
+  const response = traceText(answer, trace.delegated);
 
   await db.insert(agentTraceSteps).values({
-    traceId,
+    traceId: trace.id,
     stepOrder: 99,
     stepType: cached ? "memory_read" : "llm_call",
     content: response,
@@ -1387,36 +1678,77 @@ async function finalizeTrace(
       totalDurationMs: durationMs,
       tokensIn,
       tokensOut,
-      estimatedCost: estimateCost(provider.name, tokensIn, tokensOut),
+      estimatedCost: estimateCost(provider, tokensIn, tokensOut),
       completedAt: new Date(),
     })
-    .where(eq(agentTraces.id, traceId));
+    .where(eq(agentTraces.id, trace.id));
 }
 
 /**
- * Simple cost estimate in USD.
+ * Simple cost estimate in USD, or `null` (unknown) for a model without a rate here: each
+ * rate is the one of the provider's default model. By the model asked for, because the
+ * answer may name a dated version of it.
  */
-function estimateCost(provider: string, tokensIn: number, tokensOut: number): number {
+function estimateCost(
+  provider: Pick<LLMProviderAdapter, "name" | "defaultModel">,
+  tokensIn: number,
+  tokensOut: number
+): number | null {
+  // It runs on the operator's own machine, whatever the model.
+  if (provider.name === "ollama") return 0;
   const rates: Record<string, { in: number; out: number }> = {
-    openai: { in: 0.000_000_15, out: 0.000_000_6 }, // gpt-4o-mini
-    anthropic: { in: 0.000_004, out: 0.000_020 }, // claude-opus-5-5, the provider's default
-    deepseek: { in: 0.000_000_14, out: 0.000_000_28 },
-    ollama: { in: 0, out: 0 },
+    "openai:gpt-4o-mini": { in: 0.000_000_15, out: 0.000_000_6 },
+    "anthropic:claude-opus-5-5": { in: 0.000_004, out: 0.000_020 },
+    "deepseek:deepseek-chat": { in: 0.000_000_14, out: 0.000_000_28 },
   };
 
-  const rate = rates[provider] || rates.openai;
-  return tokensIn * rate.in + tokensOut * rate.out;
+  const rate = rates[`${provider.name}:${provider.defaultModel}`];
+  return rate ? tokensIn * rate.in + tokensOut * rate.out : null;
+}
+
+/**
+ * The key of the exact cache and the scope of the semantic one. An agent's own
+ * model, temperature or answer length (and a run's shorter one) are part of
+ * both, so no run gets what another model or another length wrote. Without any
+ * of them, both are as they were before agents had run settings.
+ */
+export function cacheIdentity(run: {
+  agentId: string;
+  provider: Pick<LLMProviderAdapter, "name" | "defaultModel">;
+  messages: LLMMessage[];
+  tools: LLMTool[];
+  written: string;
+  settings: RunSettings;
+  limits: RunLimits;
+  asked?: AgentEngineOptions["limits"];
+}): { key: string; scope: string } {
+  const { provider, settings, limits } = run;
+  const tuned =
+    settings.model !== undefined ||
+    settings.temperature !== undefined ||
+    settings.maxOutputTokens !== undefined ||
+    run.asked?.maxOutputTokens !== undefined;
+  const variant = tuned
+    ? `${provider.defaultModel}:${limits.temperature}:${limits.maxOutputTokens}`
+    : undefined;
+  const scope = `${run.agentId}:${provider.name}`;
+  return {
+    key: buildCacheKey(provider, run.messages, run.tools, run.written, variant),
+    scope: variant ? `${scope}:${variant}` : scope,
+  };
 }
 
 /**
  * Builds a deterministic, collision-resistant cache key.
  */
 function buildCacheKey(
-  provider: LLMProviderAdapter,
+  provider: Pick<LLMProviderAdapter, "name" | "defaultModel">,
   messages: LLMMessage[],
   tools: LLMTool[],
   /** The message as written (before any redaction): only hashed, never stored. */
-  written?: string
+  written?: string,
+  /** The agent's own model and answer settings (`cacheIdentity`). */
+  variant?: string
 ): string {
   const data = JSON.stringify({
     provider: provider.name,
@@ -1424,6 +1756,7 @@ function buildCacheKey(
     messages,
     tools: tools.map((t) => t.function.name),
     ...(written === undefined ? {} : { written }),
+    ...(variant === undefined ? {} : { variant }),
   });
 
   const hash = createHash("sha256").update(data).digest("hex");

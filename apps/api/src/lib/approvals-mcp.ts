@@ -47,6 +47,8 @@ import {
   evaluateRequest,
   approvalsSnapshot,
   allOff,
+  type ApprovalDecision,
+  type ApprovalsSnapshot,
   unattendedDenial,
   unattendedProblem,
   auditUnattendedDenial,
@@ -189,6 +191,36 @@ async function deniedResult(
   };
 }
 
+/** Why a call to an SDK operation waits for a person, or `null`: it does not. */
+function operationDecision(
+  i: ApprovalsSnapshot,
+  request: { method: string; path: string },
+  agent: McpAgent
+): ApprovalDecision | null {
+  return (
+    evaluateRequest(i, agent.agentId, request.method, request.path) ??
+    (agent.holdWrites === true && isWriteMethod(request.method)
+      ? { reason: "propose_only", sensitive: false, key: null, ofRoute: null }
+      : null)
+  );
+}
+
+/**
+ * Would this call to an SDK operation wait for a person's approval? It only says so:
+ * no proposal is created. For a run on behalf of someone, whose call is then refused
+ * (a proposal would run later as the agent). Arguments that are not valid need no
+ * approval: the call itself answers what is wrong with them.
+ */
+export async function operationNeedsApproval(
+  name: string,
+  args: unknown,
+  agent: McpAgent
+): Promise<boolean> {
+  const request = toolRequest(name, args);
+  if (!request || "error" in request) return false;
+  return operationDecision(await approvalsSnapshot(), request, agent) !== null;
+}
+
 /**
  * Must this call be held? If so, it stores the proposal and returns the
  * pending result; if not, `null` (the tool runs as usual).
@@ -211,11 +243,7 @@ export async function holdToolIfNeeded(
     const sdk = toolRequest(name, argsObject);
     if (sdk) {
       if ("error" in sdk) return null;
-      const decision =
-        evaluateRequest(i, agent.agentId, sdk.method, sdk.path) ??
-        (force && isWriteMethod(sdk.method)
-          ? { reason: "propose_only" as const, sensitive: false, key: null, ofRoute: null }
-          : null);
+      const decision = operationDecision(i, sdk, agent);
       if (!decision) return null;
       if (!(await agentCouldRun(decision.ofRoute, user))) return null;
       const denial = unattendedDenial(i, agent.agentId, agent.unattended === true, decision);

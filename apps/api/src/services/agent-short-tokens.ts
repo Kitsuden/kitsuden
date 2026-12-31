@@ -267,7 +267,7 @@ export async function runCredentialStatus(
     return { ok: false, reason: "run credential not found" };
   if (found.t.revokedAt) return { ok: false, reason: "run credential revoked" };
   if (found.t.expiresAt.getTime() <= Date.now())
-    return { ok: false, reason: "run credential expired" };
+    return { ok: false, reason: "run credential expired (AGENT_RUN_CREDENTIAL_TTL)" };
   if (!found.a.isActive) return { ok: false, reason: "agent deactivated" };
   return { ok: true, scopes: effectiveScopes(found.a.scopes as string[] | null, found.t.scopes) };
 }

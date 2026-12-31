@@ -560,6 +560,8 @@ export function createKonContext(): KonContext {
           model: result.model,
           tokensIn: result.tokensIn,
           tokensOut: result.tokensOut,
+          ...("data" in result ? { data: result.data } : {}),
+          ...(result.outputError === undefined ? {} : { outputError: result.outputError }),
           ...(result.blocked ? { blocked: result.blocked } : {}),
           toolCalls: (result.toolCalls ?? []).map((t) => ({
             name: t.name,

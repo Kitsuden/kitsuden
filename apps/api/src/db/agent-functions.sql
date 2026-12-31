@@ -24,7 +24,8 @@
 --                                       opened by the whole kon and closed by
 --                                       `!members:*` (even if it doesn't start the same)
 --
--- kitsuden_pattern_covers, kitsuden_agent_grants and kitsuden_agent_denied
+-- kitsuden_pattern_covers, kitsuden_agent_grants, kitsuden_scopes_deny,
+-- kitsuden_agent_denied and kitsuden_acting_agent_denied
 -- are a LITERAL COPY of those in rls-policies.sql (which is applied AFTER the
 -- migrations): a test requires that they say the same.
 
@@ -85,17 +86,32 @@ BEGIN
 END
 $FN$;
 
-CREATE OR REPLACE FUNCTION kitsuden_agent_denied(p_required text)
-RETURNS boolean LANGUAGE plpgsql STABLE AS $FN$
+CREATE OR REPLACE FUNCTION kitsuden_scopes_deny(p_scopes text, p_required text)
+RETURNS boolean LANGUAGE plpgsql IMMUTABLE AS $FN$
 DECLARE
-  raw_scopes text := coalesce(current_setting('app.agent_scopes', true), '');
   s text;
 BEGIN
-  IF raw_scopes = '' THEN RETURN false; END IF;
-  FOREACH s IN ARRAY string_to_array(raw_scopes, ',') LOOP
+  IF coalesce(p_scopes, '') = '' THEN RETURN false; END IF;
+  FOREACH s IN ARRAY string_to_array(p_scopes, ',') LOOP
     IF left(s, 1) = '!' AND kitsuden_pattern_covers(substr(s, 2), p_required) THEN RETURN true; END IF;
   END LOOP;
   RETURN false;
+END
+$FN$;
+
+CREATE OR REPLACE FUNCTION kitsuden_agent_denied(p_required text)
+RETURNS boolean LANGUAGE plpgsql STABLE AS $FN$
+BEGIN
+  RETURN kitsuden_scopes_deny(current_setting('app.agent_scopes', true), p_required);
+END
+$FN$;
+
+-- The same for an agent acting for a person (app.acting_agent_scopes): there the user is the
+-- person and app.agent_scopes is not set. Only denials are read from it; it grants nothing.
+CREATE OR REPLACE FUNCTION kitsuden_acting_agent_denied(p_required text)
+RETURNS boolean LANGUAGE plpgsql STABLE AS $FN$
+BEGIN
+  RETURN kitsuden_scopes_deny(current_setting('app.acting_agent_scopes', true), p_required);
 END
 $FN$;
 

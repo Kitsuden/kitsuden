@@ -146,7 +146,8 @@ the run ends, however it ends. A refused call is audited as
 
 A run credential never authenticates over HTTP. It lives
 `AGENT_RUN_CREDENTIAL_TTL` seconds (600): a run longer than that cannot call
-tools any more.
+tools any more, and the error says so. An agent with many steps in its
+[run settings](permissions.md#run-settings) may need a longer one.
 
 ## Approvals
 
