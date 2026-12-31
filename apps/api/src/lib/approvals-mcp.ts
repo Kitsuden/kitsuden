@@ -58,7 +58,7 @@ import {
 } from "./approvals";
 import { isExternalToolName, resolveExternalTool } from "./external-mcp-bridge";
 import { VALID_IDEMPOTENCY_KEY, containsSecret } from "./idempotency";
-import { isOperationTool, toolRequest } from "./operations-mcp";
+import { toolRequest } from "./operations-mcp";
 import { ARG_IDEMPOTENCY } from "./operations-openapi";
 import { errorResult } from "./problems-mcp";
 
@@ -313,8 +313,8 @@ export async function holdToolIfNeeded(
       path: `mcp:${name}`,
       body: argsObject,
       type: "application/json",
-      // Not the pending proposal of the operation with this name.
-      fingerprint: toolFingerprint(name, argsObject, isOperationTool(name) ? "action" : "mcp"),
+      // An action's is never the pending proposal of an operation with its name.
+      fingerprint: toolFingerprint(name, argsObject, isAction ? "action" : "mcp"),
       idempotencyKey: null,
       reason: decision.reason,
       key: decision.key,

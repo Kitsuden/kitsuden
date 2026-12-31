@@ -17,10 +17,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   kon's channel authorizer, any other room is for admins and editors, the session is re-read
   before entering, and the minute sweep takes a socket out of a room it may no longer be in.
 - **A tool action with the name of a kon operation is held for approval as itself.** In a run of
-  the engine that was not offered the operation, the action ran without waiting for a person when
-  the operation was a read or did not take those arguments; otherwise the proposal described the
-  operation, and approving it ran the operation. The proposal is now the action's, only an admin
-  approves it, and approving runs what was held.
+  the engine that was not offered the operation, approval was decided for the operation: the
+  action ran without waiting for a person when the operation needed no approval (a read, for
+  example), was closed to the agent or did not take those arguments. Otherwise the proposal
+  described the operation, and approving it ran the operation. The proposal is now the action's,
+  only an admin approves it, and approving runs what was held. Proposals already pending keep what
+  they describe: if you have a tool action and an operation of the same name, review them.
 
 ### Added
 

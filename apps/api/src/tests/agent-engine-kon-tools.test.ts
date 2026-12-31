@@ -941,8 +941,8 @@ describe("a core tool and a tool action held for approval", () => {
   describe("a tool action with the name of an operation the run was not offered", () => {
     const scopes = ["mcp:connect", "mcp:read", "mcp:write", "qa-engine:read", "qa-engine:write"];
 
-    async function proposing() {
-      const agent = await newAgent({ scopes });
+    async function proposing(its = scopes) {
+      const agent = await newAgent({ scopes: its });
       await saveAgentMode(agent.id, "propose", "agent-engine-kon-tools");
       return agent;
     }
@@ -985,6 +985,13 @@ describe("a core tool and a tool action held for approval", () => {
       });
     }
 
+    it("an agent the operation is closed to: the action is held all the same", async () => {
+      if (!dbAvailable) return;
+      const agent = await proposing(["mcp:connect", "mcp:read", "mcp:write"]);
+      await expectHeld(agent, TWIN_WRITE, await inEngine(agent, TWIN_WRITE, {}, { konTools: [] }));
+      expect(actionRuns).toEqual([]);
+    });
+
     it("the operation, when it was offered: it is held and approved as the operation", async () => {
       if (!dbAvailable) return;
       const agent = await proposing();
@@ -1014,12 +1021,20 @@ describe("a core tool and a tool action held for approval", () => {
       expect(created).toEqual([]);
     });
 
-    it("the two do not share a proposal", async () => {
+    it("the two do not share a proposal, nor when the kon went away in between", async () => {
       if (!dbAvailable) return;
-      const agent = await proposing();
-      await inEngine(agent, TWIN_WRITE, {});
-      await inEngine(agent, TWIN_WRITE, {}, { konTools: [] });
-      expect((await proposalsOf(agent)).map((p) => p.konId).sort()).toEqual([TWIN_KON, null]);
+      const twin = others.find((k) => k.kon === TWIN_KON)!;
+      for (const gone of [false, true]) {
+        const agent = await proposing();
+        await inEngine(agent, TWIN_WRITE, {});
+        if (gone) registerMountedOperations(twin.kon, twin.mount, [], twin.router);
+        try {
+          await inEngine(agent, TWIN_WRITE, {}, { konTools: [] });
+        } finally {
+          registerMountedOperations(twin.kon, twin.mount, twin.ops, twin.router);
+        }
+        expect((await proposalsOf(agent)).map((p) => p.konId).sort()).toEqual([TWIN_KON, null]);
+      }
     });
   });
 });

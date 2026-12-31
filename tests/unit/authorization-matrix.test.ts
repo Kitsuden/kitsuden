@@ -164,7 +164,8 @@ describe("the table and the guard (auth-guard.ts)", () => {
       const rule = ruleFor(guard, method, path.replace(/:\w+/g, "x"));
       // Behind the guard, some of its routes ask for an admin themselves.
       if (!rule || (path.startsWith("/api/approvals/") && level === "admin")) return false;
-      return rule.role === "staff" ? level === "admin" : level === "staff";
+      if (rule.role === "staff") return level === "admin";
+      return ["staff", "content", "user", "public"].includes(level);
     });
     expect(disagree).toEqual([]);
   });
