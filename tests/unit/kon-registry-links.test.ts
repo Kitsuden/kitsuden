@@ -4,7 +4,15 @@
  *
  * kitsuden-test: needs-no-kons
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +21,8 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../apps/api/src/db", () => ({ db: {}, isPgMem: false }));
 
-const work = mkdtempSync(join(tmpdir(), "kitsuden-links-"));
+// The real path: on macOS the temporary folder is behind a link, and resolving a module follows it.
+const work = realpathSync(mkdtempSync(join(tmpdir(), "kitsuden-links-")));
 process.env.KITSUDEN_KON_REGISTRY_DIR = work;
 const { linkKons } = await import("../../apps/api/src/lib/kon-registry/materialize");
 afterAll(() => rmSync(work, { recursive: true, force: true }));
