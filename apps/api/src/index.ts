@@ -129,9 +129,9 @@ import {
   EARLY_ADMIN_ONLY_ROUTES,
 } from "./middleware/auth-guard";
 import { errorsWithoutDetail } from "./middleware/errors-without-detail";
-import { securityHeaders } from "./middleware/resource-policy";
 import { idempotency } from "./middleware/idempotency";
 import { httpProblems } from "./middleware/problems-http";
+import { securityHeaders } from "./middleware/resource-policy";
 import { requestContextMiddleware, accessLogAndMetrics } from "./middleware/telemetry";
 import { withTransactionalRLS } from "./middleware/transactional-rls";
 import { enrichUserContext } from "./middleware/user-context";
