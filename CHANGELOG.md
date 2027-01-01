@@ -29,6 +29,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A kon can ship its own pages for a website.** A template project's `setup` lays each
+  kon's `site/` folder over the project's `site/`, keeping any file the project already has.
+  The worlds template no longer carries kon-lore's client nor its entity and timeline pages:
+  kon-lore 0.2 ships them (with the family, the graph and the era bands), so a change to them
+  needs no core release. `/world?q=` searches the lore. Merge order: the kons change first.
 - **Agents run by Kitsuden can use the kons' operations.** A run of the engine (`ctx.agents.run`, an
   action of type `agent`, the playground) gets the operations of the toolset it names, or of the one
   in its agent's run settings: `kon:<id>` or `kon:<id>/<set>`, through the same authorization, quota,

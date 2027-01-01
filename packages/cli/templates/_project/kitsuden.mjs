@@ -14,7 +14,7 @@
  */
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -142,6 +142,21 @@ function setup() {
   });
   setEnv("KITSUDEN_KONS", entries.join(","));
   console.log(`✔ kons: ${project.kons.join(", ")}`);
+
+  // A kon may ship pages for a website in its `site/` folder. They are laid over site/ once:
+  // a file the project already has is kept, so running setup again never undoes an edit.
+  const siteDir = path.join(ROOT, "site");
+  const withSite = project.kons.filter((id) => existsSync(path.join(repo, "kons", id, "site")));
+  if (existsSync(siteDir) && withSite.length > 0) {
+    for (const id of withSite) {
+      cpSync(path.join(repo, "kons", id, "site"), siteDir, {
+        recursive: true,
+        force: false,
+        errorOnExist: false,
+      });
+    }
+    console.log(`✔ site pages from: ${withSite.join(", ")}`);
+  }
 
   // 2. Core and kon migrations, with the migration role.
   const migrate = bunInApi(
