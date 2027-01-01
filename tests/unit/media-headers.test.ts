@@ -7,25 +7,31 @@
  * receives the whole image with a 200 and refuses to paint it, without a single error
  * on the page. It happened with the self-hosted card images.
  *
- * This test reproduces the same setup as `apps/api/src/index.ts` and
+ * It uses the API's own middleware (`middleware/resource-policy.ts`) and
  * checks both halves: that `/media` comes out `cross-origin` and that the API
  * STILL comes out `same-origin` — opening the policy for everything would be fixing
  * the images by breaking the API's protection.
  */
 import { Hono } from "hono";
-import { secureHeaders } from "hono/secure-headers";
 import { describe, expect, it } from "vitest";
+
+import { securityHeaders } from "../../apps/api/src/middleware/resource-policy";
 
 const BASE = "/media";
 const app = new Hono();
-const safe = secureHeaders();
-const ofMedia = secureHeaders({ crossOriginResourcePolicy: "cross-origin" });
-app.use("*", (c, next) => (c.req.path.startsWith(`${BASE}/`) ? ofMedia : safe)(c, next));
+app.use("*", securityHeaders(BASE));
 // The /media handler sets its own header: it must not be lost
 app.get(
   `${BASE}/*`,
   () => new Response("img", { headers: { "Cache-Control": "public, max-age=31536000, immutable" } })
 );
+app.get("/api/media/preset/:id/:preset", (c) => {
+  if (c.req.param("preset") === "nope") return c.json({ error: "Unknown preset" }, 400);
+  if (c.req.header("if-none-match")) return c.body(null, 304);
+  return c.body("img", 200, { "content-type": "image/webp" });
+});
+app.get("/api/x/public/widget.js", (c) => c.body("1", 200, { "content-type": "text/javascript" }));
+app.get("/api/x/public/data.js", (c) => c.json({ ok: true }));
 app.get("/api/something", (c) => c.json({ ok: true }));
 // «/medialibrary» starts with «/media» but is not «/media/»: it must not be opened
 app.get("/medialibrary", (c) => c.text("x"));
@@ -58,5 +64,25 @@ describe("/media headers", () => {
     expect((await headers("/medialibrary")).get("Cross-Origin-Resource-Policy")).toBe(
       "same-origin"
     );
+  });
+
+  const CORP = "Cross-Origin-Resource-Policy";
+
+  it("an uploaded cover in a named size can be embedded from another site", async () => {
+    expect((await headers("/api/media/preset/1/medium?v=2")).get(CORP)).toBe("cross-origin");
+    const again = await app.request("/api/media/preset/1/medium", {
+      headers: { "if-none-match": "x" },
+    });
+    expect(again.status).toBe(304);
+    expect(again.headers.get(CORP)).toBe("cross-origin");
+  });
+
+  it("an error on that same route is not opened", async () => {
+    expect((await headers("/api/media/preset/1/nope")).get(CORP)).toBe("same-origin");
+  });
+
+  it("a kon's public script is opened; JSON under a .js path is not", async () => {
+    expect((await headers("/api/x/public/widget.js")).get(CORP)).toBe("cross-origin");
+    expect((await headers("/api/x/public/data.js")).get(CORP)).toBe("same-origin");
   });
 });

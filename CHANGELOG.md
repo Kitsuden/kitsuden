@@ -317,6 +317,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Covers uploaded from the panel show on a site with its own domain.** `GET /api/media/preset/:id/:preset`
+  answered with `Cross-Origin-Resource-Policy: same-origin`, so the browser downloaded the image and refused
+  to paint it. That route now answers `cross-origin` when what it serves is an image; the rest of the API
+  stays `same-origin`. A browser that cached the old header keeps it until the address changes.
 - **A text could pass for a call waiting for approval.** In a run of the engine, a tool result that quoted
   `KITSUDEN_E_APPROVAL_REQUIRED` and a proposal, such as a row somebody wrote, was reported as held
   (`ok: false`, with that `pendingApproval`) and could leave the run waiting on it. The proposal is now taken

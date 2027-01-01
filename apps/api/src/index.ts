@@ -33,7 +33,6 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { cors } from "hono/cors";
 import { logger as honoLogger } from "hono/logger";
-import { secureHeaders } from "hono/secure-headers";
 import { timing } from "hono/timing";
 
 // ── Configuration ──
@@ -130,6 +129,7 @@ import {
   EARLY_ADMIN_ONLY_ROUTES,
 } from "./middleware/auth-guard";
 import { errorsWithoutDetail } from "./middleware/errors-without-detail";
+import { securityHeaders } from "./middleware/resource-policy";
 import { idempotency } from "./middleware/idempotency";
 import { httpProblems } from "./middleware/problems-http";
 import { requestContextMiddleware, accessLogAndMetrics } from "./middleware/telemetry";
@@ -411,44 +411,8 @@ app.use(
   )
 );
 app.use("*", timing());
-/**
- * Security headers, with ONE exception: `/media`.
- *
- * `secureHeaders()` sets `Cross-Origin-Resource-Policy:
- * same-origin` by default, which is right for the API —its responses must not be
- * readable from another website— and WRONG for `/media`, which is public
- * content meant to be embedded by the public sites from their own
- * domain. With `same-origin`, the browser downloaded the image, received it
- * whole with a 200… and refused to paint it. No error appeared on the
- * page: just a blank gap.
- *
- * It happened when hosting card images in-house: the first five game sites
- * moved to `/media` were left without a single visible image. It also
- * explains any image uploaded from the panel that did not show up on
- * the public sites.
- *
- * It is not enough to set the header on the `/media` route: `secureHeaders`
- * writes its own AFTER the handler and would overwrite it. That is why the
- * configuration is chosen beforehand, by route.
- */
-const safeHeaders = secureHeaders();
-const mediaHeaders = secureHeaders({ crossOriginResourcePolicy: "cross-origin" });
-/**
- * A kon's public embed scripts (`/api/<kon>/public/…/*.js`: kon-assistant's and kon-koe's chat widgets) are
- * loaded with a plain `<script src>` from the sites that embed them. Under `same-origin` the browser
- * fetched the script and refused to run it. They carry no data, only code anyone may read.
- */
-const PUBLIC_KON_SCRIPT = /^\/api\/[a-z0-9-]+\/public\/[A-Za-z0-9_/.-]*\.js$/;
-app.use("*", async (c, next) => {
-  if (c.req.path.startsWith(`${BASE_URL_LOCAL}/`)) return mediaHeaders(c, next);
-  if (!PUBLIC_KON_SCRIPT.test(c.req.path)) return safeHeaders(c, next);
-  await mediaHeaders(c, next);
-  // Only real JavaScript is relaxed: a kon's public route that answers JSON or HTML at a `.js`
-  // path keeps `same-origin`.
-  if (!/javascript/i.test(c.res.headers.get("content-type") ?? "")) {
-    c.res.headers.set("Cross-Origin-Resource-Policy", "same-origin");
-  }
-});
+// Security headers; public images and embed scripts may be embedded by the sites.
+app.use("*", securityHeaders(BASE_URL_LOCAL));
 app.use("/api/*", toonMiddleware());
 app.use("/api/*", toonProtocolMiddleware());
 // NOTE: CORS is mounted ABOVE (before rate limiter) to handle OPTIONS preflight correctly
