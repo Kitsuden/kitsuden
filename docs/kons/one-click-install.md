@@ -173,7 +173,7 @@ the kon's folder through `apps/api/node_modules` and `/app/node_modules`, so the
 kon finds the packages the image already has. `KITSUDEN_KON_REGISTRY_DIR` moves
 it.
 
-A kon that needs another imports it by package name (`@kitsuden/kon-formulas`), so
+A kon that needs another imports it by package name (`@kitsuden/kon-x`), so
 each installed kon whose package is named after its id gets a link in
 `kons/node_modules/` to its own folder (`linkKons` in `materialize.ts`).
 

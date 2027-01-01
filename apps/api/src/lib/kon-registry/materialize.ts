@@ -167,7 +167,7 @@ function removeLink(path: string): void {
 
 /**
  * Makes the installed kons importable by package name from each other, as in `node_modules`: a kon
- * that needs another imports `@kitsuden/kon-formulas` (docs/kons/publishing.md). Each gets a link in
+ * that needs another imports `@kitsuden/kon-x` (docs/kons/publishing.md). Each gets a link in
  * `kons/node_modules/` to its own verified folder, so both the importer and the server load the same
  * module.
  *

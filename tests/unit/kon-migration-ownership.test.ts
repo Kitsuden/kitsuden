@@ -1,7 +1,7 @@
 /**
  * The plan step warns when a migration changes something of another database account
- * (apps/api/src/lib/kon-registry/ownership.ts). kon-blog and kon-games failed half way through a
- * panel install for it: they replaced functions the core had created as the startup account.
+ * (apps/api/src/lib/kon-registry/ownership.ts). A kon that replaces a function the core created
+ * as the startup account used to fail half way through a panel install.
  *
  * kitsuden-test: needs-no-kons
  */

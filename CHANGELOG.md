@@ -317,9 +317,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **A kon installed from the panel can import the kons it depends on.** kon-character-builder (kon-formulas)
-  and kon-koe-baileys (kon-koe) were installed and stayed off: "Cannot find package". The server links the
-  installed kons to each other by package name.
+- **A kon installed from the panel can import the kons it depends on.** It was installed and stayed
+  off: "Cannot find package". The server links the installed kons to each other by package name.
 - **A kon installed from the panel starts at once after browsing the catalog.** On a server that had not
   installed any, the kon was installed but left off («Cannot find package '@kitsuden/kon-sdk'») until a
   restart: the catalog looked for its npm packages from a folder that did not exist yet, and Bun then failed
