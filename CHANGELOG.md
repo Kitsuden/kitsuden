@@ -321,6 +321,23 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   answered with `Cross-Origin-Resource-Policy: same-origin`, so the browser downloaded the image and refused
   to paint it. That route now answers `cross-origin` when what it serves is an image; the rest of the API
   stays `same-origin`. A browser that cached the old header keeps it until the address changes.
+- **A kon installed from the panel can import the kons it depends on.** It was installed and stayed
+  off: "Cannot find package". The server links the installed kons to each other by package name.
+- **A kon installed from the panel starts at once after browsing the catalog.** On a server that had not
+  installed any, the kon was installed but left off («Cannot find package '@kitsuden/kon-sdk'») until a
+  restart: the catalog looked for its npm packages from a folder that did not exist yet, and Bun then failed
+  to resolve from it.
+- **The install plan says when a migration changes something of another database account.** It was found only
+  while installing. The plan now refuses it with `migration_not_owner` and names the file, the statement and
+  the object ([docs/kons/one-click-install.md](docs/kons/one-click-install.md#the-flow)).
+- **kon-blog and kon-games can be installed from the panel's catalog on a production server.** The
+  tables that were core tables before kons existed left the core in 0061, but their enum types and
+  search trigger functions stayed (`blog_status`, `blog_posts_search_update()`,
+  `games_search_update()` and three more), created at startup by the administrator. A kon installed
+  from the catalog migrates with the limited DDL role, which owns only what it creates, so the
+  install stopped at "must be owner of function blog_posts_search_update" and rolled back. Migration
+  0107 drops them where nothing uses them: a kon that has applied a migration keeps everything, and
+  an object something depends on stays. With them gone the kon creates its own.
 - **A text could pass for a call waiting for approval.** In a run of the engine, a tool result that quoted
   `KITSUDEN_E_APPROVAL_REQUIRED` and a proposal, such as a row somebody wrote, was reported as held
   (`ok: false`, with that `pendingApproval`) and could leave the run waiting on it. The proposal is now taken

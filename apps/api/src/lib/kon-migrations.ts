@@ -62,6 +62,7 @@ import {
   type DdlConnectionType,
 } from "./ddl-connection";
 import { installedKon, konRoute } from "./installed-kons";
+import { touchedObject } from "./kon-registry/ownership";
 import { adoptRenamed, type AppliedRow } from "./migration-history";
 import { withMigrationLock } from "./migration-lock";
 import { readSqlFile, type SqlFile } from "./sql-file";
@@ -427,6 +428,79 @@ async function applyLocked(
   const missingTables = declaredMany.filter((t) => !exist.has(t));
 
   return { konId, applied, alreadyWere, missingTables, connection: type };
+}
+
+/**
+ * The first statement of these migrations that needs to own an object belonging to another account,
+ * or `null`. Asked on the connection that would apply them (a superuser owns everything), and only
+ * of the files the history does not have. See lib/kon-registry/ownership.ts.
+ */
+export async function migrationOwnershipProblem(
+  files: SqlFile[]
+): Promise<{ message: string; object: string } | null> {
+  const candidates = files.flatMap((f) =>
+    f.statements.flatMap((stmt, i) => {
+      const object = touchedObject(stmt);
+      return object ? [{ file: f.name, statement: i + 1, object }] : [];
+    })
+  );
+  if (candidates.length === 0) return null;
+
+  const { executor, close } = connectionToMigrate();
+  const rowsOf = async <T>(query: ReturnType<typeof sql>): Promise<T[]> => {
+    const res = (await executor.execute(query as ReturnType<typeof sql.raw>)) as
+      { rows?: T[] } | T[];
+    return Array.isArray(res) ? res : (res.rows ?? []);
+  };
+  try {
+    const [history] = await rowsOf<{ there: boolean }>(
+      sql`SELECT to_regclass('kitsuden_migrations') IS NOT NULL AS there`
+    );
+    const applied = history?.there ? await alreadyApplied(executor) : new Map<string, AppliedRow>();
+    const asked = new Map<string, boolean>();
+    for (const { file, statement, object } of candidates) {
+      if (applied.has(file)) continue;
+      const key = `${object.kind} ${object.name} ${object.args ?? ""}`;
+      let foreign = asked.get(key);
+      if (foreign === undefined) {
+        const [row] = await rowsOf<{ foreign: boolean }>(
+          object.kind === "function"
+            ? sql`SELECT EXISTS (
+                    SELECT 1 FROM pg_proc p
+                     WHERE p.proname = (parse_ident(${object.name}))[array_length(parse_ident(${object.name}), 1)]
+                       AND p.pronargs = ${object.args ?? 0}
+                       AND pg_function_is_visible(p.oid)
+                       AND p.pronamespace <> 'pg_catalog'::regnamespace
+                       AND NOT pg_has_role(current_user, p.proowner, 'USAGE')) AS foreign`
+            : object.kind === "type"
+              ? sql`SELECT EXISTS (
+                    SELECT 1 FROM pg_type t
+                     WHERE t.oid = to_regtype(${object.name})
+                       AND NOT pg_has_role(current_user, t.typowner, 'USAGE')) AS foreign`
+              : sql`SELECT EXISTS (
+                    SELECT 1 FROM pg_class c
+                     WHERE c.oid = to_regclass(${object.name})
+                       AND NOT pg_has_role(current_user, c.relowner, 'USAGE')
+                       AND NOT (${object.kind === "trigger"} AND has_table_privilege(c.oid, 'TRIGGER'))) AS foreign`
+        );
+        foreign = row?.foreign ?? false;
+        asked.set(key, foreign);
+      }
+      if (foreign) {
+        const what = `${object.kind === "trigger" ? "table" : object.kind} ${object.name}`;
+        return {
+          object: object.name,
+          message:
+            `${file}, statement ${statement}: changes the ${what}, which already exists and belongs ` +
+            `to another database account, so the limited one a panel install uses cannot. Install ` +
+            `this kon with \`kitsuden kon add\`: its migrations then run at startup.`,
+        };
+      }
+    }
+    return null;
+  } finally {
+    await close();
+  }
 }
 
 /**
