@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -16,6 +16,18 @@ import { after, before, describe, it } from "node:test";
 const CLI = resolve(import.meta.dirname, "..", "dist", "index.js");
 const CHECKOUT = resolve(import.meta.dirname, "..", "..", "..");
 let tmp;
+/** A stand-in for the kons repository: the core ships no grimoire, so init reads them there. */
+let KONS;
+const TEMPLATES = ["commerce", "gaming", "tournaments", "worlds"];
+
+/** What the stand-in says the grimoire turns on. The names are made up: init installs nothing. */
+const konsOf = (id) => [`kon-${id}-one`, `kon-${id}-two`];
+
+function grimoireOf(id) {
+  return JSON.parse(
+    readFileSync(join(KONS, "grimoires", `grimoire-${id}`, "grimoire.json"), "utf8")
+  );
+}
 
 function cli(args, cwd = tmp) {
   return spawnSync(process.execPath, [CLI, ...args], {
@@ -28,6 +40,15 @@ function cli(args, cwd = tmp) {
 before(() => {
   assert.ok(existsSync(CLI), "build the CLI first: pnpm --filter @kitsuden/cli build");
   tmp = mkdtempSync(join(tmpdir(), "kitsuden-tpl-files-"));
+  KONS = join(tmp, "kons-repository");
+  mkdirSync(join(KONS, "kons"), { recursive: true });
+  for (const id of TEMPLATES) {
+    mkdirSync(join(KONS, "grimoires", `grimoire-${id}`), { recursive: true });
+    writeFileSync(
+      join(KONS, "grimoires", `grimoire-${id}`, "grimoire.json"),
+      JSON.stringify({ id: `grimoire-${id}`, type: "grimoire", kons: konsOf(id) }) + "\n"
+    );
+  }
 });
 
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -42,25 +63,28 @@ describe("kitsuden init --template", () => {
       "--kitsuden",
       CHECKOUT,
       "--kons-from",
-      "https://github.com/Kitsuden/kitsuden-kons.git",
+      KONS,
     ]);
     assert.equal(r.status, 0, r.stderr + r.stdout);
     const dir = join(tmp, "shop");
 
     const project = JSON.parse(readFileSync(join(dir, "kitsuden.project.json"), "utf8"));
-    const grimoire = JSON.parse(
-      readFileSync(
-        join(CHECKOUT, "packages", "grimoires", "grimoire-commerce", "grimoire.json"),
-        "utf8"
-      )
+    const grimoire = grimoireOf("commerce");
+    assert.deepEqual(
+      project.kons,
+      konsOf("commerce"),
+      "the kons come from the grimoire's manifest"
     );
-    assert.deepEqual(project.kons, grimoire.kons, "the kons come from the grimoire's own manifest");
     assert.equal(project.kitsuden, CHECKOUT);
-    assert.equal(project.konsFrom, "https://github.com/Kitsuden/kitsuden-kons.git");
+    assert.equal(project.konsFrom, KONS);
     assert.deepEqual(JSON.parse(readFileSync(join(dir, "grimoire.json"), "utf8")), grimoire);
 
     const env = readFileSync(join(dir, ".env"), "utf8");
     assert.match(env, /^KITSUDEN_ACTIVE_GRIMOIRE=grimoire-commerce$/m);
+    // The API finds the grimoire where the kons are, not in the checkout.
+    const grimoiresDir = env.match(/^KITSUDEN_GRIMOIRES_DIR=(.*)$/m)?.[1];
+    assert.equal(resolve(grimoiresDir ?? ""), join(KONS, "grimoires"));
+    assert.doesNotMatch(grimoiresDir, /\\/, "forward slashes, whatever the system");
     assert.match(env, new RegExp(`^KITSUDEN_ENABLE_KONS=${grimoire.kons.join(",")}$`, "m"));
     assert.doesNotMatch(env, /^KITSUDEN_KONS=/m, "setup writes it, once the kons are there");
 
@@ -111,15 +135,19 @@ describe("kitsuden init --template", () => {
     ],
   ]) {
     it(`${id}: the grimoire's kons, its switches and its pages`, () => {
-      const r = cli(["init", `site-${id}`, "--template", id, "--kitsuden", CHECKOUT]);
+      const r = cli([
+        "init",
+        `site-${id}`,
+        "--template",
+        id,
+        "--kitsuden",
+        CHECKOUT,
+        "--kons-from",
+        KONS,
+      ]);
       assert.equal(r.status, 0, r.stderr + r.stdout);
       const dir = join(tmp, `site-${id}`);
-      const grimoire = JSON.parse(
-        readFileSync(
-          join(CHECKOUT, "packages", "grimoires", `grimoire-${id}`, "grimoire.json"),
-          "utf8"
-        )
-      );
+      const grimoire = grimoireOf(id);
       const project = JSON.parse(readFileSync(join(dir, "kitsuden.project.json"), "utf8"));
       assert.deepEqual(project.kons, grimoire.kons);
       assert.equal(project.page, page);
@@ -136,6 +164,41 @@ describe("kitsuden init --template", () => {
       );
     });
   }
+
+  it("refuses a grimoire the kons repository does not have, and writes nothing", () => {
+    const bare = join(tmp, "kons-without-grimoires");
+    mkdirSync(join(bare, "kons"), { recursive: true });
+    const r = cli([
+      "init",
+      "no-grimoire",
+      "--template",
+      "worlds",
+      "--kitsuden",
+      CHECKOUT,
+      "--kons-from",
+      bare,
+    ]);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr + r.stdout, /grimoire-worlds is not in .*grimoires/);
+    assert.match(r.stderr + r.stdout, /Grimoires live in the kons repository/);
+    assert.ok(!existsSync(join(tmp, "no-grimoire")), "nothing is left behind");
+  });
+
+  it("refuses a kons source that is neither a folder nor a git URL", () => {
+    const r = cli([
+      "init",
+      "no-source",
+      "--template",
+      "worlds",
+      "--kitsuden",
+      CHECKOUT,
+      "--kons-from",
+      join(tmp, "not-there"),
+    ]);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr + r.stdout, /neither a folder with kons\/ nor a git URL/);
+    assert.ok(!existsSync(join(tmp, "no-source")), "nothing is left behind");
+  });
 
   it("refuses the removed dataset templates and names the ones there are", () => {
     for (const old of ["blog", "saas", "ecommerce"]) {

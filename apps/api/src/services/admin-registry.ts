@@ -21,8 +21,8 @@ import { createSharedRefresh } from "../lib/shared-refresh";
 import { scanPackages, KitsudenManifest } from "./scanner";
 import { introspectTable, type IntrospectedColumn } from "./schema-introspector";
 
-// The project's packages (installed kons). Grimoires: `grimoiresRoot()` (the project's
-// or the server's).
+// The project's packages (installed kons). Grimoires: `grimoiresRoot()` (the folder
+// KITSUDEN_GRIMOIRES_DIR names, or the installed ones).
 function getPackagesRoot(): string {
   return join(projectRoot(), "packages");
 }

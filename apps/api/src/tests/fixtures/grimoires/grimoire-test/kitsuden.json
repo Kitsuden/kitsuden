@@ -1,0 +1,8 @@
+{
+  "id": "kitsuden-test",
+  "name": "Test theme",
+  "description": "The theme next to the test grimoire: another manifest, with another id",
+  "version": "1.0.0",
+  "type": "theme",
+  "css_entry": "variables.css"
+}

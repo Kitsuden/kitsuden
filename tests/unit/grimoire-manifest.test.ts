@@ -2,7 +2,7 @@
  * The theme is not the grimoire
  * ============================================================================
  *
- * In `packages/grimoires/<id>/` there are two manifests and they look similar enough
+ * In a grimoire's folder there are two manifests and they look similar enough
  * to be confused: both carry `id`, `name` and `version`.
  *
  *   grimoire.json → type: "grimoire", id: "grimoire-viggo", kons: [...]
@@ -28,9 +28,6 @@ import {
   readGrimoireManifest,
   manifestIsOfType,
 } from "../../apps/api/src/lib/grimoire-manifest";
-
-const ROOT = join(__dirname, "..", "..");
-const GRIMOIRES = join(ROOT, "packages", "grimoires");
 
 const temporary: string[] = [];
 
@@ -136,22 +133,5 @@ describe("readGrimoireManifest", () => {
   });
 });
 
-describe("the repository's real grimoires", () => {
-  const IDS = [
-    "grimoire-corporate",
-    "grimoire-default",
-    "grimoire-sharepoint",
-    "grimoire-documents",
-  ];
-
-  it.each(IDS)("%s resolves to its own id, not the theme's", async (id) => {
-    const manifest = await readGrimoireManifest(join(GRIMOIRES, id));
-
-    expect(manifest).not.toBeNull();
-    expect(manifest!.id).toBe(id);
-    expect(manifest!.type).toBe("grimoire");
-    // The theme's id starts with "kitsuden-" (or is "sharepoint"): if it ever
-    // sneaks back in, this catches it.
-    expect(manifest!.id.startsWith("kitsuden-")).toBe(false);
-  });
-});
+// The grimoires themselves live in the kons repository since 2027-01-01. That each of them
+// resolves to its own id and not the theme's is checked there (tests/guards/grimoires.test.ts).

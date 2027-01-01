@@ -59,7 +59,7 @@ describe("System HTTP", () => {
       const listRes = await appInstance!.request(req("/api/system/grimoires"));
       expect(listRes.status).toBe(200);
       const grimoires = (await listRes.json()) as any[];
-      const grimoireId = grimoires[0]?.id ?? "grimoire-default";
+      const grimoireId = grimoires[0]?.id ?? "grimoire-test";
 
       const res = await appInstance!.request(req(`/api/system/grimoires/${grimoireId}`));
       expect(res.status).toBe(200);

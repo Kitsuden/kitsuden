@@ -1,7 +1,7 @@
 {
   "name": "@kitsuden/grimoires",
   "version": "0.9.5-beta",
-  "description": "Kitsuden Grimoires — Multi-tenant domain configurations (e.g., grimoire-esports, grimoire-finance).",
+  "description": "Where a Kitsuden installation keeps the grimoires it installed. The grimoires themselves live in the kons repository.",
   "license": "MIT",
   "repository": {
     "type": "git",

@@ -84,7 +84,8 @@ before(async () => {
 
 after(() => {
   server?.close();
-  if (tmp) rmSync(tmp, { recursive: true, force: true });
+  // Windows can still hold a folder the CLI process just left: retry instead of failing the run.
+  if (tmp) rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 describe("kitsuden doctor", () => {
