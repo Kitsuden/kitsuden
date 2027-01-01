@@ -49,8 +49,11 @@
 
   // Without read permissions, every MCP tool answers "lacks required scope". Read only by
   // default; the rest is adjusted later on the agent's page.
-  // Full admin is not offered here: it is given on that page, which asks to confirm it.
-  const ACCESS_PRESETS = AGENT_PRESETS.filter((p) => p.id !== "full-admin");
+  // A fixed list: full admin is given on that page, which asks to confirm it, and a preset
+  // added later is not offered here until someone decides so.
+  const ACCESS_PRESETS = AGENT_PRESETS.filter((p) =>
+    ["connect-only", "read-only", "content-editor", "data-editor"].includes(p.id)
+  );
   const emptyForm = (): CreateAgentInput => ({
     name: "",
     description: "",
