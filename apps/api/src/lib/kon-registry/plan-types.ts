@@ -14,6 +14,7 @@ import type { NormalizedManifest, PermissionsDiff } from "./registry-code";
 export type PlanIssueCode =
   | "npm_missing"
   | "migration_not_transactional"
+  | "migration_not_owner"
   | "runtime_needs_bun"
   | "mount_taken"
   | "removed_until_restart"

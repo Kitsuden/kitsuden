@@ -317,6 +317,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **kon-blog and kon-games install from the panel on a production database.** The core had left behind
+  functions and types of tables that are theirs now, owned by the startup account, and the limited role of
+  a panel install cannot change them: the install failed with "must be owner of…" and rolled back.
+  Migration 0107 drops those nothing uses (kon-blog also needs its version 2.7.2).
+- **A kon installed from the panel can import the kons it depends on.** kon-character-builder (kon-formulas)
+  and kon-koe-baileys (kon-koe) were installed and stayed off: "Cannot find package". The server links the
+  installed kons to each other by package name.
+- **A kon installed from the panel starts at once after browsing the catalog.** On a server that had not
+  installed any, the kon was installed but left off («Cannot find package '@kitsuden/kon-sdk'») until a
+  restart: the catalog looked for its npm packages from a folder that did not exist yet, and Bun then failed
+  to resolve from it.
+- **The install plan says when a migration changes something of another database account.** It was found only
+  while installing. The plan now refuses it with `migration_not_owner` and names the file, the statement and
+  the object ([docs/kons/one-click-install.md](docs/kons/one-click-install.md#the-flow)).
 - **A text could pass for a call waiting for approval.** In a run of the engine, a tool result that quoted
   `KITSUDEN_E_APPROVAL_REQUIRED` and a proposal, such as a row somebody wrote, was reported as held
   (`ok: false`, with that `pendingApproval`) and could leave the run waiting on it. The proposal is now taken
