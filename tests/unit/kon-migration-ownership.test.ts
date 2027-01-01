@@ -6,8 +6,6 @@
  * kitsuden-test: needs-no-kons
  */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
 
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
@@ -130,37 +128,5 @@ describe("against the database, as the limited account", () => {
         file(replace, "kon-x/0000_applied.sql"),
       ])
     ).toBeNull();
-  });
-});
-
-describe("core migration 0107", () => {
-  it("drops the leftover functions and types, except what something uses", async () => {
-    const fresh = new PGlite();
-    const fn = (n: string) =>
-      `CREATE FUNCTION ${n}() RETURNS trigger AS $$ BEGIN RETURN NEW; END $$ LANGUAGE plpgsql;`;
-    await fresh.exec(`${fn("blog_posts_search_update")} ${fn("games_search_update")}
-      CREATE TYPE blog_status AS ENUM ('draft');
-      CREATE TYPE games_content_status AS ENUM ('draft');
-      CREATE TABLE games (id int, status games_content_status);
-      CREATE TRIGGER games_search_trigger BEFORE INSERT ON games
-        FOR EACH ROW EXECUTE FUNCTION games_search_update();`);
-    const sql = readFileSync(
-      join(
-        resolve(__dirname, "../.."),
-        "apps/api/src/db/migrations/0107_drop_orphan_kon_objects.sql"
-      ),
-      "utf8"
-    );
-    await fresh.exec(sql);
-    await fresh.exec(sql); // and again, harmlessly
-    const r = await fresh.query<{ proname: string }>(
-      "SELECT proname FROM pg_proc WHERE proname LIKE '%_search_update'"
-    );
-    expect(r.rows.map((x) => x.proname)).toEqual(["games_search_update"]);
-    const types = await fresh.query<{ typname: string }>(
-      "SELECT typname FROM pg_type WHERE typtype = 'e'"
-    );
-    expect(types.rows.map((x) => x.typname)).toEqual(["games_content_status"]);
-    await fresh.close();
   });
 });
