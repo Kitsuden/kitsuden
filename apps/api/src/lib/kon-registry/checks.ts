@@ -8,7 +8,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { konMountPathProblem } from "../installed-kons";
 import { readSqlFile } from "../sql-file";
@@ -70,11 +70,27 @@ export function npmDependencies(konDir: string): NpmDependency[] {
   return resolvedNpm(thirdPartyNpm(json(join(konDir, "package.json"))), konDir);
 }
 
-/** Packages `{name: range}` against what resolves from `fromDir` (which need not exist yet). */
+/** `dir`, or the closest folder above it that exists. */
+export function existingFolder(dir: string): string {
+  let at = resolve(dir);
+  while (!existsSync(at) && dirname(at) !== at) at = dirname(at);
+  return at;
+}
+
+/**
+ * Packages `{name: range}` against what resolves from `fromDir`, which need not exist yet: the
+ * catalog asks for kons that are not unpacked. Then the closest folder above it is asked, with the
+ * same answer, since resolution walks up from there.
+ *
+ * It must not ask from a folder that is not there. Under Bun 1.4, after the catalog did, the kon
+ * installed next could not be imported in that process («Cannot find package '@kitsuden/kon-sdk'»)
+ * and stayed switched off until a restart.
+ */
 export function resolvedNpm(deps: Record<string, string>, fromDir: string): NpmDependency[] {
+  const from = existingFolder(fromDir);
   const out: NpmDependency[] = [];
   for (const [name, range] of Object.entries(deps)) {
-    const found = resolvedVersion(name, fromDir);
+    const found = resolvedVersion(name, from);
     const ok = Boolean(found) && validRange(range) && satisfies(found!, range);
     out.push({ name, range, found, ok });
   }
@@ -98,7 +114,7 @@ const NOT_IN_A_TRANSACTION: { pattern: RegExp; what: string }[] = [
 ];
 
 /** Strip `--` and block comments so a word in a comment does not count. */
-function withoutComments(statement: string): string {
+export function withoutComments(statement: string): string {
   return statement.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ");
 }
 

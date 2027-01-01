@@ -15,8 +15,11 @@ import { KITSUDEN_VERSION, KONS_SDK_VERSION, type KitsudenErrorCode } from "@kit
 
 import { konIdOf, listInstalledKons, readManifestSync } from "../installed-kons";
 import { konRemoved } from "../kon-activation";
+import { migrationOwnershipProblem } from "../kon-migrations";
+import { logger } from "../logger";
 
 import {
+  konMigrationFiles,
   migrationProblem,
   mountProblem,
   npmDependencies,
@@ -104,6 +107,19 @@ export interface PlanOptions {
   taken?: () => Iterable<string>;
   /** For tests: pretend to run under Bun or Node. */
   bun?: boolean;
+}
+
+/**
+ * `migrationOwnershipProblem`, or nothing if the database cannot answer: the check is an early
+ * warning, and the install reports a connection that does not work in its own words.
+ */
+async function ownershipProblem(konId: string, dir: string) {
+  try {
+    return await migrationOwnershipProblem(konMigrationFiles(konId, dir));
+  } catch (err) {
+    logger.warn({ err, konId }, "[kon-registry] could not check what the migrations touch");
+    return null;
+  }
 }
 
 /** Makes, stores and returns a plan to install `kon` (and what it needs) at `range`. */
@@ -234,6 +250,10 @@ export async function makePlan(
         }
       })();
       if (sql) refuse("migration_not_transactional", "cli", sql);
+      else {
+        const foreign = await ownershipProblem(k.choice.id, k.dir);
+        if (foreign) refuse("migration_not_owner", "cli", foreign.message, [foreign.object]);
+      }
       const runtime = runtimeProblem(k.dir, options.bun);
       if (runtime) refuse("runtime_needs_bun", "cli", runtime);
       const mount = plannedMount(k.choice.id, raw);
