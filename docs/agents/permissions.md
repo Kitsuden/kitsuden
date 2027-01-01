@@ -69,7 +69,7 @@ deny needs at least two segments.
 | `mcp:connect`                            | Open an MCP session. Every MCP client needs it.                                                                                                                                                                                                                    |
 | `mcp:read`                               | The core's read-only MCP tools (query datasets and tables, describe, status), and kon tool actions declared `meta.readOnly`.                                                                                                                                       |
 | `mcp:write`                              | The core's MCP tools that write records, and kon tool actions (`agent.tool:…`) unless they declare `meta.readOnly`.                                                                                                                                                |
-| `mcp:admin`                              | The core's MCP tools that change the system (create datasets, install kons, define actions).                                                                                                                                                                       |
+| `mcp:admin`                              | The core's MCP tool that creates datasets. Installing kons, defining actions and enabling sign-in need `admin`.                                                                                                                                                    |
 | `content:edit`                           | Pages, blocks and the editorial layer of games (visual page editing).                                                                                                                                                                                              |
 | `memory:read`, `memory:write`            | The agent's own memory.                                                                                                                                                                                                                                            |
 | `brain:read`, `brain:write`              | The brain (agent memory with an owner): read = search/read/list/export its own and shared notes; write = also write its own notes, connections and claims and import graphify graphs. See [memory.md](memory.md).                                                  |
@@ -85,14 +85,32 @@ The panel computes, from the mounted kons and the existing datasets, which
 operations and dataset permissions each broad scope actually opens
 (`GET /api/v1/agent-access/catalog`).
 
-Presets (applying one **replaces** the list):
+In the panel, **Agents → (an agent) → Permissions** shows this list as a person thinks
+of it:
+
+- **What it can do now**, in a sentence, from the saved list.
+- **Profile**: the preset it has, marked _Active_, or _Custom_ when it matches none.
+  Choosing another replaces what is granted and keeps the denies.
+- **Access by area**: site content, data tables, memory and notes, reports, system, and one row per
+  installed kon, each with its level. Content (pages, posts, files) and tables (dataset
+  records) are separate areas. A level is marked only when it is exactly what the agent has;
+  a single table or operation shows as _Custom_. Changing a level touches only that area,
+  plus the core MCP tools (`mcp:connect`, `mcp:read`, `mcp:write`) it needs.
+- **Detail**: one operation or table at a time, the list as text, and what the API computes
+  that the saved list opens.
+
+Nothing is stored until **Save permissions**, and the page lists first what will be added
+and removed. Giving `admin` or `mcp:admin`, going from the second to the
+first, or lifting a deny from an agent that has either asks for confirmation.
+
+Presets, without the kons that are not mounted in this installation:
 
 | Preset         | Scopes                                                                                 |
 | -------------- | -------------------------------------------------------------------------------------- |
 | Connect only   | `mcp:connect`                                                                          |
-| Read only      | `mcp:connect`, `mcp:read`, `datasets:*:read`                                           |
+| Table reader   | `mcp:connect`, `mcp:read`, `datasets:*:read`                                           |
 | Content editor | `mcp:connect`, `mcp:read`, `content:edit`, `kon:blog:*`, `kon:blocks:*`, `kon:media:*` |
-| Data editor    | `mcp:connect`, `mcp:read`, `mcp:write`, `datasets:*:read`, `datasets:*:write`          |
+| Table editor   | `mcp:connect`, `mcp:read`, `mcp:write`, `datasets:*:read`, `datasets:*:write`          |
 | Full admin     | `admin`                                                                                |
 
 ## Fine-grained scopes for kon operations

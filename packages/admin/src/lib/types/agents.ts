@@ -192,6 +192,8 @@ export interface AccessOperation {
   cost: number;
   write: boolean;
   public: boolean;
+  /** Broad scopes that also open it (`permission.scopes`). */
+  scopes: string[];
 }
 
 export interface AccessCatalog {

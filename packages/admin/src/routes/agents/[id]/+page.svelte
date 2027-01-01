@@ -18,7 +18,7 @@
   import { MessageSquare } from "lucide-svelte";
   import { untrack } from "svelte";
 
-  import { activeKeyCount, agentMetaParts } from "$lib/agents/agent-rows";
+  import { activeKeyCount, agentMetaParts, agentSettings } from "$lib/agents/agent-rows";
   import { isStaff } from "$lib/auth.svelte";
   import AgentApproval from "$lib/components/agents/AgentApproval.svelte";
   import AgentKeys from "$lib/components/agents/AgentKeys.svelte";
@@ -289,6 +289,9 @@
       : []
   );
 
+  /** The overview shows the scopes: they follow a save in the permissions tab. */
+  const withScopes = (a: Agent | null, saved: string[]) => a && ({ ...a, scopes: saved } as Agent);
+
   const dateTime = (iso: string) => {
     const d = new Date(iso);
     return Number.isNaN(d.getTime())
@@ -312,7 +315,7 @@
   async function handleSave() {
     try {
       saving = true;
-      await updateAgent(agentId, formData);
+      await updateAgent(agentId, agentSettings(formData));
       await loadAgent();
       toast.success(t("idPage.saved"));
     } catch (e) {
@@ -515,7 +518,10 @@
           </Card>
         </div>
       {:else if activeTab === "permissions"}
-        <AgentPermissions {agentId} />
+        <!-- One screen per agent: going to another one must not keep this one's draft. -->
+        {#key agentId}
+          <AgentPermissions {agentId} onSaved={(scopes) => (agent = withScopes(agent, scopes))} />
+        {/key}
       {:else if activeTab === "keys"}
         <AgentKeys {agentId} />
       {:else if activeTab === "limits"}
