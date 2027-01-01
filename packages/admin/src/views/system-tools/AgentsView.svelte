@@ -11,6 +11,7 @@
   import { AGENT_PRESETS } from "@kitsuden/shared";
   import { untrack } from "svelte";
 
+  import { profileDescription, profileName } from "$lib/agents/access-texts";
   import { agentRow, pendingByAgent } from "$lib/agents/agent-rows";
   import { isStaff } from "$lib/auth.svelte";
   import TokenDisplay from "$lib/components/agents/TokenDisplay.svelte";
@@ -48,8 +49,10 @@
 
   // Without read permissions, every MCP tool answers "lacks required scope". Read only by
   // default; the rest is adjusted later on the agent's page.
+  // A fixed list: full admin is given on that page, which asks to confirm it, and a preset
+  // added later is not offered here until someone decides so.
   const ACCESS_PRESETS = AGENT_PRESETS.filter((p) =>
-    ["read-only", "data-editor", "connect-only"].includes(p.id)
+    ["connect-only", "read-only", "content-editor", "data-editor"].includes(p.id)
   );
   const emptyForm = (): CreateAgentInput => ({
     name: "",
@@ -246,12 +249,9 @@
     <Field label={t("agentsView.access")}>
       <Select
         bind:value={access}
-        options={[
-          { value: "read-only", label: t("agentsView.accessReadOnly") },
-          { value: "data-editor", label: t("agentsView.accessReadAndEdit") },
-          { value: "connect-only", label: t("agentsView.accessConnectOnly") },
-        ]}
+        options={ACCESS_PRESETS.map((p) => ({ value: p.id, label: profileName(p.id) }))}
       />
+      <span class="model-hint">{profileDescription(access)}</span>
     </Field>
 
     <Checkbox

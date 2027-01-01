@@ -19,6 +19,19 @@ export interface AgentRow extends Record<string, unknown> {
   updatedAt: string | null;
 }
 
+/** What the settings tab edits. */
+const SETTINGS = ["name", "description", "model"] as const;
+
+/**
+ * What the settings tab saves: only its own fields. The agent it was loaded with also
+ * carries `scopes`, and sending them back undid the permissions saved meanwhile.
+ */
+export function agentSettings(
+  form: Partial<Agent>
+): Pick<Partial<Agent>, (typeof SETTINGS)[number]> {
+  return Object.fromEntries(SETTINGS.map((key) => [key, form[key]]));
+}
+
 /** How many pending proposals each agent has. */
 export function pendingByAgent(
   proposals: ReadonlyArray<{ agentId: string; status: string }>

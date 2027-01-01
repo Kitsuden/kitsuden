@@ -5,7 +5,13 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { activeKeyCount, agentMetaParts, agentRow, pendingByAgent } from "./agent-rows";
+import {
+  activeKeyCount,
+  agentMetaParts,
+  agentRow,
+  agentSettings,
+  pendingByAgent,
+} from "./agent-rows";
 import {
   approvalCardProps,
   bulkApprovable,
@@ -264,5 +270,19 @@ describe("agents as rows and as a header", () => {
         t
       )
     ).toEqual(["agentPage.noSponsor"]);
+  });
+});
+
+describe("settings of an agent", () => {
+  it("sends only what the form edits, never the scopes it was loaded with", () => {
+    const loaded = {
+      id: "a1",
+      name: "Ada",
+      description: "",
+      model: "gpt",
+      enabled: true,
+      scopes: ["admin"],
+    };
+    expect(agentSettings(loaded)).toEqual({ name: "Ada", description: "", model: "gpt" });
   });
 });

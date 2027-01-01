@@ -162,6 +162,8 @@ interface CatalogOperation {
   cost: number;
   write: boolean;
   public: boolean;
+  /** Broad scopes that also open it (`permission.scopes`). */
+  scopes: string[];
 }
 
 function catalogOperations(): CatalogOperation[] {
@@ -180,6 +182,7 @@ function catalogOperations(): CatalogOperation[] {
         cost: operationCost(op),
         write: op.method !== "GET",
         public: !op.permission && op.access !== "session",
+        scopes: [...(op.permission?.scopes ?? [])],
       });
     }
   }
@@ -198,6 +201,15 @@ function broadScopes(): string[] {
     .map((k) => `${konShortName(k.konId)}:*`)
     .sort();
   return [...new Set([...BROAD_CORE_SCOPES, ...fromKons])];
+}
+
+/** The presets without the kons that are not mounted here: the panel offers what exists. */
+function presetsHere() {
+  const mounted = new Set(mountedKons().map((k) => konShortName(k.konId)));
+  return AGENT_PRESETS.map((p) => ({
+    id: p.id,
+    scopes: p.scopes.filter((s) => !s.startsWith("kon:") || mounted.has(s.split(":")[1] ?? "")),
+  }));
 }
 
 async function catalog(c: Context): Promise<Response> {
@@ -224,7 +236,7 @@ async function catalog(c: Context): Promise<Response> {
 
   const sdk = new Set(mountedOperations().map((k) => k.konId));
   return c.json({
-    presets: AGENT_PRESETS,
+    presets: presetsHere(),
     broad,
     kons: [...new Set(ops.map((o) => o.konId))].map((konId) => ({
       konId,

@@ -281,6 +281,8 @@ export const BROAD_CORE_SCOPES = [
   "memory:write",
   "brain:read",
   "brain:write",
+  "reports:read",
+  "reports:write",
   "promotion:propose",
   "mail:send",
   "user:act",

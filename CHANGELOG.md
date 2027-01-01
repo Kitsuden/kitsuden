@@ -12,6 +12,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **Saving an agent's settings no longer brings back its old permissions.** The settings tab sent the
+  whole agent as it was when the page opened, scopes included: after changing its permissions in the
+  same visit, saving its name or description restored the earlier ones. It now sends only its fields.
 - **Presence rooms are authorized.** Any signed-in account, readers included, could enter any
   presence room and see who was there. A kon's room (`kon:<short>:<rest>`) now follows that
   kon's channel authorizer, any other room is for admins and editors, the session is re-read
@@ -234,6 +237,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The permissions of an agent, by area.** The tab says what the agent can do, marks the profile it
+  has and gives a level to each area and installed kon, with site content and data tables apart.
+  Before saving, it lists what will be added and removed; giving control of the system asks for
+  confirmation. Operation by operation and as text are still there, in the detail. "Read only" and
+  "Data editor" are now called "Table reader" and "Table editor"; the scopes are the same
+  ([docs/agents/permissions.md](docs/agents/permissions.md)). `GET /api/v1/agent-access/catalog` leaves out
+  of the presets the kons that are not mounted and adds `scopes` to each operation.
 - **Check before updating: a kon-assistant bot that already has a tool group starts using it, to read
   and to write.** Until now the engine did not find the kons' operations, so a team or channel bot with a
   `toolset` answered without tools. After this update it reads and, if the group has writing operations

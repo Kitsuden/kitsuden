@@ -16,10 +16,11 @@
  *     budget (KITSUDEN_E_QUOTA_EXCEEDED) with `retry_after`.
  */
 
-import { patternCovers } from "@kitsuden/shared";
+import { AGENT_PRESETS, patternCovers } from "@kitsuden/shared";
 import { describe, it, expect, beforeAll, afterAll } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
+import { mountedOperations } from "../../../../packages/engine/src/operations";
 import { db } from "../db";
 import { agentApiKeys, agentIdentities, authUsers, dataSets, dataEntries } from "../db/schema";
 import { app } from "../index";
@@ -549,15 +550,48 @@ describe("agent permissions — fine-grained agent permissions", () => {
     const cat = (await (
       await request(admin.token, "GET", "/api/v1/agent-access/catalog")
     ).json()) as {
-      presets: { id: string }[];
+      presets: { id: string; scopes: string[] }[];
       broad: { scope: string; operations: string[] }[];
       kons: { kon: string; operations: { scope: string }[] }[];
     };
     expect(cat.presets.map((p) => p.id)).toContain("read-only");
+    expect(cat.presets.find((p) => p.id === "content-editor")?.scopes).toContain("kon:blog:*");
     expect(cat.broad.find((b) => b.scope === "blog:*")?.operations).toContain(
       "kon:blog:create-post"
     );
     expect(cat.kons.find((k) => k.kon === "blog")?.operations.length).toBeGreaterThan(10);
+  });
+
+  it("catalog: presets name only mounted kons and each operation says its broad scopes", async () => {
+    if (!dbAvailable) return;
+    const admin = await humanAdmin();
+    const cat = (await (
+      await request(admin.token, "GET", "/api/v1/agent-access/catalog")
+    ).json()) as {
+      presets: { id: string; scopes: string[] }[];
+      broad: { scope: string }[];
+      kons: { konId: string; kon: string; operations: { id: string; scopes: string[] }[] }[];
+      legacyKons: { kon: string }[];
+    };
+    const mounted = [...cat.kons, ...cat.legacyKons].map((k) => k.kon);
+    const editor = AGENT_PRESETS.find((p) => p.id === "content-editor")!.scopes;
+    // With some of its kons missing (a clean checkout has no blog), they are not offered.
+    expect(cat.presets.find((p) => p.id === "content-editor")?.scopes).toEqual(
+      editor.filter((s) => !s.startsWith("kon:") || mounted.includes(s.split(":")[1]!))
+    );
+    expect(cat.presets.map((p) => p.id)).toEqual(AGENT_PRESETS.map((p) => p.id));
+    // The panel applies the API's rule with them: they must be the declared ones.
+    const declared = new Map(
+      mountedOperations().flatMap((k) =>
+        k.operations.map((o) => [`${k.konId}/${o.id}`, o.permission?.scopes ?? []] as const)
+      )
+    );
+    const told = cat.kons.flatMap((k) =>
+      k.operations.map((o) => [`${k.konId}/${o.id}`, o.scopes] as const)
+    );
+    expect(told.length).toBeGreaterThan(0);
+    for (const [key, scopes] of told) expect([key, scopes]).toEqual([key, declared.get(key)!]);
+    expect(cat.broad.map((b) => b.scope)).toContain("reports:read");
   });
 
   // ── 6. Quotas ──
