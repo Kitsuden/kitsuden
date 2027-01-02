@@ -79,6 +79,34 @@ export function shouldOpenPanel(o: {
 }
 
 /**
+ * The address on THIS machine where the started server answers, or null when it is not one.
+ *
+ * HOST and PORT come from the project's `.env`, and what they say is requested and opened in a
+ * browser: the host is one of the names of this machine, never the file's text, and the port is
+ * a number (`3000@example.com` in a URL is another site). `0.0.0.0` and `::` mean "every
+ * address" to a server, and are not one a browser can open everywhere. `127.0.0.1` is written
+ * `localhost`, as the server names its own origin: to a browser they are two.
+ */
+export function localAddress(host: string, port: string): string | null {
+  const number = /^\d{1,5}$/.test(port.trim()) ? Number(port) : 0;
+  if (number < 1 || number > 65_535) return null;
+  switch (host.trim().toLowerCase()) {
+    case "":
+    case "localhost":
+    case "127.0.0.1":
+    case "0.0.0.0":
+    case "::":
+    case "[::]":
+      return `http://localhost:${number}`;
+    case "::1":
+    case "[::1]":
+      return `http://[::1]:${number}`;
+    default:
+      return null;
+  }
+}
+
+/**
  * Waits until `GET url` answers 2xx: the server has migrated and is listening. Returns false
  * when `stopped()` says the server is gone (the child exited) or when `timeoutMs` passes. It
  * never throws and prints nothing: giving up only means the browser is not opened, and the
@@ -170,13 +198,15 @@ export async function devCommand(options: DevOptions): Promise<void> {
       env: { ...process.env, PORT: port, HOST: host, NODE_ENV: "development" },
     });
     forward(child);
-    if (shouldOpenPanel({ panel, isTTY: process.stdout.isTTY, open: options.open })) {
+    // Bound to another address, the panel is not opened: its link is printed above.
+    const local = localAddress(host, port);
+    if (local && shouldOpenPanel({ panel, isTTY: process.stdout.isTTY, open: options.open })) {
       let exited = false;
       child.on("exit", () => (exited = true));
-      void waitUntilLive(`${base}/live`, { stopped: () => exited }).then((live) => {
+      void waitUntilLive(`${local}/live`, { stopped: () => exited }).then((live) => {
         if (!live || panelOpened) return;
         panelOpened = true;
-        openWithDefaultApp(`${base}/`);
+        openWithDefaultApp(`${local}/`);
       });
     }
     return;

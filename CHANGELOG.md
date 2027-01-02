@@ -65,7 +65,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     panel, and an unknown `/api/…` route keeps its JSON 404. `ADMIN_URL` defaults to the server's
     address; `kitsuden-server start --no-panel` serves the API only.
   - `kitsuden dev` opens the panel once per run (not on each restart), only at a terminal,
-    without `CI`, and not with the new `--no-open`.
+    without `CI`, when the server listens on this machine's own names (not on another `HOST`),
+    and not with the new `--no-open`.
   - A new app project's `.env` carries `ADMIN_URL=http://localhost:<port>`.
   - `install.sh` and `install.ps1` print a link that opens the panel's first screen with the
     setup token filled in (`…/#setup-token=…`, in the fragment, so it reaches no server log), and

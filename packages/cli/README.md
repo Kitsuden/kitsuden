@@ -207,7 +207,7 @@ of them). `--port` and `--host` override `PORT` and `HOST`.
 When the installed `@kitsuden/server` ships the admin panel, the panel is on the same address
 as the API, and `kitsuden dev` opens it in your browser once the server answers (`GET /live`):
 its first screen creates the first administrator. It opens once per run, not on each restart,
-and only at a terminal with `CI` unset; `--no-open` turns it off.
+and only at a terminal with `CI` unset and with `HOST` naming this machine; `--no-open` turns it off.
 
 Lite mode is one process at a time: while `kitsuden dev` holds `.kitsuden/data`, `migrate`,
 `createadmin` and `install` stop with a message instead of writing changes the running server

@@ -14,7 +14,7 @@ import { join, resolve } from "node:path";
 import { after, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
-const { panelShipped, shouldOpenPanel, waitUntilLive } = await import(
+const { localAddress, panelShipped, shouldOpenPanel, waitUntilLive } = await import(
   pathToFileURL(resolve(import.meta.dirname, "..", "dist", "commands", "dev.js")).href
 );
 
@@ -49,6 +49,21 @@ describe("shouldOpenPanel", () => {
     assert.equal(shouldOpenPanel({ ...yes, env: { CI: "true" } }), false);
     assert.equal(shouldOpenPanel({ ...yes, env: { CI: "1" } }), false);
     assert.equal(shouldOpenPanel({ ...yes, env: { CI: "" } }), true);
+  });
+});
+
+describe("localAddress", () => {
+  it("is an address of this machine, whatever name the server binds to", () => {
+    for (const host of ["", "localhost", " LOCALHOST ", "127.0.0.1", "0.0.0.0", "::", "[::]"])
+      assert.equal(localAddress(host, "3000"), "http://localhost:3000", host);
+    assert.equal(localAddress("::1", "4010"), "http://[::1]:4010");
+  });
+
+  it("is null for another host, or a port that is not one: nothing is requested or opened", () => {
+    for (const host of ["192.168.1.20", "example.com", "localhost@example.com", "localhost/x"])
+      assert.equal(localAddress(host, "3000"), null, host);
+    for (const port of ["", "0", "65536", "3000@example.com", "3000/x", "-1", "3e3"])
+      assert.equal(localAddress("localhost", port), null, port);
   });
 });
 
