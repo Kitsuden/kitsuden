@@ -26,6 +26,7 @@ from here is reference.
   [workers](kons/workers.md) (long-running processes, one instance across
   replicas), [queues](kons/queues.md) scoped to each kon, and
   [knowledge](kons/knowledge.md): one search by meaning and words over a kon's own texts
+- [Evals for a kon](kons/evals.md): can an agent do its job with the kon's tools?
 - [Automation rules](automation.md): when an event meets conditions, run steps;
   dry run and run history
 - [Reports](reports.md): aggregate queries, saved reports and dashboards
@@ -33,6 +34,8 @@ from here is reference.
 ## 3. Permissions
 
 - [Agent permissions, keys and quotas](agents/permissions.md)
+- [What runs cost](agents/spend.md): a step per model call (tokens, latency, cost), your price
+  table, and caps on tokens and US dollars per agent
 - [Errors and safe retries](install/errors-and-retries.md)
 
 ## 4. Agents and approvals

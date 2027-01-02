@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 // @ts-ignore - NodePgTransaction is the correct export name but TS complains
@@ -272,23 +274,56 @@ export const LITE_STUCK_MS = 10_000;
  * answering and nothing is logged. On Postgres it is just another pool connection, so it never shows up there.
  *
  * Every statement and transaction on the global client is timed; one still waiting after LITE_STUCK_MS is
- * logged once with the stack that started it, which names the culprit. It changes nothing else.
+ * logged once with the stack that started it and with the stack of the transaction that holds the connection,
+ * which between them name the culprit. It changes nothing else.
  */
 export function watchLiteConnection(client: LiteClient): void {
+  // The transaction that has the connection now, and where it was started: the other half of
+  // a stuck query's story. The waiter's stack alone often ends at a timer or a queue.
+  let holder: { origin: Error; since: number } | null = null;
+  // Set for everything that runs inside a transaction's body, across awaits and promise chains, where a
+  // stack no longer reaches. A statement on the GLOBAL client that carries it was issued from inside the
+  // transaction: if the transaction awaits it, that is the deadlock.
+  const inside = new AsyncLocalStorage<true>();
   for (const method of ["query", "exec", "transaction"] as const) {
     const original = client[method].bind(client);
     client[method] = (...args: unknown[]) => {
       const origin = new Error(
         `lite-mode ${method} waited ${LITE_STUCK_MS / 1000}s for the single connection`
       );
+      const fromInside = inside.getStore() === true;
       const timer = setTimeout(() => {
         const what =
           typeof args[0] === "string" ? args[0].replace(/\s+/g, " ").slice(0, 160) : method;
+        const held = holder
+          ? `\nThe connection has been held for ${Math.round((Date.now() - holder.since) / 1000)}s by a transaction started here:\n${holder.origin.stack}`
+          : "";
+        const self = fromInside
+          ? "\nTHIS statement was issued from inside a transaction, on the global db: if that transaction awaits it, it waits for itself. Use the request's db, or leave the transaction with background()."
+          : "";
         console.error(
-          `⚠️  [lite] a ${method} has waited ${LITE_STUCK_MS / 1000}s for PGlite's only connection: something inside a transaction is probably using the global db (${what}).\n${origin.stack}`
+          `⚠️  [lite] a ${method} has waited ${LITE_STUCK_MS / 1000}s for PGlite's only connection: something inside a transaction is probably using the global db (${what}).\n${origin.stack}${self}${held}`
         );
       }, LITE_STUCK_MS);
       (timer as { unref?: () => void }).unref?.();
+      if (method === "transaction" && typeof args[0] === "function") {
+        const body = args[0] as (...a: unknown[]) => Promise<unknown>;
+        args[0] = async (...a: unknown[]) => {
+          // It has the connection from here: it is no longer waiting for it.
+          clearTimeout(timer);
+          const mine = {
+            origin: new Error("the transaction that holds the connection"),
+            since: Date.now(),
+          };
+          mine.origin.stack = origin.stack?.replace(origin.message, mine.origin.message);
+          holder = mine;
+          try {
+            return await inside.run(true, () => body(...a));
+          } finally {
+            if (holder === mine) holder = null;
+          }
+        };
+      }
       return original(...args).finally(() => clearTimeout(timer));
     };
   }

@@ -7,7 +7,11 @@ the first time.
 
 **Just want it running on your machine?** `./install.sh` (Windows:
 `powershell -ExecutionPolicy Bypass -File install.ps1`) does everything; it only
-needs Docker. The guides below are for doing it by hand, on a server, or for
+needs Docker. At the end it prints a link that opens the panel's first screen with
+the setup token filled in, and on a desktop it opens that link in your browser
+(`--no-open` / `-NoOpen` skips that). Without Docker at all, `npm create
+kitsuden@latest my-app` gives you the server and the panel from npm, on Bun
+([the first five minutes](../first-five-minutes.md)). The guides below are for doing it by hand, on a server, or for
 development.
 
 Each command carries its status:

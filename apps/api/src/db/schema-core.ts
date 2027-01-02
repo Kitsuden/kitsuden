@@ -622,6 +622,14 @@ export const agentIdentities = pgTable(
     /** Quotas per UTC day. NULL = no limit. See lib/agent-quotas.ts. */
     writesPerDay: integer("writes_per_day"),
     budgetUnitsPerDay: integer("budget_units_per_day"),
+    /**
+     * Caps on what its runs spend on model calls (migration 0108, lib/agent-model-spend.ts):
+     * tokens in + out, and millionths of a US dollar, per UTC day and month. NULL = no cap.
+     */
+    tokensPerDay: bigint("tokens_per_day", { mode: "number" }),
+    tokensPerMonth: bigint("tokens_per_month", { mode: "number" }),
+    spendMicroUsdPerDay: bigint("spend_micro_usd_per_day", { mode: "number" }),
+    spendMicroUsdPerMonth: bigint("spend_micro_usd_per_month", { mode: "number" }),
     capabilities: jsonb("capabilities").default([]),
     systemPrompt: text("system_prompt"),
     allowedTools: jsonb("allowed_tools").default([]),
@@ -770,6 +778,10 @@ export const agentQuotaUsage = pgTable(
     day: date("day").notNull(),
     writes: integer("writes").default(0).notNull(),
     units: integer("units").default(0).notNull(),
+    /** What its runs spent on model calls that day (migration 0108). Always in Postgres. */
+    modelTokens: bigint("model_tokens", { mode: "number" }).default(0).notNull(),
+    modelMicroUsd: bigint("model_micro_usd", { mode: "number" }).default(0).notNull(),
+    modelCalls: integer("model_calls").default(0).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [primaryKey({ columns: [t.agentId, t.day] })]
@@ -1279,6 +1291,8 @@ export const agentTraceSteps = pgTable(
     durationMs: integer("duration_ms"),
     tokensIn: integer("tokens_in"),
     tokensOut: integer("tokens_out"),
+    /** What this model call cost, in millionths of a US dollar. NULL = no price set for the model. */
+    costMicroUsd: bigint("cost_micro_usd", { mode: "number" }),
     errorMessage: text("error_message"),
     metadata: jsonb().default({}),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

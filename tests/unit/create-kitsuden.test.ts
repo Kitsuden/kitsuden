@@ -8,6 +8,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   readFileSync,
   rmSync,
   statSync,
@@ -18,6 +19,7 @@ import { join, resolve } from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
+import { main, shouldStart } from "../../packages/create-kitsuden/src/cli.mjs";
 import {
   composeForImages,
   INSTALL_MARKER,
@@ -32,7 +34,8 @@ import {
 const ROOT = resolve(__dirname, "../..");
 const PKG = join(ROOT, "packages/create-kitsuden");
 const BIN = join(PKG, "bin/create-kitsuden.mjs");
-const tmp = mkdtempSync(join(tmpdir(), "create-kitsuden-"));
+// The real path: on macOS the temporary folder is a link, and a child's cwd() answers the target.
+const tmp = realpathSync(mkdtempSync(join(tmpdir(), "create-kitsuden-")));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
 const PORTS = { api: 13000, admin: 13001, db: 15432, valkey: 16379 };
@@ -359,6 +362,9 @@ describe("app mode (the default)", () => {
     expect(env.get("DATABASE_URL")).toBe("lite");
     expect(env.get("PORT")).toBe("13010");
     expect(env.get("BETTER_AUTH_URL")).toBe("http://localhost:13010");
+    // The server serves the panel on its own origin: the first-run link and the trusted
+    // origins point there.
+    expect(env.get("ADMIN_URL")).toBe("http://localhost:13010");
     expect(env.get("BETTER_AUTH_SECRET")).toMatch(HEX64);
     expect(env.get("KITSUDEN_SECRETS_KEY")).toMatch(HEX64);
     expect(env.get("BETTER_AUTH_SECRET")).not.toBe(env.get("KITSUDEN_SECRETS_KEY"));
@@ -379,6 +385,121 @@ describe("app mode (the default)", () => {
     expect(r.stdout).toContain("bun run dev");
     expect(r.stdout).toContain("Bun is not installed");
     expect(existsSync(join(tmp, "bunless-app", "docker-compose.yml"))).toBe(false);
+  });
+
+  it("no longer sends you to migrate and createadmin first: dev migrates, the panel creates the administrator", async () => {
+    const r = await scaffold({ dir: join(tmp, "steps-app"), mode: "app", probe: false });
+    const commands = r.next.filter((step: string) => /^(cd|bun) /.test(step));
+    expect(commands.map((c: string) => c.split("#")[0]!.trim())).toEqual([
+      `cd ${r.dir}`,
+      "bun install",
+      "bun run dev",
+    ]);
+    // Still named, as what to use where there is no browser.
+    expect(r.next.join("\n")).toContain("bun run migrate");
+    expect(r.next.join("\n")).toContain("bun run createadmin");
+    const readme = readFileSync(join(r.dir, "README.md"), "utf8");
+    expect(readme).toContain("Its first screen creates your administrator");
+    expect(readme).toContain("bun run createadmin");
+  });
+});
+
+describe("starting the project after writing it (app mode)", () => {
+  /** Runs the command in-process, recording what it would start instead of starting it. */
+  async function create(args: string[], o: { tty: boolean; bun?: boolean; codes?: number[] }) {
+    const started: { command: string; args: string[]; cwd: string }[] = [];
+    const codes = [...(o.codes ?? [])];
+    let out = "";
+    let err = "";
+    const previous = process.cwd();
+    process.chdir(tmp);
+    try {
+      const code = await main(args, {
+        stdin: { isTTY: o.tty },
+        stdout: { write: (t: string) => ((out += t), true) },
+        stderr: { write: (t: string) => ((err += t), true) },
+        hasBun: () => o.bun ?? true,
+        run: (command: string, a: string[], cwd: string) => {
+          started.push({ command, args: a, cwd });
+          return codes.shift() ?? 0;
+        },
+      });
+      return { code, out, err, started };
+    } finally {
+      process.chdir(previous);
+    }
+  }
+
+  it("in a terminal: bun install, then bun run dev, in the new folder", async () => {
+    const r = await create(["start-app", "--mode=app", "--skip-checks"], { tty: true });
+    expect(r.code, r.err).toBe(0);
+    const cwd = join(tmp, "start-app");
+    expect(r.started).toEqual([
+      { command: "bun", args: ["install"], cwd },
+      { command: "bun", args: ["run", "dev"], cwd },
+    ]);
+    expect(existsSync(join(cwd, "package.json"))).toBe(true);
+    expect(r.out).not.toContain("Next:");
+  });
+
+  it("--yes starts nothing: it writes the files and prints the steps, as before", async () => {
+    const r = await create(["yes-app", "--yes", "--skip-checks"], { tty: true });
+    expect(r.code, r.err).toBe(0);
+    expect(r.started).toEqual([]);
+    expect(r.out).toContain("Next:");
+    expect(r.out).toContain("bun run dev");
+  });
+
+  it("--no-start starts nothing either", async () => {
+    const r = await create(["nostart-app", "--mode=app", "--skip-checks", "--no-start"], {
+      tty: true,
+    });
+    expect(r.code, r.err).toBe(0);
+    expect(r.started).toEqual([]);
+    expect(r.out).toContain("Next:");
+  });
+
+  it("nor does a run with no terminal (a script, CI), or one without Bun", async () => {
+    const piped = await create(["piped-app", "--mode=app", "--skip-checks"], { tty: false });
+    expect(piped.started).toEqual([]);
+    expect(piped.out).toContain("Next:");
+    const bunless = await create(["nobun-app", "--mode=app", "--skip-checks"], {
+      tty: true,
+      bun: false,
+    });
+    expect(bunless.started).toEqual([]);
+    expect(bunless.out).toContain("Bun is not installed");
+  });
+
+  it("the other modes are never started: they need Docker or a clone first", () => {
+    const yes = { interactive: true, noStart: false, bun: true };
+    expect(shouldStart({ ...yes, mode: "app" })).toBe(true);
+    expect(shouldStart({ ...yes, mode: "docker" })).toBe(false);
+    expect(shouldStart({ ...yes, mode: "local" })).toBe(false);
+  });
+
+  it("a failed bun install stops there and says how to go on", async () => {
+    const r = await create(["broken-app", "--mode=app", "--skip-checks"], {
+      tty: true,
+      codes: [7],
+    });
+    expect(r.code).toBe(1);
+    expect(r.started.map((s) => s.args.join(" "))).toEqual(["install"]);
+    expect(r.err).toContain("`bun install` failed (exit 7)");
+  });
+
+  it("the real command with --yes exits at once, with Bun installed or not", () => {
+    const started = Date.now();
+    const r = spawnSync(process.execPath, [BIN, "quick-app", "--yes", "--skip-checks"], {
+      cwd: tmp,
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(Date.now() - started).toBeLessThan(20_000);
+    expect(existsSync(join(tmp, "quick-app", "node_modules"))).toBe(false);
+    const help = spawnSync(process.execPath, [BIN, "--help"], { cwd: tmp, encoding: "utf8" });
+    expect(help.stdout).toContain("--no-start");
   });
 });
 

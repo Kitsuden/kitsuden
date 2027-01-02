@@ -70,6 +70,12 @@ restart generates a new one. With several replicas, each one prints and accepts 
 unless `KITSUDEN_SETUP_TOKEN` (32 characters or more) sets the one they all accept, and
 then it is not printed ([replicas.md](replicas.md)).
 
+With `ADMIN_URL` set, the log also carries a ready-made link,
+`<ADMIN_URL>/#setup-token=<token>`: it opens the panel's first screen with the token filled
+in. The token is in the fragment, which a browser never sends to a server. `install.sh` and
+`install.ps1` print that link and open it on a desktop; `kitsuden-server` (a project made with
+`npm create kitsuden`) serves the panel on its own address and defaults `ADMIN_URL` to it.
+
 ```bash
 docker compose -f docker-compose.yml logs kitsuden_api | grep -A4 "No administrator"   # the token
 curl -s http://127.0.0.1:3000/api/system/init-check     # {"initialized":false,"setupTokenRequired":true}

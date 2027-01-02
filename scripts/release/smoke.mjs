@@ -50,6 +50,8 @@ function run(cmd, args, cwd, opts = {}) {
  * check is asked for. Its own env: no DATABASE_URL of this shell can reach it.
  */
 let bootLog = "";
+/** Did `GET /` answer with the admin panel (HTML, with the panel's policy header)? */
+let panelServed = false;
 async function bootLite() {
   const port = await new Promise((done) => {
     const s = createServer().listen(0, "127.0.0.1", () => {
@@ -77,6 +79,13 @@ async function bootLite() {
         const llms = await fetch(`${base}/llms.txt`);
         if (llms.status !== 200) continue;
         const health = await (await fetch(`${base}/api/health`)).json();
+        // The published server ships the panel and serves it on the API's own origin.
+        const home = await fetch(`${base}/`, { headers: { accept: "text/html" } });
+        panelServed =
+          home.status === 200 &&
+          (home.headers.get("content-type") ?? "").startsWith("text/html") &&
+          Boolean(home.headers.get("content-security-policy")) &&
+          (await home.text()).includes("/_app/");
         return health?.checks?.database?.status === "ok";
       } catch {
         // not listening yet
@@ -287,6 +296,11 @@ check(
   sv.stderr + sv.stdout
 );
 check("the server answers /llms.txt and /api/health in lite mode", await bootLite(), bootLog);
+check(
+  "the server serves the admin panel on / (dist/panel is in the package)",
+  panelServed,
+  bootLog
+);
 
 if (!keep) rmSync(dir, { recursive: true, force: true });
 console.log(

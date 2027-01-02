@@ -9,18 +9,32 @@ runs on Bun, the way a Django project comes from `pip install` and `startproject
 | `django-admin startproject mysite` | `npm create kitsuden@latest my-app` |
 | `pip install django-allauth`       | `bunx kitsuden install wiki`        |
 | `INSTALLED_APPS`                   | `kitsuden.kons.json`                |
-| `python manage.py migrate`         | `bun run migrate`                   |
-| `python manage.py createsuperuser` | `bun run createadmin`               |
+| `python manage.py migrate`         | `bun run migrate` (`dev` does it)   |
+| `python manage.py createsuperuser` | the panel, or `bun run createadmin` |
 | `python manage.py runserver`       | `bun run dev`                       |
 | SQLite by default                  | lite mode: an embedded PostgreSQL   |
 
 You need [Bun](https://bun.sh) 1.3 or newer. `npm create` works with Node too; it warns you
 if Bun is missing.
 
-## 1. The project (10 s)
+## The short way: one command
 
 ```bash
 npm create kitsuden@latest my-app      # or: bun create kitsuden my-app
+```
+
+In a terminal, that is all of steps 1, 2, 3 and 5: it writes the project, runs `bun install`
+and `bun run dev`, and when the server answers the admin panel opens in your browser. Its first
+screen creates your administrator. Stop it with Ctrl+C; next time, `cd my-app && bun run dev`.
+
+The steps below are the same thing by hand: what each one does, and how to do it where there
+is no browser (a server, a script, CI). `npm create kitsuden@latest my-app -- --no-start`
+writes the project and stops there; so do `--yes` and a run with no terminal.
+
+## 1. The project (10 s)
+
+```bash
+npm create kitsuden@latest my-app -- --no-start
 cd my-app
 bun install
 ```
@@ -38,12 +52,18 @@ bun install
 bun run migrate
 ```
 
+`bun run dev` applies pending migrations every time it starts, so this step is only needed on
+its own before `createadmin`, or on a server.
+
 The data lives in `.kitsuden/data`: PostgreSQL 19 compiled to WebAssembly (PGlite 0.6.3), with
 `pgvector`, `pg_trgm` and `unaccent`, so full-text and vector search work as they do on a
 server. It is one process at a time: while `bun run dev` holds the folder, `migrate`,
 `createadmin` and `install` say so and stop, instead of writing what the server would not see.
 
 ## 3. The administrator (10 s)
+
+In the panel: `bun run dev` opens `http://localhost:3000/`, and while no administrator exists
+its first screen is the form that creates one. Or from the shell:
 
 ```bash
 bun run createadmin
@@ -70,7 +90,10 @@ bun run dev
 ```
 
 `kitsuden dev` applies whatever is pending, then serves `http://localhost:3000`; an edit to one of
-your own kons restarts it.
+your own kons restarts it. The admin panel is on the same address (`/` is the panel, `/api/` the
+API), and it is opened in your browser once the server answers, the first time only, not on
+each restart. `bun run dev -- --no-open` leaves the browser alone; so does a run with no
+terminal or with `CI` set.
 
 ```bash
 curl http://localhost:3000/api/health
@@ -97,9 +120,11 @@ or from the panel (below). Settings for Claude Code, Codex and Antigravity:
   `.env`, remove `KITSUDEN_LITE`, and run `bun run migrate`. Lite mode has one superuser
   account, so row-level security is not enforced there: it is for your machine, not for real
   users. On PostgreSQL, give the API an application role ([variables](install/variables.md)).
-- **The admin panel.** It is a separate app: the Docker install serves it
+- **The admin panel.** `@kitsuden/server` ships it and serves it on the API's own address, so
+  an app project has it at `http://localhost:3000/`. `kitsuden-server start --no-panel` serves
+  the API only. The Docker install serves it from its own container
   (`npm create kitsuden@latest my-server -- --mode docker`), and a checkout runs it with
-  `pnpm dev:admin`. An app project has none yet.
+  `pnpm dev:admin`.
 - **Production.** The Docker images, with Caddy, backups and TLS:
   [server install](install/server.md).
 - **Your own model.** [Your first model in five minutes](first-model.md).
