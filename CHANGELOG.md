@@ -376,6 +376,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Covers uploaded from the panel show on a site with its own domain.** `GET /api/media/preset/:id/:preset`
+  answered with `Cross-Origin-Resource-Policy: same-origin`, so the browser downloaded the image and refused
+  to paint it. That route now answers `cross-origin` when what it serves is an image; the rest of the API
+  stays `same-origin`. A browser that cached the old header keeps it until the address changes.
 - **A kon installed from the panel can import the kons it depends on.** It was installed and stayed
   off: "Cannot find package". The server links the installed kons to each other by package name.
 - **A kon installed from the panel starts at once after browsing the catalog.** On a server that had not
