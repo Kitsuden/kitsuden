@@ -122,7 +122,9 @@ A template is `templates/<id>/`: `template.json` (grimoire, main page, the sampl
 pages and API reads to check, shared parts to `include`), `seed.sql`, and `site/` (files laid over
 the starter; `src/lib/extra-nav.ts` adds the header link). `templates/_wiki/` is the wiki renderer
 gaming and worlds share: Markdown with `[[links]]`, raw HTML escaped. The kons come
-from the grimoire's own `grimoire.json`. The old dataset templates (`blog`, `saas`, `ecommerce`)
+from the grimoire's own `grimoire.json`. A kon may ship pages of its own in `kons/<id>/site/`:
+`setup` lays them over the project's `site/` and keeps every file the project already has, so
+what only one kon needs stays in that kon. The old dataset templates (`blog`, `saas`, `ecommerce`)
 are gone.
 
 ## `kitsuden kon add|remove|list`

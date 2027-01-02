@@ -27,7 +27,10 @@
         "leader of",
         "href=\"/world/queen-ysolde\"",
         "20 Highsun, 60 CA",
-        "Ysolde is crowned"
+        "Ysolde is crowned",
+        "Parents",
+        "class=\"lore-graph\"",
+        "Around Queen Ysolde"
       ]
     },
     {
@@ -47,7 +50,8 @@
         "Crowned Age",
         "4 Frostfall, 287 AT – 12 Deepwinter, 287 AT",
         "led the evacuation",
-        "href=\"/world/entities/the-great-flood\""
+        "href=\"/world/entities/the-great-flood\"",
+        "era-band"
       ]
     }
   ],
