@@ -10,8 +10,9 @@
  *
  * `--template <grimoire>` (commerce, …) makes a project that ends in something to
  * open: the grimoire's kons on, a little sample content and a website (site/) with
- * the grimoire's page. `scripts/kitsuden.mjs` in the project runs it against a
- * Kitsuden checkout (see src/utils/templates.ts and templates/_project/).
+ * the grimoire's page. The template and its grimoire are read from the kons repository.
+ * `scripts/kitsuden.mjs` in the project runs it against a Kitsuden checkout (see
+ * src/utils/templates.ts and templates/_project/).
  *
  * Nothing here pulls a Kitsuden image or names a package that is not published:
  * see docs/install/ for running the API itself. `kitsuden new` creates a website.
@@ -29,14 +30,13 @@ import ora, { type Ora } from "ora";
 
 import {
   findCheckout,
-  findGrimoireTemplate,
   grimoireFile,
   grimoireKons,
   type GrimoireTemplate,
-  konsFolder,
+  grimoireTemplate,
   konsSource,
-  listGrimoireTemplates,
   overlaySite,
+  projectKonsFolder,
 } from "../utils/templates.js";
 
 import { createProject as createSite } from "./new.js";
@@ -92,11 +92,6 @@ const DEFAULT_TEMPLATE: TemplateConfig = {
   description: "Infrastructure and settings, no grimoire",
   kons: [],
 };
-
-/** The names --template takes, for help and errors. */
-export function templateNames(): string[] {
-  return ["default", ...listGrimoireTemplates().map((t) => t.id)];
-}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // OPTIONS INTERFACE
@@ -187,8 +182,8 @@ export async function initCommand(name: string | undefined, options: InitOptions
 }
 
 /**
- * `default` or a grimoire template. Exits with the list of templates for an unknown
- * name (blog, saas and ecommerce were dataset templates and are gone).
+ * `default` or a grimoire template of the kons repository. Exits with the list of templates
+ * for an unknown name (blog, saas and ecommerce were dataset templates and are gone).
  */
 function resolveTemplate(
   name: string,
@@ -198,17 +193,8 @@ function resolveTemplate(
 ): TemplateConfig {
   if (name === "default") return DEFAULT_TEMPLATE;
 
-  const template = findGrimoireTemplate(name);
-  if (!template) {
-    console.error(
-      chalk.red(`Unknown template "${name}". Available: ${templateNames().join(", ")}.`)
-    );
-    process.exit(1);
-  }
   if (mode === "lite") {
-    console.error(
-      chalk.red(`--template ${template.id} needs --mode developer (lite cannot migrate).`)
-    );
+    console.error(chalk.red(`--template ${name} needs --mode developer (lite cannot migrate).`));
     process.exit(1);
   }
 
@@ -216,7 +202,7 @@ function resolveTemplate(
   if (!checkout) {
     console.error(
       chalk.red(
-        `--template ${template.id} runs the API from a Kitsuden checkout and none was found` +
+        `--template ${name} runs the API from a Kitsuden checkout and none was found` +
           (options.kitsuden ? ` at ${options.kitsuden}` : "") +
           ".\n  git clone https://github.com/Kitsuden/kitsuden.git, then pass --kitsuden <that folder>."
       )
@@ -224,11 +210,12 @@ function resolveTemplate(
     process.exit(1);
   }
 
-  // The grimoire lives with the kons, not in the checkout: it is read from the repository
-  // the kons will come from (cloned into the project when that is a URL).
+  // The template and its grimoire live with the kons, not in the checkout: they are read from
+  // the repository the kons will come from (cloned into the project when that is a URL).
   const konsFrom = konsSource(checkout, options.konsFrom);
   try {
-    const konsDir = konsFolder(konsFrom, projectPath);
+    const konsDir = projectKonsFolder(konsFrom, projectPath);
+    const template = grimoireTemplate(name, konsDir);
     return {
       name: template.name,
       description: template.description,

@@ -68,10 +68,13 @@ Next steps
 | `--quickstart`       | Ask no questions, use the defaults and run `pnpm install`.                                               |
 | `-y`, `--yes`        | Ask no questions and use the options or the defaults.                                                    |
 | `--from <dir>`       | Copy this starter folder instead of the default one.                                                     |
-| `--grimoire <id>`    | Lay a grimoire template's pages over the starter (`commerce`: `/store`). The API needs its kons on.      |
+| `--grimoire <id>`    | Lay a grimoire template's pages over the starter. The API needs its kons on.                             |
+| `--kons-from <src>`  | With `--grimoire`: the kons repository (folder or git URL) the template comes from.                      |
 | `--api`              | Print how to get a Kitsuden API running. Works with or without a name.                                   |
 
 In a terminal, `new` asks for the API URL unless you passed `--api-url`, `--yes` or `--quickstart`. Without a terminal (CI, pipes) it never asks a question. It refuses to write into a folder that already has files in it.
+
+`--grimoire` reads the template from `templates/<id>/` of the kons repository: `--kons-from`, else `KITSUDEN_KONS_SOURCE`, else `../kitsuden-kons` next to the checkout, else the official repository. A URL is cloned into a temporary folder and deleted afterwards.
 
 The command looks for the starter in this order: the `--from` folder, then the copy inside the CLI package (`templates/starter-basic`, which `prepack` adds when the package is packed), then the monorepo's `packages/starters/kitsuden-starter-basic`.
 
@@ -90,13 +93,10 @@ The command looks for the starter in this order: the `--from` folder, then the c
 A project that ends in something to open: the grimoire's kons on, a little sample content, and a
 website (`site/`) with the grimoire's pages.
 
-| Template      | Grimoire               | Sample content                                                                        | Pages                                                                                      |
-| ------------- | ---------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `default`     | none                   | none                                                                                  | none (infrastructure and settings only)                                                    |
-| `commerce`    | `grimoire-commerce`    | three products                                                                        | `/store`, `/store/<product>`                                                               |
-| `gaming`      | `grimoire-gaming`      | two games, a three-page wiki for one                                                  | `/games`, `/games/<game>`, its wiki                                                        |
-| `tournaments` | `grimoire-tournaments` | a four-player bracket with one result in                                              | `/tournaments`, each with its bracket                                                      |
-| `worlds`      | `grimoire-worlds`      | a three-page world wiki, a map with three markers, eight lore entities and a timeline | `/world` (wiki, map, lore), `/world/<page>`, `/world/entities/<entity>`, `/world/timeline` |
+The CLI ships one template, `default`: infrastructure and settings only, no grimoire. The others are
+in the kons repository, next to the grimoires and the kons they are written for:
+[`templates/`](https://github.com/Kitsuden/kitsuden-kons/tree/main/templates) lists them, with the
+sample content and the pages of each. An unknown name prints the ones the repository has.
 
 ```bash
 kitsuden init my-store --template commerce --kitsuden ../kitsuden
@@ -108,9 +108,10 @@ node scripts/kitsuden.mjs site       # another terminal: http://localhost:4321/s
 node scripts/kitsuden.mjs doctor
 ```
 
-The grimoire is not in the checkout: it lives with its kons, in `grimoires/<id>/` of the kons
-repository. `init` reads it from there (cloning the repository into `.kitsuden/kons` when it is
-given as a URL) and writes `KITSUDEN_GRIMOIRES_DIR` into the project's `.env`.
+Neither the template nor the grimoire is in the checkout: they live with the kons, in
+`templates/<id>/` and `grimoires/<id>/` of the kons repository. `init` reads them from there (cloning
+the repository into `.kitsuden/kons` when it is given as a URL) and writes `KITSUDEN_GRIMOIRES_DIR`
+into the project's `.env`.
 
 The API runs from a Kitsuden checkout (`--kitsuden`, or found from the current folder) with the
 **project's** `.env` only (`bun --env-file`). The kons are loaded from their own folder through
@@ -118,10 +119,10 @@ The API runs from a Kitsuden checkout (`--kitsuden`, or found from the current f
 kitsuden-kons folder or a git URL), else `KITSUDEN_KONS_SOURCE`, else `../kitsuden-kons` next to the
 checkout, else the official repository, which setup clones into `.kitsuden/kons`.
 
-A template is `templates/<id>/`: `template.json` (grimoire, main page, the sample text on it, other
-pages and API reads to check, shared parts to `include`), `seed.sql`, and `site/` (files laid over
-the starter; `src/lib/extra-nav.ts` adds the header link). `templates/_wiki/` is the wiki renderer
-gaming and worlds share: Markdown with `[[links]]`, raw HTML escaped. The kons come
+A template is `templates/<id>/` of that repository: `template.json` (grimoire, main page, the sample
+text on it, other pages and API reads to check, shared parts to `include`), `seed.sql`, and `site/`
+(files laid over the starter; `src/lib/extra-nav.ts` adds the header link). A `templates/_<name>/`
+folder is a part that several templates share. The kons come
 from the grimoire's own `grimoire.json`. A kon may ship pages of its own in `kons/<id>/site/`:
 `setup` lays them over the project's `site/` and keeps every file the project already has, so
 what only one kon needs stays in that kon. The old dataset templates (`blog`, `saas`, `ecommerce`)
@@ -362,8 +363,8 @@ pnpm --filter @kitsuden/cli test
 - `tests/kon.test.mjs` runs `kon add|list|remove` with the built CLI on a fake project and a fake kons repository in a temporary folder: copy without `node_modules`, kon dependencies (manifest and peers), the migration runner called with `--kon <id>`, SDK refusal, local-change protection, `--link`, `--enable`, and `remove` refusing a kon another one depends on.
 - `tests/kon-eval.test.mjs` covers the case format, how a case is run and graded, and the environment given to the disposable instance. It starts no server.
 - `tests/make-kon.test.mjs` generates a standalone kons repository in a temporary folder with `make kon` (one kon without options, one with `--fields` covering every type) and the other generators, links it to this checkout (`link-core`, `pnpm install --offline`), and runs there the generated route tests, `tsc --noEmit` on each kon and `kon-sync --check`. It also checks the `--fields` errors (nothing is written) and plans a kon inside a project. The real repository is not modified. It is not in `pnpm test`: run it with `node --test tests/make-kon.test.mjs` or `pnpm test:all`.
-- `tests/init-templates.test.mjs` runs `init --template` for each template, `init` with the removed template names, and `new --grimoire commerce` in a temporary folder, without a database: the files each one writes and the names it refuses.
-- `tests/templates.e2e.test.mjs` runs every template end to end: `init`, then `setup` on a database of its own on the test Postgres, the API reads in `template.json`, `pnpm build` of the site, its pages with the sample text, and `doctor` with no failure. It drops each database and role at the end; `KITSUDEN_E2E_TEMPLATES=commerce,worlds` runs only those. It is skipped unless `KITSUDEN_E2E_ADMIN_URL` gives the test server's superuser URL (port 5434; it refuses 5432 and any name without `test` or with `prod`); `KITSUDEN_KONS_SOURCE` says where the kons are.
+- `tests/init-templates.test.mjs` runs `init --template` and `new --grimoire` in a temporary folder against a stand-in kons repository, without a database: the files each one writes and the names and sources it refuses.
+- `tests/templates.e2e.test.mjs` runs every template of the kons repository end to end: `init`, then `setup` on a database of its own on the test Postgres, the API reads in `template.json`, `pnpm build` of the site, its pages with the sample text, and `doctor` with no failure. It drops each database and role at the end; `KITSUDEN_E2E_TEMPLATES=commerce,worlds` runs only those. It is skipped unless `KITSUDEN_E2E_ADMIN_URL` gives the test server's superuser URL (port 5434; it refuses 5432 and any name without `test` or with `prod`); `KITSUDEN_KONS_SOURCE` says where the kons repository is (a folder; default `../kitsuden-kons`).
 
 ## License
 

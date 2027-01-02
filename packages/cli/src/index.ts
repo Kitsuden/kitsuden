@@ -71,13 +71,13 @@ program
   .argument("[name]", "Project name")
   .option(
     "-t, --template <type>",
-    "Template: default, or a grimoire (commerce, gaming, tournaments, worlds) with its kons, sample content and site",
+    "Template: default, or one of the kons repository's templates/ (a grimoire with its kons, sample content and site)",
     "default"
   )
   .option("--kitsuden <dir>", "A grimoire template's Kitsuden checkout (default: found from here)")
   .option(
     "--kons-from <dir|url>",
-    "Where its kons come from (default: KITSUDEN_KONS_SOURCE, ../kitsuden-kons or the official repo)"
+    "Where the template and its kons come from (default: KITSUDEN_KONS_SOURCE, ../kitsuden-kons or the official repo)"
   )
   .option(
     "-m, --mode <mode>",
@@ -158,7 +158,11 @@ program
   .option("--from <dir>", "Copy this starter folder instead of the bundled one")
   .option(
     "--grimoire <id>",
-    "Add a grimoire's pages to the site (commerce, gaming, tournaments, worlds)"
+    "Add a grimoire's pages to the site, from the kons repository's templates/"
+  )
+  .option(
+    "--kons-from <dir|url>",
+    "With --grimoire: where the template comes from (default: KITSUDEN_KONS_SOURCE, ../kitsuden-kons or the official repo)"
   )
   .option("--install", "Run pnpm install in the new project")
   .option("--quickstart", "No questions, default values, and pnpm install")

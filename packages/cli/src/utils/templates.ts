@@ -2,20 +2,21 @@
  * Grimoire templates: `kitsuden init --template <id>` and `kitsuden new --grimoire <id>`
  * ============================================================================
  *
- * One template per grimoire, in `templates/<id>/` of the CLI package:
+ * One template per grimoire, in `templates/<id>/` of the kons repository:
  *
  *   template.json   which grimoire, the site page that shows it, the sample text on that page
  *   seed.sql        a little sample content, applied after the kons' migrations
  *   site/           files laid over the starter (kitsuden-starter-basic): the grimoire's pages
  *
  * The kons themselves come from the grimoire's own grimoire.json, so a template never
- * drifts from it. A grimoire is not part of the core: it lives with the kons it names, in
- * `grimoires/<grimoire>/` of the kons repository.
+ * drifts from it. Neither is part of the core: both live with the kons they name, in
+ * `templates/` and `grimoires/` of the kons repository, and are read from there.
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { cp } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { cliRoot } from "./copy-starter.js";
@@ -41,12 +42,14 @@ export interface GrimoireTemplate {
 
 const ID = /^[a-z][a-z0-9-]*$/;
 
-export function templatesDir(): string {
-  return join(cliRoot(), "templates");
+/** The templates of a folder of the kons repository. */
+export function templatesDir(konsDir: string): string {
+  return join(konsDir, "templates");
 }
 
-/** Every grimoire template the CLI ships, by id. */
-export function listGrimoireTemplates(root = templatesDir()): GrimoireTemplate[] {
+/** Every grimoire template in a folder of the kons repository, by id. */
+export function listGrimoireTemplates(konsDir: string): GrimoireTemplate[] {
+  const root = templatesDir(konsDir);
   if (!existsSync(root)) return [];
   const out: GrimoireTemplate[] = [];
   for (const entry of readdirSync(root, { withFileTypes: true })) {
@@ -72,10 +75,22 @@ export function listGrimoireTemplates(root = templatesDir()): GrimoireTemplate[]
   return out.sort((a, b) => a.id.localeCompare(b.id));
 }
 
-/** `commerce` or `grimoire-commerce`; `null` when there is no such template. */
-export function findGrimoireTemplate(name: string, root?: string): GrimoireTemplate | null {
+/** `commerce` or `grimoire-commerce`; an error naming the ones there are when it is neither. */
+export function grimoireTemplate(name: string, konsDir: string): GrimoireTemplate {
+  const templates = listGrimoireTemplates(konsDir);
+  if (templates.length === 0) {
+    throw new Error(
+      `There are no templates in ${templatesDir(konsDir)}. Templates live in the kons ` +
+        "repository (they left the core): update that checkout, or pass --kons-from."
+    );
+  }
   const id = name.replace(/^grimoire-/, "");
-  return listGrimoireTemplates(root).find((t) => t.id === id) ?? null;
+  const found = templates.find((t) => t.id === id);
+  if (!found) {
+    const names = templates.map((t) => t.id).join(", ");
+    throw new Error(`There is no template for "${name}". Available: ${names}.`);
+  }
+  return found;
 }
 
 /** Lays the shared parts it includes, then the template's own site/, over the starter. */
@@ -121,15 +136,17 @@ export function findCheckout(explicit?: string): string | null {
 export const KONS_REPOSITORY = "https://github.com/Kitsuden/kitsuden-kons.git";
 
 /**
- * Where the grimoire's kons come from: --kons-from, KITSUDEN_KONS_SOURCE, a
- * kitsuden-kons folder next to the checkout, or the official repository (cloned
- * into the project by its setup). The same order as `kitsuden kon add`.
+ * Where the template, its grimoire and its kons come from: --kons-from,
+ * KITSUDEN_KONS_SOURCE, a kitsuden-kons folder next to the checkout (when there is one),
+ * or the official repository. The same order as `kitsuden kon add`.
  */
-export function konsSource(checkout: string, explicit?: string): string {
+export function konsSource(checkout: string | null, explicit?: string): string {
   const given = explicit || process.env.KITSUDEN_KONS_SOURCE;
   if (given) return existsSync(given) ? resolve(given) : given;
-  const sibling = resolve(checkout, "..", "kitsuden-kons");
-  if (existsSync(join(sibling, "kons"))) return sibling;
+  if (checkout) {
+    const sibling = resolve(checkout, "..", "kitsuden-kons");
+    if (existsSync(join(sibling, "kons"))) return sibling;
+  }
   return KONS_REPOSITORY;
 }
 
@@ -137,16 +154,13 @@ const GIT_URL = /^(https:\/\/|git@)[A-Za-z0-9._\/:@-]+$/;
 
 /**
  * The kons repository as a folder: `source` itself when it is one, otherwise a shallow
- * clone of it in `<project>/.kitsuden/kons`, where the project's own `setup` looks for it.
- * The grimoire is read from there, so a project is never made for a grimoire that is not
- * in the repository its kons will come from.
+ * clone of it in `dest`.
  */
-export function konsFolder(source: string, projectPath: string): string {
+function konsFolder(source: string, dest: string): string {
   if (existsSync(join(source, "kons"))) return resolve(source);
   if (!GIT_URL.test(source)) {
     throw new Error(`${source} is neither a folder with kons/ nor a git URL`);
   }
-  const dest = join(projectPath, ".kitsuden", "kons");
   mkdirSync(dirname(dest), { recursive: true });
   console.log(`→ git clone ${source}`);
   const r = spawnSync("git", ["clone", "--depth", "1", source, dest], {
@@ -155,6 +169,33 @@ export function konsFolder(source: string, projectPath: string): string {
   });
   if (r.status !== 0) throw new Error(`git clone ${source} failed`);
   return dest;
+}
+
+/**
+ * The kons repository for a project: a URL is cloned into `<project>/.kitsuden/kons`, where
+ * the project's own `setup` looks for it. The template and the grimoire are read from there,
+ * so a project is never made for one that is not in the repository its kons will come from.
+ */
+export function projectKonsFolder(source: string, projectPath: string): string {
+  return konsFolder(source, join(projectPath, ".kitsuden", "kons"));
+}
+
+/**
+ * The kons repository for the time `use` takes: a URL is cloned into a temporary folder,
+ * which is deleted afterwards. For a website, which needs a template's pages and no kons.
+ */
+export async function withKonsFolder<T>(
+  source: string,
+  use: (konsDir: string) => Promise<T>
+): Promise<T> {
+  if (existsSync(join(source, "kons"))) return use(resolve(source));
+  const tmp = mkdtempSync(join(tmpdir(), "kitsuden-kons-"));
+  try {
+    return await use(konsFolder(source, join(tmp, "kons")));
+  } finally {
+    // Windows may hold a file of the clone for a moment after git exits.
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
 }
 
 /** The grimoire's manifest in a folder of the kons repository. */
