@@ -104,6 +104,7 @@ program
   .option("-h, --host <host>", "Host to bind to (default: HOST, else localhost)")
   .option("--no-watch", "Do not restart on file changes (a project with @kitsuden/server)")
   .option("--api-only", "Checkout: start only the API server")
+  .option("--no-open", "Do not open the admin panel in the browser once the server answers")
   .option("--admin-only", "Checkout: start only the Admin UI")
   .action(devCommand);
 

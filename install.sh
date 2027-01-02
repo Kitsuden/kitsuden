@@ -5,6 +5,7 @@
 #   ./install.sh             create .env, build, start and print the URLs
 #   ./install.sh --dry-run   only create .env and say what it would use
 #   ./install.sh --rebuild   build again (after updating the code)
+#   ./install.sh --no-open   do not open the panel in the browser at the end
 #
 # For a server with a domain and TLS: scripts/deploy.sh (docs/install/server.md).
 #
@@ -20,11 +21,13 @@ cd "$(dirname "$0")"
 MARKER="# Created by install.sh"
 DRY_RUN=false
 REBUILD=false
+OPEN=true
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=true ;;
     --rebuild) REBUILD=true ;;
-    -h | --help) sed -n '3,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --no-open) OPEN=false ;;
+    -h | --help) sed -n '3,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $arg (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -43,6 +46,24 @@ command -v curl >/dev/null 2>&1 || die "curl is not installed, and this script n
 [ -f docker-compose.override.yml ] && die "this folder has a docker-compose.override.yml, so it is a custom deployment. Use your own deploy process."
 
 compose() { docker compose -f docker-compose.yml "$@"; }
+# The program that opens a URL in the desktop's browser, or nothing. Only where a person
+# would see it: not with --no-open, not in CI, not over SSH (the browser would be the
+# server's, if it has one), and on Linux only with a display.
+browser_opener() {
+  $OPEN || return 0
+  [ -z "${CI:-}" ] || return 0
+  [ -z "${SSH_CONNECTION:-}${SSH_CLIENT:-}${SSH_TTY:-}" ] || return 0
+  case "$(uname -s)" in
+    Darwin) command -v open >/dev/null 2>&1 && echo open ;;
+    MINGW* | MSYS* | CYGWIN*) command -v rundll32.exe >/dev/null 2>&1 && echo rundll32.exe ;;
+    *)
+      [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || return 0
+      command -v xdg-open >/dev/null 2>&1 && echo xdg-open
+      ;;
+  esac
+  return 0
+}
+
 secret() { od -An -tx1 -N32 /dev/urandom | tr -d ' \n'; }
 env_value() { sed -n "s/^$1=//p" .env | tr -d '\r' | tail -n 1; }
 
@@ -138,6 +159,13 @@ ADMIN_PORT=$(env_value ADMIN_PORT)
 
 if $DRY_RUN; then
   echo "Dry run: would start '$INSTANCE' with the API on port $API_PORT and the panel on port $ADMIN_PORT."
+  echo "Then it would print the link that opens the panel's first screen with the setup token filled in:"
+  echo "  http://localhost:$ADMIN_PORT/#setup-token=<token from the API log>"
+  if [ -n "$(browser_opener)" ]; then
+    echo "and open it in your browser (--no-open skips that)."
+  else
+    echo "and leave opening it to you (no desktop browser here, or --no-open)."
+  fi
   exit 0
 fi
 
@@ -192,10 +220,25 @@ $ready || die "it did not become ready in 3 minutes. See: docker compose -f dock
 # The API prints the token in its log, and only there. The last one is the valid one:
 # each restart makes a new one.
 TOKEN_NOTE="Your administrator already exists: sign in."
+# What the browser opens: the panel, or the panel with the token in the fragment. A fragment
+# is never sent to a server, so the token reaches no access log; the panel reads it, fills in
+# the form and removes it from the address bar.
+PANEL_LINK="http://localhost:$ADMIN_PORT"
 if curl -fsS -m 3 "http://127.0.0.1:$API_PORT/api/system/init-check" 2>/dev/null | grep -q '"initialized":false'; then
   TOKEN=$(compose logs --no-log-prefix kitsuden_api 2>/dev/null |
     sed -n '/one-time setup token in the panel/{n;n;p;}' | tr -d ' \r' | tail -n 1)
-  TOKEN_NOTE="It asks for this one-time setup token, which only the API log has:
+  LINK_NOTE=""
+  # Only a token that looks like one (base64url) goes into a URL.
+  case "$TOKEN" in
+    "" | *[!A-Za-z0-9_-]*) ;;
+    *)
+      PANEL_LINK="http://localhost:$ADMIN_PORT/#setup-token=$TOKEN"
+      LINK_NOTE="This link opens that form with the one-time setup token filled in:
+       $PANEL_LINK
+     "
+      ;;
+  esac
+  TOKEN_NOTE="${LINK_NOTE}It asks for this one-time setup token, which only the API log has:
        ${TOKEN:-(not found: use the command below)}
      A restart of the API replaces it. To read it again:
        docker compose -f docker-compose.yml logs kitsuden_api | grep -A4 \"No administrator\""
@@ -223,3 +266,15 @@ Kitsuden is running.
   Delete everything, data included:
            docker compose -f docker-compose.yml down -v
 EOF
+
+OPENER=$(browser_opener)
+if [ -n "$OPENER" ]; then
+  # In the background and silent: a browser that does not start must not fail an install
+  # that worked. The link is printed above either way.
+  case "$OPENER" in
+    rundll32.exe) (rundll32.exe url.dll,FileProtocolHandler "$PANEL_LINK" >/dev/null 2>&1 &) || true ;;
+    *) ("$OPENER" "$PANEL_LINK" >/dev/null 2>&1 &) || true ;;
+  esac
+  echo
+  echo "Opening the panel in your browser (--no-open skips this)."
+fi

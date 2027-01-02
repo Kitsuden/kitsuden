@@ -208,6 +208,18 @@ describe.each(["install.sh", "install.ps1"])("%s", (file) => {
     expect(script).toContain("No administrator");
   });
 
+  it("prints the ready-made setup link and opens it, unless told not to", () => {
+    // The token goes in the fragment, which a browser never sends to a server.
+    expect(script).toContain("/#setup-token=$");
+    expect(script).toMatch(file === "install.sh" ? /--no-open\) OPEN=false/ : /\[switch\]\$NoOpen/);
+    // Never where nobody would see a browser.
+    expect(script).toContain("SSH_CONNECTION");
+    expect(script).toMatch(file === "install.sh" ? /\$\{CI:-\}/ : /\$env:CI/);
+    expect(script).toMatch(file === "install.sh" ? /xdg-open/ : /Start-Process \$PanelLink/);
+    // Only a token that looks like one is put in a URL.
+    expect(script).toContain("A-Za-z0-9_-");
+  });
+
   it("is in English and ASCII: Windows PowerShell reads it in the system code page", () => {
     expect([...script].filter((c) => c.charCodeAt(0) > 126)).toEqual([]);
   });
@@ -258,7 +270,7 @@ echo "fake docker: refused: $*" >&2
 exit 99
 `;
 
-  function dryRun(extraEnv: Record<string, string> = {}) {
+  function dryRun(extraEnv: Record<string, string> = {}, args: string[] = []) {
     const dir = mkdtempSync(join(tmpdir(), "kitsuden-install-"));
     try {
       const bin = join(dir, "bin");
@@ -268,7 +280,7 @@ exit 99
       copyFileSync(join(root, "install.sh"), join(dir, "install.sh"));
       copyFileSync(join(root, ".env.production.example"), join(dir, ".env.production.example"));
       const { DATABASE_URL: _unused, ...env } = process.env;
-      const r = spawnSync("bash", ["./install.sh", "--dry-run"], {
+      const r = spawnSync("bash", ["./install.sh", "--dry-run", ...args], {
         cwd: dir,
         encoding: "utf8",
         env: { ...env, PATH: `${bin}${delimiter}${process.env.PATH}`, ...extraEnv },
@@ -302,6 +314,34 @@ exit 99
       }
       expect(envFile).toMatch(/^KITSUDEN_SIGNUP=closed$/m);
       expect(envFile.includes("\r")).toBe(false);
+    }
+  );
+
+  it(
+    "says which link it will print, and accepts --no-open",
+    { timeout: DRY_RUN_TIMEOUT_MS },
+    () => {
+      const plain = dryRun({ CI: "" });
+      expect(plain.status).toBe(0);
+      const port = plain.envFile.match(/^ADMIN_PORT=(\d+)$/m)?.[1];
+      expect(port).toBeDefined();
+      expect(plain.stdout).toContain(
+        `http://localhost:${port}/#setup-token=<token from the API log>`
+      );
+      expect([...plain.stdout].filter((c) => c.charCodeAt(0) > 126)).toEqual([]);
+
+      const quiet = dryRun({ CI: "" }, ["--no-open"]);
+      expect(quiet.stderr).toBe("");
+      expect(quiet.status).toBe(0);
+      expect(quiet.stdout).toContain("/#setup-token=<token from the API log>");
+      expect(quiet.stdout).toContain("leave opening it to you");
+      expect(quiet.stdout).not.toContain("and open it in your browser");
+
+      // CI and SSH sessions have nobody in front of a browser.
+      expect(dryRun({ CI: "true" }).stdout).toContain("leave opening it to you");
+      expect(dryRun({ CI: "", SSH_CONNECTION: "10.0.0.1 1 10.0.0.2 22" }).stdout).toContain(
+        "leave opening it to you"
+      );
     }
   );
 

@@ -204,6 +204,11 @@ or in a project that installed `@kitsuden/server`.
 ```bash
 kitsuden createadmin
 kitsuden createadmin --name "Ada" --email ada@example.com
+When the installed `@kitsuden/server` ships the admin panel, the panel is on the same address
+as the API, and `kitsuden dev` opens it in your browser once the server answers (`GET /live`):
+its first screen creates the first administrator. It opens once per run, not on each restart,
+and only at a terminal with `CI` unset; `--no-open` turns it off.
+
 KITSUDEN_ADMIN_PASSWORD=… kitsuden createadmin --no-input --name "Ada" --email ada@example.com
 ```
 
