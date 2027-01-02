@@ -2,7 +2,7 @@
  * Reading a grimoire's manifest — with the legacy fallback BOUNDED
  * ============================================================================
  *
- * In `packages/grimoires/<id>/` TWO manifests coexist that are NOT the same:
+ * In a grimoire's folder TWO manifests coexist that are NOT the same:
  *
  *   grimoire.json → the grimoire.  type: "grimoire", id: "grimoire-corporate",
  *                                 kons, optional_kons, konConfig, seed

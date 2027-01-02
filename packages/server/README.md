@@ -30,8 +30,9 @@ or `packages/kons/<id>`, kons installed from npm in `node_modules`, and lite mod
 `.kitsuden/data`.
 
 The **server** is this package. It ships the API as TypeScript sources, which Bun
-runs as they are, together with the core modules (datasets, media, blocks), the SQL
-migrations and the grimoires.
+runs as they are, together with the core modules (datasets, media, blocks) and the SQL
+migrations. Grimoires are not part of it: they live in the kons repository, and the server
+reads them from `KITSUDEN_GRIMOIRES_DIR` or from the project's `packages/grimoires`.
 
 ## Kons
 

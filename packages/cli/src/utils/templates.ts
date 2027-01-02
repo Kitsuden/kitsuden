@@ -8,11 +8,13 @@
  *   seed.sql        a little sample content, applied after the kons' migrations
  *   site/           files laid over the starter (kitsuden-starter-basic): the grimoire's pages
  *
- * The kons themselves come from the grimoire's own grimoire.json in the checkout
- * (`packages/grimoires/<grimoire>/grimoire.json`), so a template never drifts from it.
+ * The kons themselves come from the grimoire's own grimoire.json, so a template never
+ * drifts from it. A grimoire is not part of the core: it lives with the kons it names, in
+ * `grimoires/<grimoire>/` of the kons repository.
  */
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { cp } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
@@ -21,7 +23,7 @@ import { cliRoot } from "./copy-starter.js";
 export interface GrimoireTemplate {
   /** Short name given to --template / --grimoire: `commerce`. */
   id: string;
-  /** Folder in packages/grimoires: `grimoire-commerce`. */
+  /** The grimoire's id, its folder in the kons repository: `grimoire-commerce`. */
   grimoire: string;
   name: string;
   description: string;
@@ -87,11 +89,11 @@ export async function overlaySite(template: GrimoireTemplate, siteDir: string): 
   }
 }
 
-/** A Kitsuden checkout: the folder with apps/api and packages/grimoires. */
+/** A Kitsuden checkout: the folder with apps/api and packages/core. */
 export function isCheckout(dir: string): boolean {
   return (
     existsSync(join(dir, "apps", "api", "src", "index.ts")) &&
-    existsSync(join(dir, "packages", "grimoires"))
+    existsSync(join(dir, "packages", "core"))
   );
 }
 
@@ -131,10 +133,44 @@ export function konsSource(checkout: string, explicit?: string): string {
   return KONS_REPOSITORY;
 }
 
-/** The kons the grimoire turns on, from its grimoire.json in the checkout. */
-export function grimoireKons(checkout: string, grimoire: string): string[] {
-  const file = join(checkout, "packages", "grimoires", grimoire, "grimoire.json");
-  if (!existsSync(file)) throw new Error(`${grimoire} is not in ${checkout}/packages/grimoires`);
+const GIT_URL = /^(https:\/\/|git@)[A-Za-z0-9._\/:@-]+$/;
+
+/**
+ * The kons repository as a folder: `source` itself when it is one, otherwise a shallow
+ * clone of it in `<project>/.kitsuden/kons`, where the project's own `setup` looks for it.
+ * The grimoire is read from there, so a project is never made for a grimoire that is not
+ * in the repository its kons will come from.
+ */
+export function konsFolder(source: string, projectPath: string): string {
+  if (existsSync(join(source, "kons"))) return resolve(source);
+  if (!GIT_URL.test(source)) {
+    throw new Error(`${source} is neither a folder with kons/ nor a git URL`);
+  }
+  const dest = join(projectPath, ".kitsuden", "kons");
+  mkdirSync(dirname(dest), { recursive: true });
+  console.log(`→ git clone ${source}`);
+  const r = spawnSync("git", ["clone", "--depth", "1", source, dest], {
+    stdio: ["ignore", "inherit", "inherit"],
+    shell: false,
+  });
+  if (r.status !== 0) throw new Error(`git clone ${source} failed`);
+  return dest;
+}
+
+/** The grimoire's manifest in a folder of the kons repository. */
+export function grimoireFile(konsDir: string, grimoire: string): string {
+  return join(konsDir, "grimoires", grimoire, "grimoire.json");
+}
+
+/** The kons the grimoire turns on, from its grimoire.json in the kons repository. */
+export function grimoireKons(konsDir: string, grimoire: string): string[] {
+  const file = grimoireFile(konsDir, grimoire);
+  if (!existsSync(file)) {
+    throw new Error(
+      `${grimoire} is not in ${join(konsDir, "grimoires")}. Grimoires live in the kons ` +
+        "repository (they left the core): update that checkout, or pass --kons-from."
+    );
+  }
   const manifest = JSON.parse(readFileSync(file, "utf8")) as { kons?: unknown };
   const kons = Array.isArray(manifest.kons)
     ? manifest.kons.filter((k) => typeof k === "string")

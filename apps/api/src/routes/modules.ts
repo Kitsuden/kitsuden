@@ -327,7 +327,8 @@ async function getUninstalledKonsWithData(): Promise<
 /**
  * The project root (same as module-loader / schema-merger): the repository, the
  * Docker image's /app, or the user's folder when the server runs from npm.
- * Grimoires and core modules ship with the server: `grimoiresRoot()`, `serverRoot()`.
+ * Core modules ship with the server (`serverRoot()`); grimoires are installed
+ * (`grimoiresRoot()`).
  */
 function getWorkspaceRoot(): string {
   return projectRoot();
@@ -346,7 +347,7 @@ interface DynamicGrimoire {
 
 /**
  * Scan all available grimoires dynamically
- * This reads grimoire.json from packages/grimoires/
+ * This reads grimoire.json from the installation's grimoires folder (`grimoiresRoot()`)
  */
 async function scanGrimoiresDynamic(): Promise<DynamicGrimoire[]> {
   const grimoiresDir = grimoiresRoot();
@@ -582,7 +583,7 @@ modulesRoutes.get("/", async (c) => {
   // Optional modules (academy, dms, booking, directory, crm, blog)
   const optionalModules = getOptionalModules().map((m) => transformModule(m, "core"));
 
-  // Grimoire modules — DYNAMICALLY loaded from packages/grimoires/*/
+  // Grimoire modules — DYNAMICALLY loaded from the installed grimoires
   const allGrimoireKons = await getDynamicGrimoireKons();
   const grimoireModulesRaw = allGrimoireKons.map((m) => transformModule(m, "grimoire"));
 

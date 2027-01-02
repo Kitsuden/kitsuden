@@ -485,7 +485,7 @@ apps/api/            the API (Bun + Hono + Drizzle): routes, auth, module loader
 packages/engine/     @kitsuden/engine: policies, validation, errors, repo(), request scope, mail…
 packages/core/       core batteries: datasets, media, blocks, vector search, content publishing
 packages/kons/       installed kons (copies made by `kitsuden kon add`; empty in the repo)
-packages/grimoires/  curated sets of kons + theming
+packages/grimoires/  installed grimoires (sets of kons + theming; they live in the kons repo)
 packages/admin/      the SvelteKit admin panel
 packages/shared/     @kitsuden/shared: types, Zod schemas, API contracts
 packages/sdk/        @kitsuden/sdk: JS/TS client

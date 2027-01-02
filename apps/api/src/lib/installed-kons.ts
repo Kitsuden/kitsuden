@@ -171,8 +171,8 @@ let cacheServerRoot: string | null = null;
  * Run from the npm package (`@kitsuden/server`), they differ: the server is
  * `node_modules/@kitsuden/server/dist`, the project is the user's folder
  * (`KITSUDEN_ROOT`, set by `kitsuden-server` to its working directory). What ships
- * with the server —the core modules, the grimoires— is looked for here; what the
- * user installs —`kitsuden.kons.json`, `packages/kons`, `kons/`, `node_modules`— in
+ * with the server —the core modules— is looked for here; what the user installs
+ * —`kitsuden.kons.json`, `packages/kons`, `kons/`, `node_modules`, the grimoires— in
  * the project.
  */
 export function serverRoot(): string {
@@ -194,18 +194,31 @@ export function serverRoot(): string {
 }
 
 /**
- * Folder of a grimoire: the project's own `packages/grimoires/<id>` if it has one,
- * otherwise the one that ships with the server.
+ * The folder of grimoires.
+ *
+ * The core ships none: a grimoire is a list of kons with a theme, and it lives with the kons
+ * it names (the `grimoires/` folder of kitsuden-kons, or any repository laid out like it).
+ * A server finds them in, first match:
+ *
+ *   1. `KITSUDEN_GRIMOIRES_DIR`: a folder of grimoires, such as `../kitsuden-kons/grimoires`.
+ *      A relative path is read from the project's root. When it is set it is the only folder.
+ *   2. the project's `packages/grimoires`, where an image (docker/install-kons.mjs) or a
+ *      checkout keeps the ones it installed;
+ *   3. the server's own `packages/grimoires`, when it runs from the npm package.
+ *
+ * With no grimoire anywhere the list is empty and none can be activated: the server is the
+ * core and the kons installed in it, which is a complete installation.
  */
-export function grimoireDir(grimoireId: string): string {
-  const own = join(projectRoot(), "packages", "grimoires", grimoireId);
-  return existsSync(own) ? own : join(serverRoot(), "packages", "grimoires", grimoireId);
-}
-
-/** The folder of grimoires: the project's `packages/grimoires` if it has one, else the server's. */
 export function grimoiresDir(): string {
+  const named = process.env.KITSUDEN_GRIMOIRES_DIR?.trim();
+  if (named) return isAbsolute(named) ? named : resolve(projectRoot(), named);
   const own = join(projectRoot(), "packages", "grimoires");
   return existsSync(own) ? own : join(serverRoot(), "packages", "grimoires");
+}
+
+/** Folder of one grimoire, in `grimoiresDir()`. */
+export function grimoireDir(grimoireId: string): string {
+  return join(grimoiresDir(), grimoireId);
 }
 
 /**
