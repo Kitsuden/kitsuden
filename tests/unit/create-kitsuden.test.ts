@@ -8,6 +8,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   readFileSync,
   rmSync,
   statSync,
@@ -33,7 +34,8 @@ import {
 const ROOT = resolve(__dirname, "../..");
 const PKG = join(ROOT, "packages/create-kitsuden");
 const BIN = join(PKG, "bin/create-kitsuden.mjs");
-const tmp = mkdtempSync(join(tmpdir(), "create-kitsuden-"));
+// The real path: on macOS the temporary folder is a link, and a child's cwd() answers the target.
+const tmp = realpathSync(mkdtempSync(join(tmpdir(), "create-kitsuden-")));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
 const PORTS = { api: 13000, admin: 13001, db: 15432, valkey: 16379 };

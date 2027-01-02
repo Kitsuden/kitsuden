@@ -24,7 +24,6 @@
  * agent's spend cap: the run that crosses it is the last one, and the cases left are reported
  * as not run. A model without a price cannot be capped in dollars; cap it in tokens.
  */
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -51,6 +50,7 @@ import {
   readManifest,
   shortName,
 } from "../kons/installation.js";
+import { runCommandSync } from "../utils/run-command.js";
 import { locateServer, NO_SERVER, type ServerLocation } from "../utils/server.js";
 
 export const SUFFIX = ".eval.json";
@@ -220,13 +220,8 @@ function internalHarness(root: string, id: string, o: KonEvalOptions): never {
       "With --harness internal a model run is the repository's own: see tests/evals/model.test.ts."
     );
   const env = { ...process.env, KON_EVAL_KONS: id, KON_EVAL_CASES: (o.case ?? []).join(",") };
-  const r = spawnSync("pnpm", ["exec", "vitest", "run", relative(root, test).replace(/\\/g, "/")], {
-    cwd: root,
-    env,
-    stdio: "inherit",
-    shell: process.platform === "win32",
-  });
-  process.exit(r.status ?? 1);
+  const file = relative(root, test).replace(/\\/g, "/");
+  process.exit(runCommandSync("pnpm", ["exec", "vitest", "run", file], { cwd: root, env }));
 }
 
 export async function konEvalCommand(name: string, o: KonEvalOptions): Promise<void> {
