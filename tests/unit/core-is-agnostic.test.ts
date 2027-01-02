@@ -23,6 +23,9 @@
  *     of kons the core does not ship, each with a theme. They live with the kons they name
  *     since 2027-01-01, in the `grimoires/` folder of the kons repository; the core reads them
  *     from `KITSUDEN_GRIMOIRES_DIR` or from the copies an image installed.
+ *   · `packages/cli/templates` held a shop, a game site, a tournament site and a world wiki:
+ *     sample rows for those kons' tables and pages over their routes. They live next to the
+ *     grimoires since 2027-01-02, and `kitsuden init --template` reads them from there.
  *
  * Each of those meant a core release when a kon changed, and a stranger reading the core
  * could not tell whether it was a backend, a gaming CMS or an ERP.
@@ -36,6 +39,7 @@
  *      commentable subjects…); each kon declares that in its kon.json now, and the list is gone.
  *   4. No grimoire comes back: `packages/grimoires` is where an installation keeps the ones it
  *      installed, and the repository tracks only that folder's package.json and README.
+ *   5. No template of a grimoire comes back to the CLI.
  *
  * Comments are not read: history and examples may name a kon. Only code is.
  */
@@ -243,6 +247,19 @@ describe("the core names no kon from outside the core", () => {
     expect(ignore, "installed grimoires must stay out of the repository").toMatch(
       /^packages\/grimoires\/\*$/m
     );
+  });
+
+  it("the CLI ships no template of a grimoire", () => {
+    // `_project` is the runner every project gets and `kons-repo` the skeleton of
+    // `make kon --standalone`; `starter-basic` is the copy of the starter a packed CLI carries
+    // (git-ignored, made by prepack). None of them knows a kon.
+    const neutral = new Set(["_project", "kons-repo", "starter-basic"]);
+    const folders = readdirSync(join(ROOT, "packages", "cli", "templates"));
+    expect(
+      folders.filter((name) => !neutral.has(name)),
+      "a template is sample rows and pages for kons the core does not ship: it belongs in the " +
+        "templates/ folder of the kons repository, next to its grimoire"
+    ).toEqual([]);
   });
 
   it("no client of a vertical's service lives in the core", () => {

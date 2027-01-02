@@ -43,7 +43,13 @@ import { execa } from "execa";
 import inquirer from "inquirer";
 
 import { copyStarter, findStarter } from "../utils/copy-starter.js";
-import { findGrimoireTemplate, listGrimoireTemplates, overlaySite } from "../utils/templates.js";
+import {
+  findCheckout,
+  grimoireTemplate,
+  konsSource,
+  overlaySite,
+  withKonsFolder,
+} from "../utils/templates.js";
 
 export interface NewOptions {
   apiUrl?: string;
@@ -52,6 +58,8 @@ export interface NewOptions {
   from?: string;
   /** A grimoire template whose pages go over the starter: `commerce`. */
   grimoire?: string;
+  /** Where that template comes from: a kitsuden-kons folder or a git URL. */
+  konsFrom?: string;
   install?: boolean;
   quickstart?: boolean;
   yes?: boolean;
@@ -170,16 +178,10 @@ export async function createProject(
     from?: string;
     cwd?: string;
     grimoire?: string;
+    konsFrom?: string;
   }
 ): Promise<{ target: string; source: string; sourceType: string }> {
   const target = resolve(values.cwd ?? process.cwd(), name);
-  const template = values.grimoire ? findGrimoireTemplate(values.grimoire) : null;
-  if (values.grimoire && !template) {
-    const names = listGrimoireTemplates().map((t) => t.id);
-    throw new Error(
-      `--grimoire ${values.grimoire} has no template. Available: ${names.join(", ")}`
-    );
-  }
   if (!(await emptyDir(target))) {
     throw new Error(`${target} already exists and is not empty`);
   }
@@ -194,7 +196,29 @@ export async function createProject(
     );
   }
 
-  await copyStarter(starter.dir, target);
+  const { grimoire } = values;
+  if (!grimoire) {
+    await writeSite(name, target, starter.dir, values);
+  } else {
+    // The template is found before anything is written: an unknown name leaves no folder.
+    await withKonsFolder(konsSource(findCheckout(), values.konsFrom), async (konsDir) => {
+      const template = grimoireTemplate(grimoire, konsDir);
+      await writeSite(name, target, starter.dir, values);
+      await overlaySite(template, target);
+    });
+  }
+
+  return { target, source: starter.dir, sourceType: starter.source };
+}
+
+/** The starter in `target`, with the project's own package.json and .env. */
+async function writeSite(
+  name: string,
+  target: string,
+  starterDir: string,
+  values: { apiUrl: string; siteUrl: string; siteName: string }
+): Promise<void> {
+  await copyStarter(starterDir, target);
 
   // package.json: its own name, and what described the monorepo's starter is removed.
   const pkgPath = join(target, "package.json");
@@ -221,10 +245,6 @@ export async function createProject(
   env = setVariable(env, "SITE_URL", envValue(values.siteUrl));
   env = setVariable(env, "SITE_NAME", envValue(values.siteName));
   await writeFile(join(target, ".env"), env, "utf8");
-
-  if (template) await overlaySite(template, target);
-
-  return { target, source: starter.dir, sourceType: starter.source };
 }
 
 export async function newCommand(name: string | undefined, options: NewOptions = {}) {
@@ -247,6 +267,7 @@ export async function newCommand(name: string | undefined, options: NewOptions =
       ...values,
       from: options.from,
       grimoire: options.grimoire,
+      konsFrom: options.konsFrom,
     });
 
     console.log(chalk.green(`✔ Created ${target}`));

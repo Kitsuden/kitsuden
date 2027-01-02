@@ -6,6 +6,9 @@
  *   template.json `api` → site build → `page` and `checks` show their sample text →
  *   kitsuden doctor without a failure.
  *
+ * The templates, like the grimoires and the kons, are in the kons repository:
+ * KITSUDEN_KONS_SOURCE, a folder (default: ../kitsuden-kons next to this checkout).
+ *
  * Needs the test Postgres (pnpm test:db:up, port 5434), Bun, pnpm and a built CLI:
  *
  *   pnpm --filter @kitsuden/cli build
@@ -34,8 +37,16 @@ import { after, before, describe, it } from "node:test";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "index.js");
 const CHECKOUT = resolve(import.meta.dirname, "..", "..", "..");
-const TEMPLATES_DIR = resolve(import.meta.dirname, "..", "templates");
-const TEMPLATES = readdirSync(TEMPLATES_DIR)
+const KONS = resolve(process.env.KITSUDEN_KONS_SOURCE || join(CHECKOUT, "..", "kitsuden-kons"));
+const TEMPLATES_DIR = join(KONS, "templates");
+const ADMIN_URL = process.env.KITSUDEN_E2E_ADMIN_URL;
+// Asked to run and with nothing to run is a failure, not a green suite of zero tests.
+if (ADMIN_URL && !existsSync(TEMPLATES_DIR)) {
+  throw new Error(
+    `No templates in ${TEMPLATES_DIR}: set KITSUDEN_KONS_SOURCE to a kitsuden-kons folder`
+  );
+}
+const TEMPLATES = (existsSync(TEMPLATES_DIR) ? readdirSync(TEMPLATES_DIR) : [])
   .filter((name) => existsSync(join(TEMPLATES_DIR, name, "template.json")))
   .map((name) => JSON.parse(readFileSync(join(TEMPLATES_DIR, name, "template.json"), "utf8")))
   .filter((t) => {
@@ -43,7 +54,6 @@ const TEMPLATES = readdirSync(TEMPLATES_DIR)
     return !only || only.split(",").includes(t.id);
   });
 
-const ADMIN_URL = process.env.KITSUDEN_E2E_ADMIN_URL;
 const IS_WINDOWS = process.platform === "win32";
 const INSTALLER = process.env.KITSUDEN_E2E_INSTALLER === "npm" ? "npm" : "pnpm";
 
@@ -218,10 +228,8 @@ for (const TEMPLATE of TEMPLATES) {
         apiUrl = `http://127.0.0.1:${apiPort}`;
         siteUrl = `http://127.0.0.1:${sitePort}`;
 
-        const args = ["init", "my-site", "--template", TEMPLATE.id, "--kitsuden", CHECKOUT];
-        if (process.env.KITSUDEN_KONS_SOURCE) {
-          args.push("--kons-from", process.env.KITSUDEN_KONS_SOURCE);
-        }
+        const args = ["init", "my-site", "--template", TEMPLATE.id];
+        args.push("--kitsuden", CHECKOUT, "--kons-from", KONS);
         runSync(process.execPath, [CLI, ...args], { cwd: tmp });
         grimoire = JSON.parse(readFileSync(join(tmp, "my-site", "grimoire.json"), "utf8"));
         assert.equal(grimoire.id, TEMPLATE.grimoire);

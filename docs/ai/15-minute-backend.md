@@ -21,7 +21,9 @@ kitsuden init my-store --template commerce --kitsuden ../kitsuden
 ```
 
 `--kitsuden` names your Kitsuden clone. You can leave it out when you run the
-command inside the clone or one of its folders.
+command inside the clone or one of its folders. The template comes from the
+[kons repository](https://github.com/Kitsuden/kitsuden-kons/tree/main/templates): a
+`kitsuden-kons` folder next to the clone, or the official one.
 
 **What happens:**
 

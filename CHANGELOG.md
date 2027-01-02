@@ -373,6 +373,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     `KITSUDEN_KONS_SOURCE`, `../kitsuden-kons`, or a clone of the official one made into the
     project) and writes `KITSUDEN_GRIMOIRES_DIR` into the project's `.env`. A project made by an
     earlier CLI needs that line added by hand. `kitsuden doctor` looks in the same folder.
+- **The CLI ships no template of a grimoire.** `commerce`, `gaming`, `tournaments` and `worlds` moved
+  from `packages/cli/templates` to the `templates/` folder of the kons repository, next to their
+  grimoires: they are sample rows for the tables of kons the core does not ship, and pages over
+  their routes. A change to one needs no core release.
+  - `kitsuden init --template <id>` and `kitsuden new --grimoire <id>` read them from there. `new` takes
+    `--kons-from` too; given a URL, it clones the repository into a temporary folder and deletes it.
+  - **They need a kitsuden-kons checkout with `templates/`.** With an older one the command stops, says
+    so and writes nothing. An unknown name prints the templates the repository has.
+  - Merge order: the kons change first.
 
 ### Fixed
 
