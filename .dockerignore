@@ -89,3 +89,6 @@ scripts/*.bat
 # root of the install folder.
 packages/kons/kon-*
 kitsuden.kons.json
+# The same for grimoires: the image carries the ones of the `kons` context, never the
+# copies a developer left in the working tree.
+packages/grimoires/grimoire-*

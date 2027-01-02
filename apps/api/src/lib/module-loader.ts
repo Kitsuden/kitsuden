@@ -861,8 +861,8 @@ export async function readKonManifest(dir: string): Promise<KonManifest | null> 
 }
 
 /**
- * A grimoire's folder: under the given root if it is there, otherwise the project's
- * or the one shipped with the server (`grimoireDir`).
+ * A grimoire's folder: under the given root if it is there, otherwise wherever this
+ * installation keeps its grimoires (`grimoireDir`).
  */
 function grimoireFolder(grimoireId: string, workspaceRoot?: string): string {
   const given = workspaceRoot ? join(workspaceRoot, "packages/grimoires", grimoireId) : null;

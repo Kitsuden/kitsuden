@@ -120,11 +120,17 @@ The maturity of every installable kon is in the README of the kons repository
 `tests/unit/kon-maturity.test.ts` fails if a core module or an installed kon
 has no valid maturity, or if this table disagrees with the core manifests.
 
-## Grimoires (`packages/grimoires/`)
+## Grimoires
 
 Curated sets of kons plus theming. A grimoire declares in its
 `grimoire.json` which kons it enables; activating it in the panel enables
 them and, if it defines `config.theme`, changes the panel's look.
+
+The core ships none: a grimoire names kons the core does not have, so it lives
+with them, in the `grimoires/` folder of the kons repository. A server reads
+grimoires from the folder `KITSUDEN_GRIMOIRES_DIR` names, and otherwise from
+`packages/grimoires/`, where the production image copies the ones of its `kons`
+build context. With none, the server is the core plus its installed kons.
 
 ## What a kon can contribute
 

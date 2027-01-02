@@ -11,6 +11,7 @@ import { Hono } from "hono";
 
 import { db } from "@/db";
 import { agentIdentities } from "@/db/schema";
+import { isModelSpendCapError } from "@/lib/agent-model-spend";
 import { logger } from "@/lib/logger";
 import { runAgent } from "@/services/agent-engine";
 
@@ -99,6 +100,14 @@ playgroundRouter.post("/:id/chat", async (c) => {
     });
   } catch (error: unknown) {
     const agentId = c.req.param("id");
+    // The agent's spend cap, before its first model call: the API's own 429, not a failure.
+    if (isModelSpendCapError(error)) {
+      const problem = error.problem;
+      if (problem.retry_after != null) c.header("Retry-After", String(problem.retry_after));
+      return c.body(JSON.stringify({ success: false, ...problem }), 429, {
+        "Content-Type": "application/problem+json",
+      });
+    }
     logger.error({ error, agentId }, "Agent playground chat failed");
 
     // Friendly error messages

@@ -26,62 +26,19 @@
  * check.
  */
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 const ROOT = join(__dirname, "..", "..");
-const GRIMOIRES = join(ROOT, "packages", "grimoires");
 const REGISTRY = join(ROOT, "apps", "api", "src", "services", "admin-registry.ts");
 
-/** Which kons each grimoire claims. */
-function claimedItems(): Map<string, string[]> {
-  const byKon = new Map<string, string[]>();
-  if (!existsSync(GRIMOIRES)) return byKon;
-
-  for (const dir of readdirSync(GRIMOIRES)) {
-    const manifest = join(GRIMOIRES, dir, "grimoire.json");
-    if (!existsSync(manifest)) continue;
-
-    let g: { id?: string; kons?: string[] };
-    try {
-      g = JSON.parse(readFileSync(manifest, "utf-8"));
-    } catch {
-      continue;
-    }
-
-    for (const konId of g.kons ?? []) {
-      byKon.set(konId, [...(byKon.get(konId) ?? []), g.id || dir]);
-    }
-  }
-
-  return byKon;
-}
-
 describe("the registry does not repeat kons", () => {
-  const byKon = claimedItems();
-
-  it("grimoires were read", () => {
-    expect(byKon.size, "no grimoire with kons was read").toBeGreaterThan(0);
-  });
-
-  it("sharing a kon between grimoires is normal and allowed", () => {
-    /**
-     * This is NOT what is being chased: a kon in several grimoires is legitimate —
-     * `kon-dms` serves a corporate grimoire as well as a documents one.
-     * We check that the case really exists, because if it stopped existing
-     * the test below would stop guarding anything.
-     */
-    const sharedItems = [...byKon].filter(([, gs]) => gs.length > 1);
-
-    expect(
-      sharedItems.length,
-      "no kon is in two grimoires anymore; this test and the next one " +
-        "no longer have a case to guard."
-    ).toBeGreaterThan(0);
-  });
-
+  // A kon in several grimoires is legitimate (a documents kon serves a corporate grimoire as
+  // well as a documents one), and that is the case this guards. The grimoires live in the kons
+  // repository, so the case is not looked for on disk here: the assembly must skip what it
+  // already registered whatever the grimoires are.
   it("the assembly discards what it already registered", () => {
     const source = readFileSync(REGISTRY, "utf-8");
 

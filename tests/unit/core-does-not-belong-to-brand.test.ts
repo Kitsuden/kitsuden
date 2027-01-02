@@ -33,14 +33,13 @@
  * it cannot claim is something that already comes switched on always.
  */
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 const ROOT = join(__dirname, "..", "..");
 const REGISTRY = join(ROOT, "apps", "api", "src", "services", "module-registry.ts");
-const GRIMOIRES = join(ROOT, "packages", "grimoires");
 
 /** Declared category of each kon in the static registry. */
 function registryCategories(): Map<string, string> {
@@ -73,59 +72,7 @@ describe("core and grimoire are mutually exclusive", () => {
     expect([...categories.keys()].sort()).toEqual(["kon-blocks", "kon-datasets", "kon-media"]);
   });
 
-  it("no grimoire claims a core kon", () => {
-    const problems: string[] = [];
-
-    for (const dir of readdirSync(GRIMOIRES)) {
-      const manifest = join(GRIMOIRES, dir, "grimoire.json");
-      if (!existsSync(manifest)) continue;
-
-      let g: { id?: string; kons?: string[] };
-      try {
-        g = JSON.parse(readFileSync(manifest, "utf-8"));
-      } catch {
-        continue;
-      }
-
-      for (const kon of g.kons ?? []) {
-        const category = categories.get(kon);
-        if (category === "core" || category === "core-den") {
-          problems.push(
-            `${g.id ?? dir} claims \`${kon}\`, which is declared as ` +
-              `\`${category}\` in the registry. A core kon comes with every ` +
-              `installation and is already switched on by default: it also being owned by ` +
-              `a brand makes the panel treat it as two different kons and ` +
-              `its card come out marked as the property of a grimoire. ` +
-              `Remove it from the grimoire's list, or change its category.`
-          );
-        }
-      }
-    }
-
-    expect(problems, problems.join("\n\n")).toEqual([]);
-  });
-
-  it("`kon-blog` is nobody's", () => {
-    /**
-     * The specific case that was fixed, written separately so that if someone
-     * puts blog in a grimoire again the message says exactly that instead of
-     * a generic failure.
-     *
-     * Its category is no longer written in the core: the kon declares `tier: "essential"`,
-     * which the registry reads as `core`. What is checked here is the grimoires' side.
-     */
-
-    for (const dir of readdirSync(GRIMOIRES, { withFileTypes: true })) {
-      if (!dir.isDirectory() || !dir.name.startsWith("grimoire-")) continue;
-      const grimoire = JSON.parse(
-        readFileSync(join(GRIMOIRES, dir.name, "grimoire.json"), "utf-8")
-      ) as { kons?: string[] };
-
-      expect(
-        grimoire.kons ?? [],
-        `the blog belongs to the CMS, not to ${dir.name}: publishing content is done by every ` +
-          "installation, with or without a brand."
-      ).not.toContain("kon-blog");
-    }
-  });
+  // The other side of the invariant, that no grimoire lists a kon every installation already
+  // has, is checked where the grimoires are: tests/guards/grimoires.test.ts in the kons
+  // repository. The core ships no grimoire to look at (core-is-agnostic.test.ts).
 });

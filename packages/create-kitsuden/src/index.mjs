@@ -301,7 +301,14 @@ export function renderLocalEnv(apiExample, opts) {
 
 export const APP_MARKER = "# Created by create-kitsuden (app)";
 
-/** The `.env` of an app project: lite mode, its port, two secrets. */
+/**
+ * The `.env` of an app project: lite mode, its port, two secrets.
+ *
+ * ADMIN_URL is the server's own address: `@kitsuden/server` serves the admin panel on the
+ * API's origin, and the API uses ADMIN_URL to trust that origin and to print the first-run
+ * link (`ADMIN_URL/#setup-token=…`). The server would default to it anyway; written here so
+ * that whoever moves the panel elsewhere finds the line to change.
+ */
 export function renderAppEnv(opts) {
   const makeSecret = opts.secret ?? secret;
   const port = opts.port;
@@ -314,6 +321,7 @@ export function renderAppEnv(opts) {
     "KITSUDEN_LITE=true",
     `PORT=${port}`,
     `BETTER_AUTH_URL=http://localhost:${port}`,
+    `ADMIN_URL=http://localhost:${port}`,
     `BETTER_AUTH_SECRET=${makeSecret()}`,
     `KITSUDEN_SECRETS_KEY=${makeSecret()}`,
     "",
@@ -350,16 +358,22 @@ data in an embedded PostgreSQL (\`.kitsuden/data\`) until you point \`DATABASE_U
 
 \`\`\`bash
 bun install
-bun run migrate                # the tables, in an embedded PostgreSQL
-bun run createadmin            # your first administrator
-bun run dev                    # serves http://localhost:${port} (migrating first, every time)
+bun run dev                    # migrates, serves http://localhost:${port} and opens the panel
 \`\`\`
+
+The panel is on the same address as the API. Its first screen creates your administrator; after
+that it is the sign-in page. \`bun run dev -- --no-open\` leaves the browser alone.
+
+Without a browser (a server, a script): \`bun run migrate\` applies the migrations on their own,
+\`bun run createadmin\` creates the administrator from the shell, and \`bun run start\` serves
+without watching for changes.
 
 To add a kon from npm, stop \`bun run dev\` (lite mode is one process at a time), then:
 \`bunx kitsuden install wiki --enable\`, and \`bun run dev\` again.
 
 - \`.env\` holds the secrets: never commit it.
 - \`kitsuden.kons.json\` lists the installed kons; which ones are on is decided in the panel.
+- The panel is \`http://localhost:${port}/\`; the API is under \`/api/\`.
 - Agents read \`http://localhost:${port}/llms.txt\`; the MCP endpoint is \`/api/mcp\`.
 `;
 }
@@ -442,9 +456,10 @@ export async function scaffold(o) {
       next: [
         `cd ${dir}`,
         "bun install",
-        "bun run migrate        # the tables, in an embedded PostgreSQL (.kitsuden/data)",
-        "bun run createadmin    # your first administrator",
-        `bun run dev            # serves http://localhost:${port}`,
+        `bun run dev            # migrates, serves http://localhost:${port} and opens the panel:`,
+        "                       # its first screen creates your administrator",
+        "Without a browser: `bun run migrate` (the tables, on their own) and `bun run createadmin`",
+        "(the administrator, from the shell) do the same by hand.",
       ],
     };
   }

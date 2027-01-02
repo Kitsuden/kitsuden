@@ -36,6 +36,11 @@ node scripts/release/pack.mjs      # tests, prepack (delete dist/, build), pnpm 
 node scripts/release/smoke.mjs     # install the tarballs into an empty project and use them
 ```
 
+`@kitsuden/server` ships the admin panel: its `prepack` builds `packages/admin` first
+(`build:release`, with `VITE_API_URL` empty so the panel calls its own origin) and copies the
+build into `dist/panel`; its `prepublishOnly` refuses a package without
+`dist/panel/index.html`. That build takes a few minutes and a few GB of RAM.
+
 `pack.mjs` writes `release/<name>-<version>.tgz` and `release/manifest.json`
 (order, dist-tag, sha512). It stops on a tarball with a test file, a `.env`, a key,
 a token, a connection URL with a password, a path of this machine, a `workspace:`

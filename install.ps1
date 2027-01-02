@@ -3,6 +3,7 @@
 #   powershell -ExecutionPolicy Bypass -File install.ps1             create .env, build, start and print the URLs
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -DryRun     only create .env and say what it would use
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Rebuild    build again (after updating the code)
+#   powershell -ExecutionPolicy Bypass -File install.ps1 -NoOpen     do not open the panel in the browser at the end
 #
 # For a server with a domain and TLS: scripts/deploy.sh (docs/install/server.md).
 #
@@ -13,7 +14,7 @@
 # Keep in step with install.sh. ASCII only: Windows PowerShell 5.1 reads a file
 # without a BOM in the system code page.
 
-param([switch]$DryRun, [switch]$Rebuild)
+param([switch]$DryRun, [switch]$Rebuild, [switch]$NoOpen)
 
 $ErrorActionPreference = 'Continue'
 Set-Location -LiteralPath $PSScriptRoot
@@ -39,6 +40,15 @@ if (-not (Test-Succeeds { docker info })) { Stop-Install 'Docker is installed bu
 # A checkout with an override is a custom deployment: this is not for it.
 if (Test-Path docker-compose.override.yml) {
   Stop-Install 'this folder has a docker-compose.override.yml, so it is a custom deployment. Use your own deploy process.'
+}
+
+# Open the panel in the browser at the end? Only where a person would see it: not with
+# -NoOpen, not in CI, not over SSH, and only in an interactive session (a service or a
+# scheduled task has no desktop).
+function Test-CanOpenBrowser {
+  if ($NoOpen -or $env:CI) { return $false }
+  if ($env:SSH_CONNECTION -or $env:SSH_CLIENT -or $env:SSH_TTY) { return $false }
+  return [Environment]::UserInteractive
 }
 
 function New-Secret {
@@ -146,6 +156,13 @@ if ($Instance -ne 'kitsuden') {
 
 if ($DryRun) {
   Write-Host "Dry run: would start '$Instance' with the API on port $ApiPort and the panel on port $AdminPort."
+  Write-Host "Then it would print the link that opens the panel's first screen with the setup token filled in:"
+  Write-Host "  http://localhost:$AdminPort/#setup-token=<token from the API log>"
+  if (Test-CanOpenBrowser) {
+    Write-Host 'and open it in your browser (-NoOpen skips that).'
+  } else {
+    Write-Host 'and leave opening it to you (no desktop browser here, or -NoOpen).'
+  }
   exit 0
 }
 
@@ -205,6 +222,10 @@ if (-not $ready) { Stop-Install 'it did not become ready in 3 minutes. See: dock
 # The API prints the token in its log, and only there. The last one is the valid one:
 # each restart makes a new one.
 $TokenNote = 'Your administrator already exists: sign in.'
+# What the browser opens: the panel, or the panel with the token in the fragment. A fragment
+# is never sent to a server, so the token reaches no access log; the panel reads it, fills in
+# the form and removes it from the address bar.
+$PanelLink = "http://localhost:$AdminPort"
 $needsAdmin = $false
 try {
   $needsAdmin = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 -Uri "http://127.0.0.1:$ApiPort/api/system/init-check").Content -match '"initialized":false'
@@ -215,9 +236,15 @@ if ($needsAdmin) {
   for ($i = 0; $i -lt $log.Count - 2; $i++) {
     if ($log[$i] -like '*one-time setup token in the panel*') { $token = $log[$i + 2].Trim() }
   }
+  $LinkNote = ''
+  # Only a token that looks like one (base64url) goes into a URL.
+  if ($token -match '^[A-Za-z0-9_-]+$') {
+    $PanelLink = "http://localhost:$AdminPort/#setup-token=$token"
+    $LinkNote = "This link opens that form with the one-time setup token filled in:`n       $PanelLink`n     "
+  }
   if (-not $token) { $token = '(not found: use the command below)' }
   $TokenNote = @"
-It asks for this one-time setup token, which only the API log has:
+${LinkNote}It asks for this one-time setup token, which only the API log has:
        $token
      A restart of the API replaces it. To read it again:
        docker compose -f docker-compose.yml logs kitsuden_api | Select-String -Context 0,4 "No administrator"
@@ -246,3 +273,12 @@ Kitsuden is running.
   Delete everything, data included:
            docker compose -f docker-compose.yml down -v
 "@
+
+if (Test-CanOpenBrowser) {
+  # A browser that does not start must not fail an install that worked: the link is
+  # printed above either way.
+  try {
+    Start-Process $PanelLink -ErrorAction Stop | Out-Null
+    Write-Host "`nOpening the panel in your browser (-NoOpen skips this)."
+  } catch { }
+}

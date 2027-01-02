@@ -19,6 +19,10 @@
  *     database client inside a backend that says it is for any app. Nothing called them.
  *   · `services/twitch.ts` and `GET /api/settings/social-live` asked Twitch whether the site's
  *     channel was live. That is kon-streamers' `GET /api/streamers/site-live` now.
+ *   · `packages/grimoires` held eight grimoires (commerce, gaming, tournaments, worlds…): lists
+ *     of kons the core does not ship, each with a theme. They live with the kons they name
+ *     since 2027-01-01, in the `grimoires/` folder of the kons repository; the core reads them
+ *     from `KITSUDEN_GRIMOIRES_DIR` or from the copies an image installed.
  *
  * Each of those meant a core release when a kon changed, and a stranger reading the core
  * could not tell whether it was a backend, a gaming CMS or an ERP.
@@ -30,10 +34,13 @@
  *   3. No other file of the core names an outside kon either. Until 2026-12-21 thirteen
  *      files did (event and queue names, renamed ids, contracts, the panel's Blog entry, the
  *      commentable subjects…); each kon declares that in its kon.json now, and the list is gone.
+ *   4. No grimoire comes back: `packages/grimoires` is where an installation keeps the ones it
+ *      installed, and the repository tracks only that folder's package.json and README.
  *
  * Comments are not read: history and examples may name a kon. Only code is.
  */
 
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -207,6 +214,35 @@ describe("the core names no kon from outside the core", () => {
       "this file names a kon the core does not ship. Declare it in the kon's kon.json, or let " +
         "the kon register it when it loads"
     ).toEqual([]);
+  });
+
+  it("the core ships no grimoire", () => {
+    // What git tracks, not what is on disk: a checkout may have installed grimoires in this
+    // folder (they are git-ignored), and that is what the folder is for.
+    let tracked: string[];
+    try {
+      tracked = execFileSync("git", ["ls-files", "--", "packages/grimoires"], {
+        cwd: ROOT,
+        encoding: "utf8",
+      })
+        .split("\n")
+        .filter(Boolean);
+    } catch {
+      // Not a git checkout (a tarball of the sources): read the folder itself.
+      tracked = readdirSync(join(ROOT, "packages", "grimoires"))
+        .filter((name) => name !== "node_modules")
+        .map((name) => `packages/grimoires/${name}`);
+    }
+    expect(
+      tracked.sort(),
+      "a grimoire is a list of kons the core does not ship: it belongs in the grimoires/ folder " +
+        "of the kons repository, next to the kons it names"
+    ).toEqual(["packages/grimoires/README.md", "packages/grimoires/package.json"]);
+
+    const ignore = readFileSync(join(ROOT, ".gitignore"), "utf8");
+    expect(ignore, "installed grimoires must stay out of the repository").toMatch(
+      /^packages\/grimoires\/\*$/m
+    );
   });
 
   it("no client of a vertical's service lives in the core", () => {

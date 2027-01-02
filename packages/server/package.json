@@ -40,8 +40,9 @@
   ],
   "scripts": {
     "build": "node scripts/stage.mjs",
-    "prepack": "node ../../scripts/release/prepack.mjs",
-    "prepublishOnly": "node ../../scripts/release/dist-check.mjs --no-import"
+    "build:release": "node scripts/stage.mjs --build-panel",
+    "prepack": "node ../../scripts/release/prepack.mjs --script=build:release",
+    "prepublishOnly": "node ../../scripts/release/dist-check.mjs --no-import --require=bin/panel.mjs,dist/panel/index.html"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

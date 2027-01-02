@@ -403,6 +403,10 @@ with `retry_after` (and a `Retry-After` header):
   (`writes_per_day` or `budget_units_per_day`), `limit` the configured value,
   and `retry_after` the seconds until 00:00 UTC.
 
+What the agent's runs spend on **model calls** (tokens and US dollars, per day and month) has
+its own four caps, on the same screen and the same route, answered with the same
+`KITSUDEN_E_QUOTA_EXCEEDED`: see [spend.md](spend.md).
+
 Over MCP, the HTTP request that carries the JSON-RPC message counts for the
 per-minute limit, and each `tools/call` spends its own write and units; a tool
 call over quota returns a tool error with the same problem.
@@ -413,8 +417,9 @@ not run: the model gets the quota error as the tool's result.
 Counters live in **Valkey** (shared by every API replica). If Valkey is
 unavailable, the per-minute counter falls back to process memory and the daily
 counters to the `agent_quota_usage` table in Postgres (only when the agent has
-a daily limit). If neither can count, the request is allowed and a warning is
-logged: a quota must not take the API down.
+a daily limit). If neither can count: an agent with a daily limit is refused
+(`KITSUDEN_E_QUOTA_EXCEEDED`, `retry_after` 60), so that an outage does not lift
+its quota; one without a daily limit is let through, with a warning in the log.
 
 Requests rejected by a permission still count: an agent that keeps hammering a
 `403` is slowed down too. A request rejected by a daily quota is not charged.
@@ -454,7 +459,7 @@ MCP or REST. Panel: **Agents → (an agent) → Limits & approval → Runs**.
   never answered by another model. Its other settings can still be saved.
 - **With Anthropic, an answer length below 16,000 does not shorten anything**: the model's reasoning
   shares that budget, so the core never asks for less. An `AGENT_MAX_OUTPUT_TOKENS` below
-  16,000 has no effect there either. What limits spending there is the `token-limit` filter and, for tool calls, the agent's daily units. The temperature is not sent: current Claude models refuse it.
+  16,000 has no effect there either. What limits spending there is the agent's [spend caps](spend.md), the `token-limit` filter and, for tool calls, the agent's daily units. The temperature is not sent: current Claude models refuse it.
 - More steps take longer. A run's credential still expires after `AGENT_RUN_CREDENTIAL_TTL` seconds
   (600), and its tools are then refused with an error that names the variable
   ([run credentials](dpop-and-short-tokens.md#run-credentials)).

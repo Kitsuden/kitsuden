@@ -30,8 +30,10 @@ import ora, { type Ora } from "ora";
 import {
   findCheckout,
   findGrimoireTemplate,
+  grimoireFile,
   grimoireKons,
   type GrimoireTemplate,
+  konsFolder,
   konsSource,
   listGrimoireTemplates,
   overlaySite,
@@ -79,6 +81,8 @@ interface TemplateConfig {
     checkout: string;
     /** Folder or git URL of the kons repository. */
     konsFrom: string;
+    /** That repository as a folder: `konsFrom` itself, or its clone inside the project. */
+    konsDir: string;
   };
 }
 
@@ -148,7 +152,7 @@ export async function initCommand(name: string | undefined, options: InitOptions
 
     // ── Determine template ──
     const template = options.template || "default";
-    const templateConfig = resolveTemplate(template, options, mode);
+    const templateConfig = resolveTemplate(template, options, mode, projectPath);
 
     console.log(chalk.cyan(`\n🚀 Kitsuden: ${mode} project\n`));
     console.log(chalk.gray(`Template: ${templateConfig.name} — ${templateConfig.description}\n`));
@@ -186,7 +190,12 @@ export async function initCommand(name: string | undefined, options: InitOptions
  * `default` or a grimoire template. Exits with the list of templates for an unknown
  * name (blog, saas and ecommerce were dataset templates and are gone).
  */
-function resolveTemplate(name: string, options: InitOptions, mode: string): TemplateConfig {
+function resolveTemplate(
+  name: string,
+  options: InitOptions,
+  mode: string,
+  projectPath: string
+): TemplateConfig {
   if (name === "default") return DEFAULT_TEMPLATE;
 
   const template = findGrimoireTemplate(name);
@@ -215,12 +224,23 @@ function resolveTemplate(name: string, options: InitOptions, mode: string): Temp
     process.exit(1);
   }
 
-  return {
-    name: template.name,
-    description: template.description,
-    kons: grimoireKons(checkout, template.grimoire),
-    grimoire: { template, checkout, konsFrom: konsSource(checkout, options.konsFrom) },
-  };
+  // The grimoire lives with the kons, not in the checkout: it is read from the repository
+  // the kons will come from (cloned into the project when that is a URL).
+  const konsFrom = konsSource(checkout, options.konsFrom);
+  try {
+    const konsDir = konsFolder(konsFrom, projectPath);
+    return {
+      name: template.name,
+      description: template.description,
+      kons: grimoireKons(konsDir, template.grimoire),
+      grimoire: { template, checkout, konsFrom, konsDir },
+    };
+  } catch (err) {
+    // The folder did not exist before this command (checked above): only the clone is in it.
+    fs.removeSync(projectPath);
+    console.error(chalk.red(err instanceof Error ? err.message : String(err)));
+    process.exit(1);
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -391,12 +411,9 @@ async function writeGrimoireFiles(
   config: TemplateConfig,
   spinner: Ora
 ) {
-  const { template, checkout, konsFrom } = config.grimoire!;
+  const { template, checkout, konsFrom, konsDir } = config.grimoire!;
 
-  await fs.copy(
-    path.join(checkout, "packages", "grimoires", template.grimoire, "grimoire.json"),
-    path.join(projectPath, "grimoire.json")
-  );
+  await fs.copy(grimoireFile(konsDir, template.grimoire), path.join(projectPath, "grimoire.json"));
   const seed = path.join(template.dir, "seed.sql");
   if (await fs.pathExists(seed)) await fs.copy(seed, path.join(projectPath, "seed.sql"));
 
@@ -437,6 +454,8 @@ function grimoireEnv(config: TemplateConfig): string {
   return `
 # Grimoire: ${config.grimoire.template.grimoire}. KITSUDEN_KONS (where each kon is) is
 # written by: node scripts/kitsuden.mjs setup
+# The grimoires are in the kons repository; the API reads them from this folder.
+KITSUDEN_GRIMOIRES_DIR=${path.join(config.grimoire.konsDir, "grimoires").split(path.sep).join("/")}
 KITSUDEN_ACTIVE_GRIMOIRE=${config.grimoire.template.grimoire}
 KITSUDEN_ENABLE_KONS=${config.kons.join(",")}
 `;
@@ -723,7 +742,7 @@ from their own folder (\`KITSUDEN_KONS\`): nothing is written into the checkout.
 
 - \`site/\`: the website (Astro), from kitsuden-starter-basic plus the grimoire's pages
 - \`seed.sql\`: the sample content. Delete it from the panel when yours is in
-- \`grimoire.json\`: the grimoire's manifest, as the checkout has it
+- \`grimoire.json\`: the grimoire's manifest, as the kons repository has it
 - \`kitsuden.project.json\`: the checkout, the kons and where they come from
 - \`scripts/kitsuden.mjs\`: setup, api, site, doctor
 - \`docker-compose.yml\`, \`docker/\`: Postgres, and the API's database role

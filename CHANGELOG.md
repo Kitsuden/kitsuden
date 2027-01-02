@@ -29,6 +29,49 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A kon can ship its own pages for a website.** A template project's `setup` lays each
+  kon's `site/` folder over the project's `site/`, keeping any file the project already has.
+  The worlds template no longer carries kon-lore's client nor its entity and timeline pages:
+  kon-lore 0.2 ships them (with the family, the graph and the era bands), so a change to them
+  needs no core release. `/world?q=` searches the lore. Merge order: the kons change first.
+- **A step per model call in a run's trace.** Every call a run makes to a model is an `llm_call`
+  step of its own with its tokens, latency, cost (`cost_micro_usd`), model and finish reason, and a
+  trace's totals are the sum of its steps. Before, a run wrote one step with its totals. The panel
+  shows the cost of a trace and of each call. See [docs/agents/spend.md](docs/agents/spend.md).
+- **Spend caps per agent.** Tokens and US dollars per UTC day and month on what an agent's runs
+  spend on model calls, set with its other quotas (`PUT /api/v1/agents/:id/quotas`: `modelTokensPerDay`,
+  `modelTokensPerMonth`, `modelSpendUsdPerDay`, `modelSpendUsdPerMonth`), answered with
+  `KITSUDEN_E_QUOTA_EXCEEDED`. A cap stops the next model call: the one that crosses it is paid.
+  Migration `0108`.
+- **`KITSUDEN_MODEL_PRICES`**: your own price per model (US dollars per million tokens), used for the
+  cost on traces and for the dollar caps. A model without a price has an unknown cost, not zero,
+  and is refused to an agent with a dollar cap.
+- **`kitsuden kon eval <kon>`: evals for the author of a kon.** A kon ships cases in
+  `evals/<name>.eval.json`: a request in plain words, the calls of a right solution and checks on
+  what it leaves. The command runs them in a disposable lite instance, over MCP, as an agent with the
+  tool group and scopes of the case. Two free runs validate the cases: the solution must pass and an
+  agent that does nothing must fail; otherwise it exits 1. `--model --yes` with `--max-usd` or
+  `--max-tokens` also runs the instance's Agent Engine and reports tokens and cost; it spends
+  money. `--harness internal` runs the same files in a kons repository's own harness, which also
+  takes SQL. See [docs/kons/evals.md](docs/kons/evals.md).
+- **One command to a panel in the browser.** `npm create kitsuden@latest my-app`, in a terminal,
+  now writes the project, runs `bun install` and `bun run dev`, and the admin panel opens in the
+  browser once the server answers: its first screen creates the first administrator. `--yes`,
+  the new `--no-start` and a run with no terminal only write the files, as before.
+  - `@kitsuden/server` ships the admin panel and serves it on the API's own address (`/` is the
+    panel, `/api/…` the API), with the same `Content-Security-Policy` and security headers as the
+    Docker install's proxies. The API's root routes (`/api/`, `/llms.txt`, `/media/`,
+    `/.well-known/`, `/live`, `/ready`, `/health`, `/metrics`, `/slo`) are never answered by the
+    panel, and an unknown `/api/…` route keeps its JSON 404. `ADMIN_URL` defaults to the server's
+    address; `kitsuden-server start --no-panel` serves the API only.
+  - `kitsuden dev` opens the panel once per run (not on each restart), only at a terminal,
+    without `CI`, when the server listens on this machine's own names (not on another `HOST`),
+    and not with the new `--no-open`.
+  - A new app project's `.env` carries `ADMIN_URL=http://localhost:<port>`.
+  - `install.sh` and `install.ps1` print a link that opens the panel's first screen with the
+    setup token filled in (`…/#setup-token=…`, in the fragment, so it reaches no server log), and
+    open it in the browser on a desktop; `--no-open` / `-NoOpen` skips that, and so do CI and SSH
+    sessions.
 - **Agents run by Kitsuden can use the kons' operations.** A run of the engine (`ctx.agents.run`, an
   action of type `agent`, the playground) gets the operations of the toolset it names, or of the one
   in its agent's run settings: `kon:<id>` or `kon:<id>/<set>`, through the same authorization, quota,
@@ -314,9 +357,58 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `_migrations` table and none of the kons. It now delegates to `apps/api/scripts/migrate.ts` (or
   `kitsuden-server migrate`) with `--status`, `--dry-run`, `--kon`, `--all-kons` and `--baseline`.
   `--rollback` and `--fake` are gone: the runner has no down migrations.
+- **The core ships no grimoire.** The eight grimoires of `packages/grimoires` (`default`,
+  `commerce`, `corporate`, `documents`, `gaming`, `sharepoint`, `tournaments`, `worlds`) moved,
+  unchanged, to the `grimoires/` folder of the kons repository: a grimoire is a list of kons with
+  a theme, and the core names no kon it does not ship. `packages/grimoires` stays as the folder
+  where an installation keeps the ones it installed, as `packages/kons` is for kons.
+  - **A server** reads them from the folder `KITSUDEN_GRIMOIRES_DIR` names (for a checkout:
+    `../kitsuden-kons/grimoires`), otherwise from `packages/grimoires`. With none, the panel lists
+    none and the server runs as the core plus its kons.
+  - **The production image** copies every grimoire of its `kons` build context
+    (`docker/install-kons.mjs`). **Before building an image for a server with an active
+    grimoire, update the kitsuden-kons checkout the build uses**: with an older one the image
+    carries no grimoire, the build says so, and that grimoire's kons start switched off.
+  - **`kitsuden init --template <id>`** reads the grimoire from the kons repository (`--kons-from`,
+    `KITSUDEN_KONS_SOURCE`, `../kitsuden-kons`, or a clone of the official one made into the
+    project) and writes `KITSUDEN_GRIMOIRES_DIR` into the project's `.env`. A project made by an
+    earlier CLI needs that line added by hand. `kitsuden doctor` looks in the same folder.
 
 ### Fixed
 
+- **Covers uploaded from the panel show on a site with its own domain.** `GET /api/media/preset/:id/:preset`
+  answered with `Cross-Origin-Resource-Policy: same-origin`, so the browser downloaded the image and refused
+  to paint it. That route now answers `cross-origin` when what it serves is an image; the rest of the API
+  stays `same-origin`. A browser that cached the old header keeps it until the address changes.
+- **A kon installed from the panel can import the kons it depends on.** It was installed and stayed
+  off: "Cannot find package". The server links the installed kons to each other by package name.
+- **A kon installed from the panel starts at once after browsing the catalog.** On a server that had not
+  installed any, the kon was installed but left off («Cannot find package '@kitsuden/kon-sdk'») until a
+  restart: the catalog looked for its npm packages from a folder that did not exist yet, and Bun then failed
+  to resolve from it.
+- **The install plan says when a migration changes something of another database account.** It was found only
+  while installing. The plan now refuses it with `migration_not_owner` and names the file, the statement and
+  the object ([docs/kons/one-click-install.md](docs/kons/one-click-install.md#the-flow)).
+- **kon-blog and kon-games can be installed from the panel's catalog on a production server.** The
+  tables that were core tables before kons existed left the core in 0061, but their enum types and
+  search trigger functions stayed (`blog_status`, `blog_posts_search_update()`,
+  `games_search_update()` and three more), created at startup by the administrator. A kon installed
+  from the catalog migrates with the limited DDL role, which owns only what it creates, so the
+  install stopped at "must be owner of function blog_posts_search_update" and rolled back. Migration
+  0107 drops them where nothing uses them: a kon that has applied a migration keeps everything, and
+  an object something depends on stays. With them gone the kon creates its own.
+- **Lite mode: an operation that validates a kon entity no longer hangs the API.** Creating a CRM
+  company, for example, read the entity's definition on the global connection from inside the
+  request's transaction; lite mode has one connection, so the request waited for itself and every
+  other request behind it. Postgres installs were not affected. The warning about a statement stuck
+  in lite mode now also names the transaction that holds the connection.
+- **A run that fails closes its trace.** When the model provider failed, the run's trace stayed
+  `running` for ever and what the run had already spent was not recorded. It is now closed as
+  `error` with the reason and its tokens, and the failed call is a step.
+- **A cached answer no longer counts as spend.** Its trace repeated the tokens and cost of the run
+  that wrote the answer; it now has 0 tokens and a cost of 0, and says what was saved.
+- **Trace steps keep their order past nine model turns.** Steps were numbered by turn with a fixed
+  99 for the answer, so from the tenth turn they sorted after it.
 - **A text could pass for a call waiting for approval.** In a run of the engine, a tool result that quoted
   `KITSUDEN_E_APPROVAL_REQUIRED` and a proposal, such as a row somebody wrote, was reported as held
   (`ok: false`, with that `pendingApproval`) and could leave the run waiting on it. The proposal is now taken

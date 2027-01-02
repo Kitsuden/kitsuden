@@ -38,6 +38,9 @@
     durationMs?: number;
     tokensIn?: number;
     tokensOut?: number;
+    /** Millionths of a US dollar. null = the model has no price. */
+    costMicroUsd?: number | null;
+    metadata?: { model?: string; provider?: string } | null;
     errorMessage?: string;
     createdAt: string;
   }
@@ -70,6 +73,16 @@
     const total = (inTokens || 0) + (outTokens || 0);
     if (total === 0) return "";
     return `${total.toLocaleString(localeFormat())} tokens`;
+  }
+
+  /** A model call's cost: sub-cent figures keep their decimals, a run is many small calls. */
+  function formatCost(microUsd?: number | null): string {
+    if (microUsd == null) return "";
+    const usd = microUsd / 1_000_000;
+    return `$${usd.toLocaleString(localeFormat(), {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: usd > 0 && usd < 0.01 ? 6 : 2,
+    })}`;
   }
 
   const stepConfig: Record<Step["stepType"], { icon: any; color: string; label: string }> = {
@@ -172,6 +185,12 @@
               {/if}
               {#if step.tokensIn || step.tokensOut}
                 <span>• {formatTokens(step.tokensIn, step.tokensOut)}</span>
+              {/if}
+              {#if step.stepType === "llm_call" && step.costMicroUsd != null}
+                <span>• {formatCost(step.costMicroUsd)}</span>
+              {/if}
+              {#if step.stepType === "llm_call" && step.metadata?.model}
+                <span class="truncate">• {step.metadata.model}</span>
               {/if}
             </div>
           </div>

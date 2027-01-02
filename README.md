@@ -43,12 +43,20 @@ approval for anything risky.
 
 ```bash
 npm create kitsuden@latest my-app
-cd my-app && bun install
-bun run migrate          # the tables, in an embedded PostgreSQL
-bun run createadmin      # your first administrator
-bunx kitsuden install wiki --enable   # a kon from npm (optional)
-bun run dev              # serves http://localhost:3000
 ```
+
+That one command writes the project, installs it, starts the server on an embedded PostgreSQL
+and opens the admin panel in your browser: its first screen creates your administrator. The
+panel and the API share one address (`http://localhost:3000/` and `/api/`).
+
+```bash
+cd my-app
+bun run dev              # next time: migrates, serves, opens the panel
+bunx kitsuden install wiki --enable   # a kon from npm (optional; stop `bun run dev` first)
+```
+
+In a script or CI (`--yes`, `--no-start`, no terminal) it only writes the files; `bun run
+migrate` and `bun run createadmin` are the steps without a browser.
 
 Step by step, and what each file is: [the first five minutes](docs/first-five-minutes.md).
 
@@ -78,8 +86,9 @@ Set up Kitsuden as the backend for this project.
 1. Clone https://github.com/Kitsuden/kitsuden next to this folder and run
    ./install.sh (on Windows: powershell -ExecutionPolicy Bypass -File install.ps1).
    It needs Docker running and takes 5 to 15 minutes the first time.
-2. When it finishes, give me the panel URL and the one-time setup token it
-   printed, and wait while I create the administrator and an agent key.
+2. When it finishes, give me the setup link it printed (the panel URL with
+   the one-time setup token), and wait while I create the administrator and
+   an agent key.
 3. Read AGENTS.md and docs/agents/coding-agents.md in that repo, connect to
    its MCP server with the key I give you, and read GET /llms.txt before
    your first call. Never invent routes or scopes.
@@ -92,10 +101,12 @@ It generates every secret in `.env`, builds the images here from your checkout (
 and compose never pulls them), starts everything on this machine only and prints what
 to do next:
 
-1. Open the panel URL it prints (`http://localhost:3001`) and create the first
-   administrator. It asks for a one-time **setup token**, which the API prints in its
-   log when it starts with no administrator; the installer shows it, and you can read
-   it again with `docker compose -f docker-compose.yml logs kitsuden_api | grep -A4
+1. Create the first administrator in the panel (`http://localhost:3001`). On a desktop
+   the installer opens it in your browser, through the link it also prints
+   (`http://localhost:3001/#setup-token=…`), which fills in the one-time **setup token**;
+   `--no-open` (`-NoOpen` on Windows) skips the browser, and so do CI and SSH sessions.
+   The API prints that token in its log when it starts with no administrator; the
+   installer shows it, and you can read it again with `docker compose -f docker-compose.yml logs kitsuden_api | grep -A4
 "No administrator"`. A restart prints a new one.
 2. Create an agent under **Agents** and copy its key (`kitsuden_agent_…`; it is shown once).
 3. Point your MCP client at `http://localhost:3000/api/mcp` and have it send the key in
@@ -485,7 +496,7 @@ apps/api/            the API (Bun + Hono + Drizzle): routes, auth, module loader
 packages/engine/     @kitsuden/engine: policies, validation, errors, repo(), request scope, mail…
 packages/core/       core batteries: datasets, media, blocks, vector search, content publishing
 packages/kons/       installed kons (copies made by `kitsuden kon add`; empty in the repo)
-packages/grimoires/  curated sets of kons + theming
+packages/grimoires/  installed grimoires (sets of kons + theming; they live in the kons repo)
 packages/admin/      the SvelteKit admin panel
 packages/shared/     @kitsuden/shared: types, Zod schemas, API contracts
 packages/sdk/        @kitsuden/sdk: JS/TS client

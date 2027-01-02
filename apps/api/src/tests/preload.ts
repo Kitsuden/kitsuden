@@ -14,8 +14,18 @@
  * replace modules with `mock.module`), and only touches a Valkey when NODE_ENV is
  * `test`: never one that may hold anything else.
  */
+import { fileURLToPath } from "node:url";
+
 import { afterAll, beforeEach } from "bun:test";
 import { createClient } from "redis";
+
+// The core ships no grimoire (they live in the kons repository), so the tests that activate
+// one read it from a fixture: a grimoire with no kons and one theme.
+if (process.env.NODE_ENV === "test") {
+  process.env.KITSUDEN_GRIMOIRES_DIR ??= fileURLToPath(
+    new URL("./fixtures/grimoires", import.meta.url)
+  );
+}
 
 // One secrets key for the whole run, set before anything seals. The key is cached the first time
 // something is encrypted; when a file sealed before another file set the variable, the cache held

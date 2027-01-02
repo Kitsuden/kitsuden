@@ -167,12 +167,8 @@ for (const TEMPLATE of TEMPLATES) {
       const database = `kitsuden_test_tpl_${id}`;
       const role = `kitsuden_tpl_app_${id}`;
       const rolePassword = randomBytes(16).toString("hex");
-      const grimoire = JSON.parse(
-        readFileSync(
-          join(CHECKOUT, "packages", "grimoires", TEMPLATE.grimoire, "grimoire.json"),
-          "utf8"
-        )
-      );
+      // The grimoire's manifest as the kons repository has it: init copies it into the project.
+      let grimoire;
       let admin;
       let tmp;
       let project;
@@ -227,6 +223,8 @@ for (const TEMPLATE of TEMPLATES) {
           args.push("--kons-from", process.env.KITSUDEN_KONS_SOURCE);
         }
         runSync(process.execPath, [CLI, ...args], { cwd: tmp });
+        grimoire = JSON.parse(readFileSync(join(tmp, "my-site", "grimoire.json"), "utf8"));
+        assert.equal(grimoire.id, TEMPLATE.grimoire);
 
         setEnv(join(project, ".env"), {
           DATABASE_URL: appDb.toString(),

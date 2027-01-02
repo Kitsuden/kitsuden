@@ -20,13 +20,17 @@ import {
   existsSync,
   fstatSync,
   lstatSync,
+  mkdirSync,
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
+  unlinkSync,
 } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 
 import { setRegistryKons } from "../installed-kons";
 
@@ -150,6 +154,65 @@ export function materialize(pkg: StoredPackage, manifest: unknown): string {
   return dir;
 }
 
+/** `@kitsuden/kon-sdk` is the host's, not a kon: no package may stand in for it. */
+const HOST_PACKAGES = new Set(["kon-sdk"]);
+
+/** Removes what is at `path` without ever following a link into the kon it points to. */
+function removeLink(path: string): void {
+  const st = lstatSync(path, { throwIfNoEntry: false });
+  if (!st) return;
+  if (st.isSymbolicLink()) unlinkSync(path);
+  else rmSync(path, { recursive: true, force: true });
+}
+
+/**
+ * Makes the installed kons importable by package name from each other, as in `node_modules`: a kon
+ * that needs another imports `@kitsuden/kon-x` (docs/kons/publishing.md). Each gets a link in
+ * `kons/node_modules/` to its own verified folder, so both the importer and the server load the same
+ * module.
+ *
+ * Only a package named after its kon (`<scope>/<kon id>`) is linked: whatever else a package.json
+ * says, it cannot take the name of a library or of the host. Returns what could not be linked.
+ */
+export function linkKons(kons: { id: string; path: string }[]): string[] {
+  const root = join(konsDir(), "node_modules");
+  const wanted = new Map<string, string>();
+  for (const kon of kons) {
+    let name: unknown;
+    try {
+      name = (
+        JSON.parse(readFileSync(join(kon.path, "package.json"), "utf8")) as { name?: unknown }
+      ).name;
+    } catch {
+      continue; // no package.json: nobody can import it by name
+    }
+    const scope =
+      typeof name === "string" ? /^(@[a-z0-9][a-z0-9._-]*)\/([a-z0-9-]+)$/.exec(name) : null;
+    if (scope && scope[2] === kon.id && !HOST_PACKAGES.has(kon.id)) {
+      wanted.set(`${scope[1]}/${kon.id}`, kon.path);
+    }
+  }
+  const failed: string[] = [];
+  // Links of kons no longer installed go first.
+  for (const scope of existsSync(root) ? readdirSync(root) : []) {
+    for (const id of readdirSync(join(root, scope))) {
+      if (!wanted.has(`${scope}/${id}`)) removeLink(join(root, scope, id));
+    }
+  }
+  for (const [name, path] of wanted) {
+    const link = join(root, name);
+    try {
+      if (existsSync(link) && realpathSync(link) === realpathSync(path)) continue;
+      removeLink(link);
+      mkdirSync(dirname(link), { recursive: true });
+      symlinkSync(path, link, "junction"); // on Windows a junction needs no privilege
+    } catch (err) {
+      failed.push(`${name}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return failed;
+}
+
 /** Kons installed from the registry this replica could not unpack, and why. */
 const broken = new Map<string, string>();
 
@@ -187,6 +250,9 @@ export async function materializeRegistryKons(): Promise<{
       failed.push({ id: row.konId, reason });
       console.error(`  ✗ ${row.konId} (installed from the registry) is not loaded: ${reason}`);
     }
+  }
+  for (const problem of linkKons(ok)) {
+    console.error(`  ✗ other kons cannot import ${problem}`);
   }
   setRegistryKons(ok);
   return { ok, failed };

@@ -11,6 +11,9 @@
  *   node ../../scripts/release/dist-check.mjs              imports with Node
  *   node ../../scripts/release/dist-check.mjs --bun        imports with Bun (builds that target Bun)
  *   node ../../scripts/release/dist-check.mjs --no-import  existence only
+ *   node ../../scripts/release/dist-check.mjs --require=a,b  files the manifest does not name
+ *                                                          but the package is useless without
+ *                                                          (@kitsuden/server: the admin panel)
  *
  * Bins are checked for existence and a `#!` line, not run: running a CLI or a
  * server here would do whatever it does.
@@ -33,7 +36,16 @@ for (const key of ["main", "module", "types", "typings", "exports", "bin", "brow
   if (raw.publishConfig?.[key] !== undefined) pkg[key] = raw.publishConfig[key];
 }
 
+/** `--require=dist/panel/index.html,…`: paths relative to the package that must exist. */
+const required = process.argv
+  .filter((a) => a.startsWith("--require="))
+  .flatMap((a) => a.slice("--require=".length).split(","))
+  .filter(Boolean);
+
 const problems = [];
+for (const file of required) {
+  if (!existsSync(resolve(pkgDir, file))) problems.push(`required file ${file} does not exist`);
+}
 /** @type {{ file: string, kind: "import" | "require" | "types" | "other", from: string }[]} */
 const targets = [];
 
@@ -123,7 +135,7 @@ if (problems.length > 0) {
 }
 const loaded = noImport ? "existence only" : useBun ? "loaded with Bun" : "loaded with Node";
 console.log(
-  `[dist-check] ${pkg.name}: ${targets.length} entry file(s) and ${Object.keys(bins).length} bin(s) OK (${loaded})`
+  `[dist-check] ${pkg.name}: ${targets.length} entry file(s), ${Object.keys(bins).length} bin(s) and ${required.length} required file(s) OK (${loaded})`
 );
 // Bun's and Node's module loaders may keep handles open (timers in imported modules).
 process.exit(0);

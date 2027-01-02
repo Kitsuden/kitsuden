@@ -19,11 +19,16 @@
  *     kon missing from the image cannot be added later without rebuilding);
  *   · writes /app/kitsuden.kons.json, which is what the API reads to know
  *     what is installed. With no kons, the file stays empty: the API starts
- *     with the core only.
+ *     with the core only;
+ *   · copies every grimoire of the source (`grimoires/<id>/`) to
+ *     /app/packages/grimoires/<id>/. A grimoire is a list of kons with a theme and
+ *     lives with the kons; the image carries all of them because which one is active
+ *     is decided at run time (KITSUDEN_ACTIVE_GRIMOIRE or the panel), and an image
+ *     without the active one would start with that grimoire's kons switched off.
  *
  * No dependencies: runs with the base image's node before `pnpm install`.
  */
-import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 const origin = process.argv[2];
@@ -207,3 +212,32 @@ writeFileSync(
   ) + "\n"
 );
 console.log(`install-kons: ${Object.keys(kons).length} kon(s) in the image`);
+
+// ── Grimoires ────────────────────────────────────────────────────────────────
+// Data only (two JSON files, a stylesheet, a seed): nothing here is executed at build.
+const GRIMOIRE_ID = /^grimoire-[a-z0-9]+(-[a-z0-9]+)*$/;
+const grimoiresFrom = origin ? join(origin, "grimoires") : null;
+const grimoires = [];
+if (grimoiresFrom && existsSync(grimoiresFrom)) {
+  for (const entry of readdirSync(grimoiresFrom, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !GRIMOIRE_ID.test(entry.name)) continue;
+    const dir = join(grimoiresFrom, entry.name);
+    const g = readJson(join(dir, "grimoire.json"));
+    // The API finds a grimoire by the id in its manifest: a folder that says another
+    // one would be listed under a name nobody can activate.
+    if (g?.id !== entry.name)
+      fail(`${entry.name}: its grimoire.json declares another id (${JSON.stringify(g?.id)})`);
+    cpSync(dir, join(root, "packages", "grimoires", entry.name), {
+      recursive: true,
+      filter: (src) => !NOT_COPIED.has(basename(src)),
+    });
+    grimoires.push(entry.name);
+  }
+}
+if (requests.length && grimoires.length === 0)
+  console.warn(
+    "install-kons: the `kons` context has no grimoires/ folder, so the image carries no grimoire. " +
+      "If this installation has one active (KITSUDEN_ACTIVE_GRIMOIRE or the panel), its kons " +
+      "will start switched off: update the kitsuden-kons checkout and build again."
+  );
+console.log(`install-kons: ${grimoires.length} grimoire(s) in the image`);

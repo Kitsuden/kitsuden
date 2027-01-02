@@ -1,0 +1,18 @@
+{
+  "id": "grimoire-test",
+  "name": "Test grimoire",
+  "description": "A grimoire for the API suite: no kons, one theme. The core ships no grimoire of its own; the real ones live in the kons repository.",
+  "version": "1.0.0",
+  "type": "grimoire",
+  "kons": [],
+  "optional_kons": [],
+  "config": {
+    "theme": {
+      "css_entry": "variables.css",
+      "primary_color": "#4f46e5",
+      "accent_color": "#f59e0b"
+    }
+  },
+  "konConfig": {},
+  "seed": null
+}
