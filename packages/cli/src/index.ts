@@ -18,6 +18,7 @@ import { graphCommand } from "./commands/graph.js";
 import { initCommand } from "./commands/init.js";
 import { inspectCommand } from "./commands/inspect.js";
 import { installCommand } from "./commands/install.js";
+import { konEvalCommand } from "./commands/kon-eval.js";
 import {
   konInfoCommand,
   konKeygenCommand,
@@ -103,8 +104,8 @@ program
   .option("-p, --port <port>", "API port (default: PORT, else 3000)")
   .option("-h, --host <host>", "Host to bind to (default: HOST, else localhost)")
   .option("--no-watch", "Do not restart on file changes (a project with @kitsuden/server)")
-  .option("--api-only", "Checkout: start only the API server")
   .option("--no-open", "Do not open the admin panel in the browser once the server answers")
+  .option("--api-only", "Checkout: start only the API server")
   .option("--admin-only", "Checkout: start only the Admin UI")
   .action(devCommand);
 
@@ -502,6 +503,35 @@ konCmd
   .requiredOption("--index-key <file>", "Registry secret key")
   .option("--expires-days <days>", "Days until the index expires (default: 30)")
   .action(konResignCommand);
+
+konCmd
+  .command("eval <kon>")
+  .description(
+    "Run a kon's eval cases (evals/*.eval.json): its reference solutions must pass, a do-nothing agent must not"
+  )
+  .option("--case <ids...>", "Only these cases")
+  .option("--file <names...>", "Only these case files (without .eval.json)")
+  .option(
+    "--harness <which>",
+    "lite: a disposable instance, over MCP (default). internal: a kons repository's test harness, which has SQL",
+    "lite"
+  )
+  .option(
+    "--model",
+    "Also have a model do each case, with the instance's Agent Engine (spends money)"
+  )
+  .option("--yes", "With --model: accept that it spends money on your provider's account")
+  .option("--max-usd <dollars>", "With --model: the most the whole run may spend")
+  .option("--max-tokens <tokens>", "With --model: the most tokens the whole run may use")
+  .option("--repeats <n>", "With --model: times each case is run", "1")
+  .option("--dir <path>", "The kon's folder, when it is not installed in this project")
+  .option("--out <dir>", "Where the results file goes (default .kitsuden/evals)")
+  .option("--json", "Print the result as JSON")
+  .option(
+    "--root <dir>",
+    "Kitsuden project or kons repository root (default: found from the current folder)"
+  )
+  .action(konEvalCommand);
 
 konCmd
   .command("keygen")

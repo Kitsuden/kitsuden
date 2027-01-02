@@ -34,6 +34,43 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The worlds template no longer carries kon-lore's client nor its entity and timeline pages:
   kon-lore 0.2 ships them (with the family, the graph and the era bands), so a change to them
   needs no core release. `/world?q=` searches the lore. Merge order: the kons change first.
+- **A step per model call in a run's trace.** Every call a run makes to a model is an `llm_call`
+  step of its own with its tokens, latency, cost (`cost_micro_usd`), model and finish reason, and a
+  trace's totals are the sum of its steps. Before, a run wrote one step with its totals. The panel
+  shows the cost of a trace and of each call. See [docs/agents/spend.md](docs/agents/spend.md).
+- **Spend caps per agent.** Tokens and US dollars per UTC day and month on what an agent's runs
+  spend on model calls, set with its other quotas (`PUT /api/v1/agents/:id/quotas`: `modelTokensPerDay`,
+  `modelTokensPerMonth`, `modelSpendUsdPerDay`, `modelSpendUsdPerMonth`), answered with
+  `KITSUDEN_E_QUOTA_EXCEEDED`. A cap stops the next model call: the one that crosses it is paid.
+  Migration `0108`.
+- **`KITSUDEN_MODEL_PRICES`**: your own price per model (US dollars per million tokens), used for the
+  cost on traces and for the dollar caps. A model without a price has an unknown cost, not zero,
+  and is refused to an agent with a dollar cap.
+- **`kitsuden kon eval <kon>`: evals for the author of a kon.** A kon ships cases in
+  `evals/<name>.eval.json`: a request in plain words, the calls of a right solution and checks on
+  what it leaves. The command runs them in a disposable lite instance, over MCP, as an agent with the
+  tool group and scopes of the case. Two free runs validate the cases: the solution must pass and an
+  agent that does nothing must fail; otherwise it exits 1. `--model --yes` with `--max-usd` or
+  `--max-tokens` also runs the instance's Agent Engine and reports tokens and cost; it spends
+  money. `--harness internal` runs the same files in a kons repository's own harness, which also
+  takes SQL. See [docs/kons/evals.md](docs/kons/evals.md).
+- **One command to a panel in the browser.** `npm create kitsuden@latest my-app`, in a terminal,
+  now writes the project, runs `bun install` and `bun run dev`, and the admin panel opens in the
+  browser once the server answers: its first screen creates the first administrator. `--yes`,
+  the new `--no-start` and a run with no terminal only write the files, as before.
+  - `@kitsuden/server` ships the admin panel and serves it on the API's own address (`/` is the
+    panel, `/api/…` the API), with the same `Content-Security-Policy` and security headers as the
+    Docker install's proxies. The API's root routes (`/api/`, `/llms.txt`, `/media/`,
+    `/.well-known/`, `/live`, `/ready`, `/health`, `/metrics`, `/slo`) are never answered by the
+    panel, and an unknown `/api/…` route keeps its JSON 404. `ADMIN_URL` defaults to the server's
+    address; `kitsuden-server start --no-panel` serves the API only.
+  - `kitsuden dev` opens the panel once per run (not on each restart), only at a terminal,
+    without `CI`, and not with the new `--no-open`.
+  - A new app project's `.env` carries `ADMIN_URL=http://localhost:<port>`.
+  - `install.sh` and `install.ps1` print a link that opens the panel's first screen with the
+    setup token filled in (`…/#setup-token=…`, in the fragment, so it reaches no server log), and
+    open it in the browser on a desktop; `--no-open` / `-NoOpen` skips that, and so do CI and SSH
+    sessions.
 - **Agents run by Kitsuden can use the kons' operations.** A run of the engine (`ctx.agents.run`, an
   action of type `agent`, the playground) gets the operations of the toolset it names, or of the one
   in its agent's run settings: `kon:<id>` or `kon:<id>/<set>`, through the same authorization, quota,
@@ -355,6 +392,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   install stopped at "must be owner of function blog_posts_search_update" and rolled back. Migration
   0107 drops them where nothing uses them: a kon that has applied a migration keeps everything, and
   an object something depends on stays. With them gone the kon creates its own.
+- **Lite mode: an operation that validates a kon entity no longer hangs the API.** Creating a CRM
+  company, for example, read the entity's definition on the global connection from inside the
+  request's transaction; lite mode has one connection, so the request waited for itself and every
+  other request behind it. Postgres installs were not affected. The warning about a statement stuck
+  in lite mode now also names the transaction that holds the connection.
+- **A run that fails closes its trace.** When the model provider failed, the run's trace stayed
+  `running` for ever and what the run had already spent was not recorded. It is now closed as
+  `error` with the reason and its tokens, and the failed call is a step.
+- **A cached answer no longer counts as spend.** Its trace repeated the tokens and cost of the run
+  that wrote the answer; it now has 0 tokens and a cost of 0, and says what was saved.
+- **Trace steps keep their order past nine model turns.** Steps were numbered by turn with a fixed
+  99 for the answer, so from the tenth turn they sorted after it.
 - **A text could pass for a call waiting for approval.** In a run of the engine, a tool result that quoted
   `KITSUDEN_E_APPROVAL_REQUIRED` and a proposal, such as a row somebody wrote, was reported as held
   (`ok: false`, with that `pendingApproval`) and could leave the run waiting on it. The proposal is now taken
