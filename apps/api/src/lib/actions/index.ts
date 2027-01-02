@@ -23,6 +23,7 @@ export {
   // CRUD
   listActions,
   getAction,
+  getActionBySlug,
   createAction,
   updateAction,
   deleteAction,

@@ -29,6 +29,37 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Incoming webhooks in the panel.** Actions → New webhook → Incoming creates one (name, slug,
+  HMAC or bearer, signature scheme, a generated secret) and shows its address, its secret once and
+  its event, `webhook:<slug>`. From there or from the row's menu, "Create a rule for it" opens the
+  rule editor on that event; `GET /api/automation/catalog` lists each active webhook's event.
+- **A kon's own code can run as its Postgres role** (opt-in, off by default:
+  `KITSUDEN_KON_ROLES=enforce` and `"database": { "isolation": "role" }` in kon.json). The role
+  applies to the kon's handlers, not to the core's work in the same request. What it covers and
+  what it does not: `docs/plans/kon-database-isolation.md`.
+- **Remote kons, first version.** A kon.json with `"kitsuden": { "runtime": "remote" }` declares
+  its operations as data and the core forwards each validated call, signed, to the kon's service.
+  No code of the package is loaded. The per-call API token and the install plan are not built:
+  `docs/plans/remote-kons.md`.
+- **Incoming webhooks have a public address.** A `webhook_in` action could only be run by an
+  administrator, who wrote the "request" inside the call: no provider could reach it. Now
+  `POST /api/hooks/<slug>` receives the real request, checks the action's HMAC signature or bearer
+  token over the raw bytes, and runs every action that listens to the event `webhook:<slug>` (a
+  rule, a `code` action, an agent). A request that fails the check leaves nothing on the action, so
+  unsigned requests cannot pause it; what is recorded never carries the signature, the token or a
+  cookie. A delivery the provider sends twice (same delivery id header) runs once.
+  `config.signatureScheme` takes `stripe` and `standard-webhooks` besides the plain body
+  signature; both refuse a delivery more than five minutes old. The event source `webhook:` is
+  reserved: a kon cannot emit it. See [automation](docs/automation.md#incoming-webhooks).
+
+- **A Postgres role per kon: report and grants.**
+  `apps/api/scripts/kon-roles.ts report <kons dir>` lists, per kon, the tables its code names
+  outside its own and outside `database.reads` in its kon.json; `apply` creates
+  `kitsuden_kon_<short id>` with exactly those grants on a database whose name contains "test".
+  The API uses them only for a kon that opted in (above). See the
+  [plan](docs/plans/kon-database-isolation.md), which also records what a role set with
+  `SET LOCAL ROLE` does not hold.
+
 - **A kon can ship its own pages for a website.** A template project's `setup` lays each
   kon's `site/` folder over the project's `site/`, keeping any file the project already has.
   The worlds template no longer carries kon-lore's client nor its entity and timeline pages:

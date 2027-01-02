@@ -3,15 +3,27 @@
   import ListView from "$lib/components/list/ListView.svelte";
   import { t } from "$lib/i18n";
   import { memorySource, type Row } from "$lib/list/source";
-  import { Badge, Button, Dialog, Field, Input, MenuItem, Select, Textarea, toast } from "tallao";
+  import {
+    Badge,
+    Button,
+    Dialog,
+    DropdownMenu,
+    Field,
+    Input,
+    MenuItem,
+    Select,
+    Textarea,
+    toast,
+  } from "tallao";
   /**
    * ActionsView.svelte — Unified UI for Workers + Webhooks, on the list template
    *
    * Uses the new unified /api/actions API.
    * Falls back to legacy APIs if the new API is not available.
    */
-  import { Code, Workflow, Webhook } from "lucide-svelte";
+  import { ChevronDown, Code, Workflow, Webhook } from "lucide-svelte";
   import { onMount, untrack } from "svelte";
+  import InboundWebhookDialog from "./InboundWebhookDialog.svelte";
   import RuleEditor from "./RuleEditor.svelte";
   import type { EditableRule } from "./rule-draft";
 
@@ -80,7 +92,20 @@
   let ruleEditorOpen = $state(false);
   let editingRule = $state<EditableRule | null>(null);
 
-  function openRuleEditor(action: Action | null) {
+  /** A new rule opened from an incoming webhook starts on that webhook's event. */
+  let ruleInitialEvent = $state<string | null>(null);
+
+  // Incoming webhooks have their own dialog (InboundWebhookDialog.svelte).
+  let inboundOpen = $state(false);
+  let inboundExisting = $state<{ name: string; slug: string } | null>(null);
+
+  function openInbound(action: Action | null) {
+    inboundExisting = action ? { name: action.name, slug: action.slug } : null;
+    inboundOpen = true;
+  }
+
+  function openRuleEditor(action: Action | null, initialEvent: string | null = null) {
+    ruleInitialEvent = initialEvent;
     editingRule = action
       ? {
           id: action.id,
@@ -101,7 +126,7 @@
   const stats = $derived({
     total: actions.length,
     code: actions.filter((a) => a.type === "code").length,
-    webhooks: actions.filter((a) => a.type === "webhook_out").length,
+    webhooks: actions.filter((a) => a.type === "webhook_out" || a.type === "webhook_in").length,
     rules: actions.filter((a) => a.type === "rule").length,
     active: actions.filter((a) => a.status === "active").length,
     paused: actions.filter((a) => a.status === "paused").length,
@@ -385,6 +410,7 @@
   }
 
   function getTriggerLabel(action: Action): string {
+    if (action.type === "webhook_in") return `POST /api/hooks/${action.slug}`;
     if (action.trigger === "cron" && action.triggerConfig?.cronExpression) {
       return t("actionsView.cron", { cronExpression: action.triggerConfig.cronExpression });
     }
@@ -509,10 +535,27 @@
       <Code size={16} aria-hidden="true" />
       {t("actionsView.newWorker")}
     </Button>
-    <Button onclick={() => openCreateModal("webhook_out")}>
-      <Webhook size={16} aria-hidden="true" />
-      {t("actionsView.newWebhook")}
-    </Button>
+    {#if useNewApi}
+      <!-- One button for both directions: a fourth one squeezes the title on a narrow window. -->
+      <DropdownMenu label={t("actionsView.newWebhook")} placement="bottom-end">
+        {#snippet trigger(props)}
+          <Button {...props}>
+            <Webhook size={16} aria-hidden="true" />
+            {t("actionsView.newWebhook")}
+            <ChevronDown size={14} aria-hidden="true" />
+          </Button>
+        {/snippet}
+        <MenuItem onSelect={() => openInbound(null)}>{t("inboundWebhook.menuIncoming")}</MenuItem>
+        <MenuItem onSelect={() => openCreateModal("webhook_out")}>
+          {t("inboundWebhook.menuOutgoing")}
+        </MenuItem>
+      </DropdownMenu>
+    {:else}
+      <Button onclick={() => openCreateModal("webhook_out")}>
+        <Webhook size={16} aria-hidden="true" />
+        {t("actionsView.newWebhook")}
+      </Button>
+    {/if}
   {/snippet}
 
   <ListView
@@ -533,6 +576,14 @@
         {#if action.type === "rule"}
           <MenuItem onSelect={() => openRuleEditor(action)}>{t("actionsView.editRule")}</MenuItem>
         {/if}
+        {#if action.type === "webhook_in"}
+          <MenuItem onSelect={() => openInbound(action)}>
+            {t("inboundWebhook.showAddress")}
+          </MenuItem>
+          <MenuItem onSelect={() => openRuleEditor(null, `webhook:${action.slug}`)}>
+            {t("inboundWebhook.createRule")}
+          </MenuItem>
+        {/if}
         {#if action.type === "code" || (action.type === "rule" && action.trigger === "manual")}
           <MenuItem onSelect={() => runAction(action)}>{t("actionsView.runNow")}</MenuItem>
         {/if}
@@ -544,7 +595,19 @@
   </ListView>
 </Page>
 
-<RuleEditor bind:open={ruleEditorOpen} rule={editingRule} onSaved={loadActions} />
+<RuleEditor
+  bind:open={ruleEditorOpen}
+  rule={editingRule}
+  initialEvent={ruleInitialEvent}
+  onSaved={loadActions}
+/>
+
+<InboundWebhookDialog
+  bind:open={inboundOpen}
+  existing={inboundExisting}
+  onSaved={loadActions}
+  onCreateRule={(eventName) => openRuleEditor(null, eventName)}
+/>
 
 <Dialog
   bind:open={showCreateModal}

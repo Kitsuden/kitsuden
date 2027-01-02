@@ -186,6 +186,7 @@ import { dynamicDocsRouter } from "./routes/docs-dynamic";
 import { functionsRoutes } from "./routes/functions";
 import { graphqlRoutes, invalidateGraphQLCache } from "./routes/graphql";
 import { healthRoutes } from "./routes/health";
+import { INBOUND_WEBHOOKS_ROUTE, inboundWebhookRoutes } from "./routes/inbound-webhooks";
 import { inlineRelationsRoutes } from "./routes/inline-relations";
 import konAssetsRoutes from "./routes/kon-assets";
 import { konConfigRoutes } from "./routes/kon-config";
@@ -1312,6 +1313,9 @@ app.route("/api/brain", brainRoutes);
 // Automation (docs/automation.md): the catalog of events and steps, and the dry run of an action.
 // As the system: `actions` is a system-only table. The stored actions themselves stay at /api/actions.
 app.route(AUTOMATION_ROUTE, automationRoutes);
+// Incoming webhooks: the public address of a `webhook_in` action. Its signature is the
+// authentication; the actions that listen to `webhook:<slug>` run after the 202.
+app.route(INBOUND_WEBHOOKS_ROUTE, inboundWebhookRoutes);
 // Who opened which secret a kon sealed (docs/kons/secrets.md). Under /api/admin: administrators.
 app.route(SECRET_ACCESS_ROUTE, secretAccessRoutes);
 mountKonRls(app, REPORTS_ROUTE);

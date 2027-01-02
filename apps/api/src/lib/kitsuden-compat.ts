@@ -95,12 +95,14 @@ export function satisfiesKitsudenRange(currentVersion: string, range: string): b
  */
 export function checkKonCompatibility(
   coreVersion: string,
-  manifest: { id?: string; kitsuden?: string; minKitsudenVersion?: string } | null | undefined
+  manifest: { id?: string; kitsuden?: unknown; minKitsudenVersion?: string } | null | undefined
 ): string | null {
   if (!manifest) return null;
 
+  // An object (`{ "type": "kon", "runtime": "remote" }`) says what the kon is, not a version.
+  const declared = typeof manifest.kitsuden === "string" ? manifest.kitsuden : null;
   const range =
-    manifest.kitsuden ?? (manifest.minKitsudenVersion ? `>=${manifest.minKitsudenVersion}` : null);
+    declared ?? (manifest.minKitsudenVersion ? `>=${manifest.minKitsudenVersion}` : null);
   if (!range) return null;
 
   if (satisfiesKitsudenRange(coreVersion, range)) return null;

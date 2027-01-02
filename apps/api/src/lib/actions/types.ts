@@ -150,6 +150,13 @@ export interface ActionContext {
     rawBody?: string;
   };
 
+  /**
+   * The request was authenticated before it got here (the public inbound route checks the
+   * signature over the raw bytes and then drops the credential headers). Never taken from a
+   * caller's body: `POST /api/actions/:id/execute` does not set it.
+   */
+  requestVerified?: boolean;
+
   // Environment variables
   env: Record<string, string>;
 

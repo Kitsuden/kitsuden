@@ -7,7 +7,7 @@
   },
   "contract": {
     "apiVersion": "0.9.5-beta",
-    "sha256": "b61aca9c3771fa356bdf02f257a95678900093010a92dfb8eb4ccee5266271de"
+    "sha256": "159040c11b32ba82c4750edc348c13e4409dfb64f2cc98a2110c413633a3841e"
   },
   "filters": {
     "includeKons": [],
@@ -15,7 +15,7 @@
     "includePaths": [],
     "excludePaths": []
   },
-  "operations": 210,
+  "operations": 211,
   "kons": {
     "kon-accounts": 1,
     "kon-agent-notifications": 3,
@@ -34,6 +34,7 @@
     "kon-external-mcp": 9,
     "kon-external-mcp-oauth": 1,
     "kon-health": 1,
+    "kon-hooks": 1,
     "kon-media": 15,
     "kon-models": 1,
     "kon-oauth": 4,

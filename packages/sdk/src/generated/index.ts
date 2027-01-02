@@ -19,6 +19,7 @@ import { operations as datasetsOps, type DatasetsApi } from "./kons/datasets";
 import { operations as externalMcpOps, type ExternalMcpApi } from "./kons/external-mcp";
 import { operations as externalMcpOauthOps, type ExternalMcpOauthApi } from "./kons/external-mcp-oauth";
 import { operations as healthOps, type HealthApi } from "./kons/health";
+import { operations as hooksOps, type HooksApi } from "./kons/hooks";
 import { operations as mediaOps, type MediaApi } from "./kons/media";
 import { operations as modelsOps, type ModelsApi } from "./kons/models";
 import { operations as oauthOps, type OauthApi } from "./kons/oauth";
@@ -51,6 +52,7 @@ export * as Datasets from "./kons/datasets";
 export * as ExternalMcp from "./kons/external-mcp";
 export * as ExternalMcpOauth from "./kons/external-mcp-oauth";
 export * as Health from "./kons/health";
+export * as Hooks from "./kons/hooks";
 export * as Media from "./kons/media";
 export * as Models from "./kons/models";
 export * as Oauth from "./kons/oauth";
@@ -110,6 +112,8 @@ export interface KitsudenKons {
   readonly externalMcpOauth: ExternalMcpOauthApi;
   /** kon-health: How the API itself is doing: SLOs, latency, alerts, pool and memory (administrators only). */
   readonly health: HealthApi;
+  /** kon-hooks: The public address where an outside service delivers a webhook to a `webhook_in` action. */
+  readonly hooks: HooksApi;
   /** kon-media: Media file management with S3/MinIO storage */
   readonly media: MediaApi;
   /** kon-models: The models declared with defineModel in the mounted kons (for the admin panel). */
@@ -159,6 +163,7 @@ export const KONS = {
   externalMcp: externalMcpOps,
   externalMcpOauth: externalMcpOauthOps,
   health: healthOps,
+  hooks: hooksOps,
   media: mediaOps,
   models: modelsOps,
   oauth: oauthOps,

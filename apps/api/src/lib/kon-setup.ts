@@ -44,6 +44,7 @@ import type {
   KonSecrets,
 } from "@kitsuden/shared";
 
+import { asCoreServices, konDbRole, runAsKonDb } from "../../../../packages/engine/src/db-role";
 import { messageOf } from "../../../../packages/engine/src/errors";
 import { readProcessors } from "../services/agent-processors";
 
@@ -219,6 +220,16 @@ function warnOnce(key: string, message: string): void {
 
 /** The context one kon receives: the shared one, with the kon-scoped services tied to `konId`. */
 export function bindKonContext(base: KonContext, konId: string): KonContext {
+  const bound = bindKonServices(base, konId);
+  // A kon that runs as a Postgres role: the services the core hands it run as the core, since
+  // the code behind them writes the core's tables. `db` is the kon's own way to the database and
+  // stays as it is (packages/engine/src/db-role.ts).
+  if (!konDbRole(konId)) return bound;
+  const { db, ...services } = bound;
+  return { ...(asCoreServices(services) as typeof services), db } as KonContext;
+}
+
+function bindKonServices(base: KonContext, konId: string): KonContext {
   // This binding: the context a kon registers its realtime channels through (realtime-kon-channels.ts).
   const binding = {};
   return {
@@ -289,6 +300,14 @@ export function bindKonKnowledge(konId: string): KonKnowledge {
   };
 }
 
+/**
+ * The kon's own code, called by the core: in its kon scope (what it queues is checked as this kon)
+ * and, if the kon runs as a Postgres role, with that role (packages/engine/src/db-role.ts).
+ */
+function asKonCode<T>(konId: string, fn: () => T): T {
+  return runAsKon(konId, () => runAsKonDb(konId, fn));
+}
+
 function scopedEvents(konId: string, events: KonEvents): KonEvents {
   return {
     ...events,
@@ -296,7 +315,7 @@ function scopedEvents(konId: string, events: KonEvents): KonEvents {
       events.on(
         event,
         typeof handler === "function"
-          ? (data: unknown) => runAsKon(konId, () => handler(data))
+          ? (data: unknown) => asKonCode(konId, () => handler(data))
           : handler
       ),
   };
@@ -319,10 +338,10 @@ function scopedCallbacks<
               ? {
                   ...h,
                   ...(typeof h.run === "function"
-                    ? { run: (input, ctx) => runAsKon(konId, () => h.run(input, ctx)) }
+                    ? { run: (input, ctx) => asKonCode(konId, () => h.run(input, ctx)) }
                     : {}),
                   ...(typeof h.preview === "function"
-                    ? { preview: (input, ctx) => runAsKon(konId, () => h.preview!(input, ctx)) }
+                    ? { preview: (input, ctx) => asKonCode(konId, () => h.preview!(input, ctx)) }
                     : {}),
                 }
               : h
@@ -333,7 +352,7 @@ function scopedCallbacks<
       ? {
           schedules: konDef.schedules.map((s) =>
             s && typeof s === "object" && typeof s.run === "function"
-              ? { ...s, run: (ctx, tick) => runAsKon(konId, () => s.run(ctx, tick)) }
+              ? { ...s, run: (ctx, tick) => asKonCode(konId, () => s.run(ctx, tick)) }
               : s
           ) as KonDefinition["schedules"],
         }
@@ -342,7 +361,7 @@ function scopedCallbacks<
       ? {
           workers: konDef.workers.map((w) =>
             w && typeof w === "object" && typeof w.run === "function"
-              ? { ...w, run: (ctx, runtime) => runAsKon(konId, () => w.run(ctx, runtime)) }
+              ? { ...w, run: (ctx, runtime) => asKonCode(konId, () => w.run(ctx, runtime)) }
               : w
           ) as KonDefinition["workers"],
         }

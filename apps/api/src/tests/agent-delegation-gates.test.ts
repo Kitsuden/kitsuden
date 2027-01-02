@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { OperationContext } from "@kitsuden/shared";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -53,6 +53,10 @@ import {
   type People,
 } from "./helpers/delegation-kon";
 import { generateTestId, isDatabaseAvailable } from "./setup";
+
+// Hundreds of queries in series: on a busy machine bun's 5 s are not enough, and a test that is cut
+// short leaves its transaction open, so the next one deadlocks with it.
+setDefaultTimeout(60_000);
 
 const ADMIN_KON = "kon-qa-delegation-admin";
 const ADMIN_MOUNT = "/api/qa-delegation-admin";
@@ -485,14 +489,13 @@ describe("on behalf of a person: the datasets the agent is denied", () => {
   type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
   /** Entries of the dataset that Postgres gives with these settings, as the application. */
   async function entries(tx: Tx, settings: Record<string, string>): Promise<number> {
-    for (const name of [
-      "current_user_id",
-      "current_user_role",
-      "agent_scopes",
-      "acting_agent_scopes",
-    ]) {
-      await tx.execute(sql`SELECT set_config(${`app.${name}`}, ${settings[name] ?? ""}, true)`);
-    }
+    const value = (name: string) => settings[name] ?? "";
+    // One statement: the callers below are asked hundreds of times, one after another.
+    await tx.execute(sql`SELECT
+      set_config('app.current_user_id', ${value("current_user_id")}, true),
+      set_config('app.current_user_role', ${value("current_user_role")}, true),
+      set_config('app.agent_scopes', ${value("agent_scopes")}, true),
+      set_config('app.acting_agent_scopes', ${value("acting_agent_scopes")}, true)`);
     await tx.execute(sql`SET LOCAL ROLE kitsuden_app`);
     const found = await tx.execute(
       sql`SELECT id FROM data_entries WHERE data_set_id = ${datasetId}::uuid`

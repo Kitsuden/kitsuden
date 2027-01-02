@@ -44,6 +44,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 
+import { runAsKonDb } from "../../../../packages/engine/src/db-role";
 import {
   configureKonQueueGuard,
   queue,
@@ -403,7 +404,8 @@ export function checkKonHandle(
     );
   }
   owners.set(target, { konId, senders: options.senders });
-  const scoped: QueueHandler = (job) => runAsKon(konId, () => fn(job));
+  // The kon's own code: in its scope and, if it has one, as its Postgres role (db-role.ts).
+  const scoped: QueueHandler = (job) => runAsKon(konId, () => runAsKonDb(konId, () => fn(job)));
 
   if (verdict.mapped && target !== name) {
     // The old plain name: jobs already queued there go to the same handler, as long as it is free.

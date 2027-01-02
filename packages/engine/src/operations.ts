@@ -56,6 +56,7 @@ import { Hono, type Context, type MiddlewareHandler } from "hono";
 import type { z, ZodTypeAny } from "zod";
 
 import { can, deniedToActingAgent, type AuthzUser } from "./authz";
+import { runAsKonDb, withoutDbRole } from "./db-role";
 import { AppError, failureKind, respondError } from "./errors";
 import { flowResponse } from "./flows";
 import type { TransactionalConnection, RlsUser } from "./rls-request";
@@ -338,9 +339,14 @@ async function run(
       user,
       konId,
       operation: op,
-      can: (resource, action) => grantsOperation(konId, op, user, { resource, action, input }),
+      // The core's permission check, asked from the kon's code: as the core (db-role.ts).
+      can: (resource, action) =>
+        withoutDbRole(() => grantsOperation(konId, op, user, { resource, action, input })),
       authorize: async (resource, action) => {
-        if (await grantsOperation(konId, op, user, { resource, action, input })) return;
+        if (
+          await withoutDbRole(() => grantsOperation(konId, op, user, { resource, action, input }))
+        )
+          return;
         throw new Denied(
           user ? 403 : 401,
           user ? denialReason(konId, op, action) : "Session required"
@@ -348,7 +354,8 @@ async function run(
       },
     };
 
-    const result = await op.handle(input as never, h);
+    // The kon's own code: its queries go out as the kon's role, if it has one (db-role.ts).
+    const result = await runAsKonDb(konId, () => op.handle(input as never, h));
     if (result instanceof Response) return result;
     // A flow: each `yield` is an SSE event, each step in
     // its short RLS transaction with whoever asks (flows.ts).

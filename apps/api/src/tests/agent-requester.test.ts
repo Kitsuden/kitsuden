@@ -18,7 +18,7 @@ import { db } from "../db";
 import { agentIdentities, apiKeys, modules } from "../db/schema";
 import { app } from "../index";
 import { invalidateActiveKons } from "../lib/deferred-kons";
-import { mountHotKon, unmountHotKon } from "../lib/hot-kons";
+import { mountHotKon, stopHotKonSync, unmountHotKon } from "../lib/hot-kons";
 import { pauseWorker, processPending, setupWorkers, shutdownQueues } from "../lib/queue";
 import { markLiveRequest } from "../lib/requester";
 import { createTestKonContext } from "../lib/test-kon-context";
@@ -70,6 +70,7 @@ beforeAll(async () => {
   await db.insert(modules).values({ key: KON, name: "Requester test", enabled: true });
   invalidateActiveKons();
   pauseWorker(true);
+  stopHotKonSync();
   // Mounted from inside a person's request, as a first activation can be.
   const mounted = await runInRequestScope({}, () => {
     markLiveRequest("whoever-activated");

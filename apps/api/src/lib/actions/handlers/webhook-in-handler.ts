@@ -22,9 +22,29 @@ export interface WebhookInRequest {
   rawBody?: string;
 }
 
+/**
+ * How an `hmac` action's signature is laid out. Providers agree on HMAC-SHA256 and on little else.
+ *
+ * - `body` (default): the hex HMAC of the raw body in `X-Signature`, `X-Hub-Signature-256` or
+ *   `X-Kitsuden-Signature`, with or without a `sha256=` prefix. GitHub and most others.
+ * - `stripe`: `Stripe-Signature: t=<unix seconds>,v1=<hex>`; the HMAC covers `<t>.<raw body>`.
+ * - `standard-webhooks`: the `webhook-id`, `webhook-timestamp` and `webhook-signature` headers of
+ *   standardwebhooks.com (Svix and the services built on it); the HMAC, in base64, covers
+ *   `<id>.<timestamp>.<raw body>` and the secret is `whsec_<base64 key>`.
+ *
+ * The last two sign a timestamp: a delivery older or newer than the tolerance is refused, so a
+ * captured request cannot be sent again later.
+ */
+export const WEBHOOK_SIGNATURE_SCHEMES = ["body", "stripe", "standard-webhooks"] as const;
+export type WebhookSignatureScheme = (typeof WEBHOOK_SIGNATURE_SCHEMES)[number];
+
+/** Five minutes, what both timestamped schemes recommend. */
+export const WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS = 300;
+
 interface WebhookInConfig {
   authType?: "none" | "hmac" | "bearer";
   secret?: string;
+  signatureScheme?: WebhookSignatureScheme;
 }
 
 /**
@@ -39,6 +59,13 @@ export function webhookInConfigProblem(config: unknown): string | null {
   if (c.authType !== "none" && (typeof c.secret !== "string" || c.secret.length < 16)) {
     return `config.secret (16 characters or more) is required with authType "${c.authType}"`;
   }
+  const scheme = (c as { signatureScheme?: unknown }).signatureScheme;
+  if (scheme !== undefined) {
+    if (c.authType !== "hmac") return 'config.signatureScheme only applies to authType "hmac"';
+    if (!WEBHOOK_SIGNATURE_SCHEMES.includes(scheme as WebhookSignatureScheme)) {
+      return `config.signatureScheme must be one of: ${WEBHOOK_SIGNATURE_SCHEMES.join(", ")}`;
+    }
+  }
   return null;
 }
 
@@ -46,7 +73,8 @@ export async function executeWebhookInAction(
   action: Action,
   context: ActionContext,
 
-  _webhookRequest: WebhookInRequest
+  _webhookRequest: WebhookInRequest,
+  options: { verified?: boolean } = {}
 ): Promise<ActionResult> {
   const startTime = Date.now();
 
@@ -63,8 +91,10 @@ export async function executeWebhookInAction(
     };
   }
 
-  if (config.authType === "hmac") {
-    const isValid = validateHmacSignature(_webhookRequest, { secret: config.secret });
+  // `verified`: the public route (routes/inbound-webhooks.ts) already checked the signature over
+  // the raw bytes, and what reaches here no longer carries the credential headers.
+  if (!options.verified && config.authType === "hmac") {
+    const isValid = validateHmacSignature(_webhookRequest, config);
     if (!isValid) {
       return {
         success: false,
@@ -74,7 +104,7 @@ export async function executeWebhookInAction(
     }
   }
 
-  if (config.authType === "bearer") {
+  if (!options.verified && config.authType === "bearer") {
     const isValid = validateBearerToken(_webhookRequest, { secret: config.secret });
     if (!isValid) {
       return {
@@ -98,11 +128,60 @@ export async function executeWebhookInAction(
   };
 }
 
-function validateHmacSignature(request: WebhookInRequest, config: { secret?: string }): boolean {
+/**
+ * Whether a request passes the authentication an action's `config` asks for. A config with no
+ * (or an unknown) `authType` passes nothing: only an explicit `"none"` takes anyone.
+ */
+export function webhookInAuthorized(
+  config: unknown,
+  request: WebhookInRequest,
+  now: number = Date.now()
+): boolean {
+  const c = (config ?? {}) as WebhookInConfig;
+  if (c.authType === "none") return true;
+  if (c.authType === "hmac") return validateHmacSignature(request, c, now);
+  if (c.authType === "bearer") return validateBearerToken(request, { secret: c.secret });
+  return false;
+}
+
+/** The bytes that were signed, never a re-serialization of the parsed body (see `rawBody`). */
+function signedBody(request: WebhookInRequest): string | null {
+  if (typeof request.rawBody === "string") return request.rawBody;
+  return typeof request.body === "string" ? request.body : null;
+}
+
+/** Constant time, and `false` for anything that is not the same number of bytes. */
+function sameBytes(provided: Buffer, expected: Buffer): boolean {
+  return provided.length === expected.length && timingSafeEqual(provided, expected);
+}
+
+/** Unix seconds within the tolerance of `now`. Only digits: `Number("1e9")` is not a timestamp. */
+function freshTimestamp(value: string | undefined, now: number): boolean {
+  if (!value || !/^\d{1,12}$/.test(value)) return false;
+  return Math.abs(now / 1000 - Number(value)) <= WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS;
+}
+
+function validateHmacSignature(
+  request: WebhookInRequest,
+  config: { secret?: string; signatureScheme?: WebhookSignatureScheme },
+  now: number = Date.now()
+): boolean {
   // `authType: "hmac"` with no secret used to accept any request: an action
   // that asks for a signature and has nothing to check it against refuses
   // (security review 2026-11-03).
   if (!config.secret) return false;
+
+  const body = signedBody(request);
+  if (body === null) return false;
+
+  if (config.signatureScheme === "stripe") {
+    return validStripeSignature(request.headers["stripe-signature"], body, config.secret, now);
+  }
+  if (config.signatureScheme === "standard-webhooks") {
+    return validStandardSignature(request.headers, body, config.secret, now);
+  }
+  // An unknown scheme is not the default one: a typo must not quietly weaken the check.
+  if (config.signatureScheme !== undefined && config.signatureScheme !== "body") return false;
 
   const signatureHeader =
     request.headers["x-signature"] ||
@@ -111,34 +190,69 @@ function validateHmacSignature(request: WebhookInRequest, config: { secret?: str
 
   if (!signatureHeader) return false;
 
-  // The raw bytes, never a re-serialization of the parsed body (see `rawBody`).
-  const body =
-    typeof request.rawBody === "string"
-      ? request.rawBody
-      : typeof request.body === "string"
-        ? request.body
-        : null;
-  if (body === null) return false;
-
-  const expectedSignature = createHmac("sha256", config.secret).update(body).digest("hex");
+  const expected = createHmac("sha256", config.secret).update(body).digest();
 
   // Extract signature from header (format: "sha256=abc123" or just "abc123")
-  const providedSignature = signatureHeader.includes("=")
-    ? signatureHeader.split("=")[1]
-    : signatureHeader;
+  const provided = signatureHeader.includes("=") ? signatureHeader.split("=")[1] : signatureHeader;
 
-  try {
-    const providedBuffer = Buffer.from(providedSignature, "hex");
-    const expectedBuffer = Buffer.from(expectedSignature, "hex");
+  return sameBytes(Buffer.from(provided ?? "", "hex"), expected);
+}
 
-    if (providedBuffer.length !== expectedBuffer.length) {
-      return false;
-    }
-
-    return timingSafeEqual(providedBuffer, expectedBuffer);
-  } catch {
-    return false;
+/** `t=1700000000,v1=<hex>[,v1=<hex>…]`: several `v1` while the provider rotates a secret. */
+function validStripeSignature(
+  header: string | undefined,
+  body: string,
+  secret: string,
+  now: number
+): boolean {
+  if (!header) return false;
+  let timestamp: string | undefined;
+  const signatures: string[] = [];
+  for (const part of header.split(",")) {
+    const at = part.indexOf("=");
+    if (at < 0) continue;
+    const name = part.slice(0, at).trim();
+    const value = part.slice(at + 1).trim();
+    if (name === "t") timestamp = value;
+    else if (name === "v1") signatures.push(value);
   }
+  if (!freshTimestamp(timestamp, now)) return false;
+
+  const expected = createHmac("sha256", secret).update(`${timestamp}.${body}`).digest();
+  // Every candidate is compared: stopping at the first match would time the position.
+  let valid = false;
+  for (const signature of signatures) {
+    if (sameBytes(Buffer.from(signature, "hex"), expected)) valid = true;
+  }
+  return valid;
+}
+
+/** standardwebhooks.com: `webhook-signature: v1,<base64>[ v1,<base64>…]`. */
+function validStandardSignature(
+  headers: Record<string, string>,
+  body: string,
+  secret: string,
+  now: number
+): boolean {
+  const id = headers["webhook-id"];
+  const timestamp = headers["webhook-timestamp"];
+  const header = headers["webhook-signature"];
+  if (!id || !header || !freshTimestamp(timestamp, now)) return false;
+
+  // The key is the base64 after `whsec_`. A secret without the prefix is used as written.
+  const key = secret.startsWith("whsec_")
+    ? Buffer.from(secret.slice("whsec_".length), "base64")
+    : Buffer.from(secret, "utf8");
+  if (key.length === 0) return false;
+
+  const expected = createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest();
+  let valid = false;
+  for (const candidate of header.split(" ")) {
+    const [version, signature] = candidate.split(",");
+    if (version !== "v1" || !signature) continue;
+    if (sameBytes(Buffer.from(signature, "base64"), expected)) valid = true;
+  }
+  return valid;
 }
 
 export function validateBearerToken(
