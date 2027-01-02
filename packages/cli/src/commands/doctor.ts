@@ -295,14 +295,24 @@ function checkoutChecks(root: string, env: Map<string, string> | null, inProject
     return checks;
   }
 
-  const manifestPath = path.join(root, "packages", "grimoires", grimoire, "grimoire.json");
+  // The same order as the API (lib/installed-kons.ts): the folder KITSUDEN_GRIMOIRES_DIR
+  // names, otherwise the installed ones. The core ships no grimoire.
+  const named = (
+    env.get("KITSUDEN_GRIMOIRES_DIR") ||
+    process.env.KITSUDEN_GRIMOIRES_DIR ||
+    ""
+  ).trim();
+  const grimoiresDir = named ? path.resolve(root, named) : path.join(root, "packages", "grimoires");
+  const manifestPath = path.join(grimoiresDir, grimoire, "grimoire.json");
   if (!existsSync(manifestPath)) {
     checks.push({
       group: "checkout",
       name: "grimoire",
       status: "fail",
-      detail: `${grimoire} is not in packages/grimoires`,
-      fix: "Set KITSUDEN_ACTIVE_GRIMOIRE to one of the folders in packages/grimoires.",
+      detail: `${grimoire} is not in ${named ? "KITSUDEN_GRIMOIRES_DIR" : "packages/grimoires"}`,
+      fix: named
+        ? "Point KITSUDEN_GRIMOIRES_DIR at the grimoires/ folder of a kitsuden-kons checkout that has it."
+        : "Grimoires live in the kons repository: set KITSUDEN_GRIMOIRES_DIR to its grimoires/ folder.",
     });
     return checks;
   }

@@ -52,7 +52,7 @@ describe("System Routes HTTP (DB)", () => {
         "/api/system/active-theme",
         {
           method: "PATCH",
-          body: JSON.stringify({ themeId: "grimoire-default" }),
+          body: JSON.stringify({ themeId: "grimoire-test" }),
         },
         cookie
       )
@@ -61,7 +61,7 @@ describe("System Routes HTTP (DB)", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
     expect(body.success).toBe(true);
-    expect(body.activeTheme).toBe("grimoire-default");
+    expect(body.activeTheme).toBe("grimoire-test");
   });
 
   it("POST /api/system/grimoire-state deactivates the active grimoire", async () => {
@@ -92,7 +92,7 @@ describe("System Routes HTTP (DB)", () => {
         "/api/system/grimoire-state",
         {
           method: "POST",
-          body: JSON.stringify({ action: "activate", grimoireId: "grimoire-default" }),
+          body: JSON.stringify({ action: "activate", grimoireId: "grimoire-test" }),
         },
         cookie
       )
@@ -102,14 +102,14 @@ describe("System Routes HTTP (DB)", () => {
     const body = (await res.json()) as any;
     expect(body.success).toBe(true);
     expect(body.action).toBe("activate");
-    expect(body.activeGrimoire).toBe("grimoire-default");
+    expect(body.activeGrimoire).toBe("grimoire-test");
   });
 
   it("DELETE /api/system/grimoires/:id returns 409 for active grimoire", async () => {
     if (!dbAvailable) return;
 
     const res = await appInstance!.request(
-      req("/api/system/grimoires/grimoire-default", { method: "DELETE" }, cookie)
+      req("/api/system/grimoires/grimoire-test", { method: "DELETE" }, cookie)
     );
 
     expect(res.status).toBe(409);

@@ -1,7 +1,7 @@
 /**
  * Filesystem Scanner Service (The Lore Refactor Edition)
  *
- * Scans /packages/kons, /packages/grimoires, and node_modules for manifests.
+ * Scans the installed kons, the installed grimoires, and node_modules for manifests.
  * Uses Bun's native optimized I/O APIs.
  *
  * ═══════════════════════════════════════════════════════════════════════════
@@ -13,7 +13,7 @@
  *   Manifest: kon.json or kitsuden.json
  *
  * GRIMOIRES: Business ecosystems grouping kons (formerly "themes")
- *   Location: packages/grimoires/
+ *   Location: KITSUDEN_GRIMOIRES_DIR, or packages/grimoires/ (installed; the core ships none)
  *   Manifest: grimoire.json or kitsuden.json
  *
  * INSTALLED: Kons installed via npm/marketplace
@@ -285,7 +285,7 @@ export async function scanPackages(
     // KONS come from the installation (kitsuden.kons.json + KITSUDEN_KONS,
     // see lib/installed-kons.ts), not from walking packages/kons:
     // the kons live in the kitsuden-kons repo and that folder only holds the
-    // installed copies. Grimoires are still in packages/grimoires.
+    // installed copies. Grimoires live there too, and are read from `grimoiresDir()`.
     let dirs: { name: string; route: string }[];
     if (dirName === "kons") {
       dirs = listInstalledKons()

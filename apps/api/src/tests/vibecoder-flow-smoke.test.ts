@@ -117,7 +117,7 @@ describe("SMOKE E2E — vibecoder flow", () => {
         "/api/system/grimoire-state",
         {
           method: "POST",
-          body: JSON.stringify({ action: "activate", grimoireId: "grimoire-default" }),
+          body: JSON.stringify({ action: "activate", grimoireId: "grimoire-test" }),
         },
         cookie
       )
@@ -130,7 +130,7 @@ describe("SMOKE E2E — vibecoder flow", () => {
       activeGrimoire?: string | null;
       activeTheme?: string | null;
     };
-    expect(settings.activeGrimoire || settings.activeTheme).toBe("grimoire-default");
+    expect(settings.activeGrimoire || settings.activeTheme).toBe("grimoire-test");
   });
 
   // Contract with the panel: `applyGrimoireTheme` (packages/admin/src/lib/theme.svelte.ts)
@@ -145,7 +145,7 @@ describe("SMOKE E2E — vibecoder flow", () => {
       id: string;
       config?: { theme?: { primary_color?: string } };
     }>;
-    const active = grimoires.find((g) => g.id === "grimoire-default");
+    const active = grimoires.find((g) => g.id === "grimoire-test");
     expect(active).toBeDefined();
     expect(active?.config?.theme?.primary_color).toBeDefined();
   });

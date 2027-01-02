@@ -61,8 +61,10 @@ A **Grimoire** is a pre-packaged ecosystem of kons + configuration for a specifi
 | "I want to run and broadcast tournaments" | `grimoire-tournaments` | esports, broadcast, games (optional: booking, payments, streamers)   |
 | "I want a worldbuilding wiki with maps"   | `grimoire-worlds`      | wiki, maps, lore (optional: character-builder, formulas, collection) |
 
-The kons a grimoire names live in the kons repository: install them with `kitsuden kon add` before
-activating the grimoire.
+The grimoires and the kons they name live in the kons repository, not in the core. Install the
+kons with `kitsuden kon add` and point the server at the grimoires
+(`KITSUDEN_GRIMOIRES_DIR=../kitsuden-kons/grimoires`) before activating one. The production image
+copies them from its `kons` build context.
 
 ### Grimoire advantages
 

@@ -27,8 +27,10 @@ the full map and the classification rule.
   (CRM, booking, LMS, payments, blog, wiki, games…) live in a separate kons
   repository. Each is an independent unit; `kon-games` is an app on Kitsuden,
   not a framework battery.
-- **`packages/grimoires/` (bundles):** sets of kons plus the visual theme; a
-  grimoire declares which kons it enables in its `grimoire.json`.
+- **Grimoires (bundles):** sets of kons plus the visual theme; a grimoire
+  declares which kons it enables in its `grimoire.json`. They live in the kons
+  repository (`grimoires/`), not here: `packages/grimoires/` only holds the
+  ones an installation copied in, and `KITSUDEN_GRIMOIRES_DIR` names another folder.
 - **`packages/admin/` (admin UI):** the SvelteKit (Svelte 5) admin panel,
   built statically and served by nginx in Docker.
 - **`packages/mcp-server/`:** a standalone Model Context Protocol server (the

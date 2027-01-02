@@ -108,6 +108,10 @@ node scripts/kitsuden.mjs site       # another terminal: http://localhost:4321/s
 node scripts/kitsuden.mjs doctor
 ```
 
+The grimoire is not in the checkout: it lives with its kons, in `grimoires/<id>/` of the kons
+repository. `init` reads it from there (cloning the repository into `.kitsuden/kons` when it is
+given as a URL) and writes `KITSUDEN_GRIMOIRES_DIR` into the project's `.env`.
+
 The API runs from a Kitsuden checkout (`--kitsuden`, or found from the current folder) with the
 **project's** `.env` only (`bun --env-file`). The kons are loaded from their own folder through
 `KITSUDEN_KONS`, so nothing is written into the checkout. They come from `--kons-from` (a

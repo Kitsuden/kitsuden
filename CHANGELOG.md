@@ -319,9 +319,34 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `_migrations` table and none of the kons. It now delegates to `apps/api/scripts/migrate.ts` (or
   `kitsuden-server migrate`) with `--status`, `--dry-run`, `--kon`, `--all-kons` and `--baseline`.
   `--rollback` and `--fake` are gone: the runner has no down migrations.
+- **The core ships no grimoire.** The eight grimoires of `packages/grimoires` (`default`,
+  `commerce`, `corporate`, `documents`, `gaming`, `sharepoint`, `tournaments`, `worlds`) moved,
+  unchanged, to the `grimoires/` folder of the kons repository: a grimoire is a list of kons with
+  a theme, and the core names no kon it does not ship. `packages/grimoires` stays as the folder
+  where an installation keeps the ones it installed, as `packages/kons` is for kons.
+  - **A server** reads them from the folder `KITSUDEN_GRIMOIRES_DIR` names (for a checkout:
+    `../kitsuden-kons/grimoires`), otherwise from `packages/grimoires`. With none, the panel lists
+    none and the server runs as the core plus its kons.
+  - **The production image** copies every grimoire of its `kons` build context
+    (`docker/install-kons.mjs`). **Before building an image for a server with an active
+    grimoire, update the kitsuden-kons checkout the build uses**: with an older one the image
+    carries no grimoire, the build says so, and that grimoire's kons start switched off.
+  - **`kitsuden init --template <id>`** reads the grimoire from the kons repository (`--kons-from`,
+    `KITSUDEN_KONS_SOURCE`, `../kitsuden-kons`, or a clone of the official one made into the
+    project) and writes `KITSUDEN_GRIMOIRES_DIR` into the project's `.env`. A project made by an
+    earlier CLI needs that line added by hand. `kitsuden doctor` looks in the same folder.
 
 ### Fixed
 
+- **A kon installed from the panel can import the kons it depends on.** It was installed and stayed
+  off: "Cannot find package". The server links the installed kons to each other by package name.
+- **A kon installed from the panel starts at once after browsing the catalog.** On a server that had not
+  installed any, the kon was installed but left off («Cannot find package '@kitsuden/kon-sdk'») until a
+  restart: the catalog looked for its npm packages from a folder that did not exist yet, and Bun then failed
+  to resolve from it.
+- **The install plan says when a migration changes something of another database account.** It was found only
+  while installing. The plan now refuses it with `migration_not_owner` and names the file, the statement and
+  the object ([docs/kons/one-click-install.md](docs/kons/one-click-install.md#the-flow)).
 - **kon-blog and kon-games can be installed from the panel's catalog on a production server.** The
   tables that were core tables before kons existed left the core in 0061, but their enum types and
   search trigger functions stayed (`blog_status`, `blog_posts_search_update()`,

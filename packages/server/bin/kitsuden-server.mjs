@@ -14,7 +14,7 @@
  *     `kitsuden.kons.json`, `kons/`, `packages/kons/`, `node_modules/` with published
  *     kons, `.kitsuden/data` (lite mode) and `uploads/` live there.
  *   · the SERVER: `dist/` of this package, the repository's tree as it runs in
- *     development (scripts/stage.mjs). The core modules, migrations and grimoires are
+ *     development (scripts/stage.mjs). The core modules and the migrations are
  *     found there, relative to the code that reads them.
  *
  * The process keeps the project as its working directory: Bun has already read

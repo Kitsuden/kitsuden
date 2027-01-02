@@ -84,6 +84,9 @@ Panel: Install ──► POST /api/kon-registry/plans/:id/install   (sensitive, 
   (`CONCURRENTLY`, `VACUUM`, `ALTER SYSTEM`, `CREATE`/`DROP DATABASE`,
   `TABLESPACE`, a top-level `BEGIN`/`COMMIT`/`ROLLBACK`/`SAVEPOINT`), or a
   migration file name without its 4-digit prefix;
+- a migration changes a function, type or table that exists and belongs to another
+  database account: a panel install migrates with the limited DDL role, which owns
+  only what it creates (a `DO` block is not read; if it fails, the install rolls back);
 - its mount is not a valid kon mount (`konMountPathProblem`) or overlaps a route
   the core, a loaded kon or a hot-installed kon already serves;
 - the API runs under Node and the kon ships no `index.js` (Bun loads the
@@ -95,7 +98,7 @@ Panel: Install ──► POST /api/kon-registry/plans/:id/install   (sensitive, 
   stores nothing.
 
 Each refusal is in `problems` in words and in `issues` for a program: `kon`,
-`code` (`npm_missing`, `migration_not_transactional`, `runtime_needs_bun`,
+`code` (`npm_missing`, `migration_not_transactional`, `migration_not_owner`, `runtime_needs_bun`,
 `mount_taken`, `removed_until_restart`, `unsigned`), `remedy` (`image`: build an image that has it;
 `cli`: `kitsuden kon add`; `restart`: restart the API; `none`) and, where it names things, `detail`.
 
@@ -169,6 +172,10 @@ owned by `bun` in `docker/Dockerfile.prod`), and module resolution walks up from
 the kon's folder through `apps/api/node_modules` and `/app/node_modules`, so the
 kon finds the packages the image already has. `KITSUDEN_KON_REGISTRY_DIR` moves
 it.
+
+A kon that needs another imports it by package name (`@kitsuden/kon-x`), so
+each installed kon whose package is named after its id gets a link in
+`kons/node_modules/` to its own folder (`linkKons` in `materialize.ts`).
 
 The image stays immutable. A redeployed container starts with an empty cache
 and rebuilds it from the database at startup.

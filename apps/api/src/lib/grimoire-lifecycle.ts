@@ -94,7 +94,7 @@ async function markGrimoireSeeded(grimoireId: string): Promise<void> {
 
 async function loadGrimoireManifest(grimoireId: string): Promise<GrimoireManifest | null> {
   assertGrimoireId(grimoireId); // prevents path traversal (../../)
-  // The project's packages/grimoires, or the ones that ship with the server.
+  // Wherever this installation keeps its grimoires: the core ships none.
   const grimoiresDir = grimoiresRoot();
 
   // The fallback to kitsuden.json lives in readGrimoireManifest, which also

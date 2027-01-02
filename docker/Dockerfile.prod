@@ -250,7 +250,7 @@ COPY --from=builder /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=builder /app/docker ./docker
 
 # Copy workspace packages that API imports dynamically
-# engine, core, grimoires are consumed as TS source (Bun runs TS natively)
+# engine and core are consumed as TS source (Bun runs TS natively)
 COPY --from=builder /app/packages/shared ./packages/shared
 COPY --from=builder /app/packages/engine ./packages/engine
 COPY --from=builder /app/packages/core ./packages/core
@@ -266,6 +266,8 @@ COPY --from=builder /app/packages/cli/src/registry ./packages/cli/src/registry
 # the API reads to know what is installed.
 COPY --from=builder /app/packages/kons ./packages/kons
 COPY --from=builder /app/kitsuden.kons.json ./kitsuden.kons.json
+# The grimoires of the `kons` context (docker/install-kons.mjs copied them): the core ships
+# none, so with the default empty context this folder holds only its package.json.
 COPY --from=builder /app/packages/grimoires ./packages/grimoires
 
 # Copy node_modules with pnpm symlinks intact

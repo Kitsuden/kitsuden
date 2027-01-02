@@ -64,6 +64,12 @@ packages/kons/*
 !packages/kons/package.json
 !packages/kons/README.md
 
+# Grimoires live in the kons repository too (its grimoires/ folder). An image or a checkout
+# copies the ones it uses here; only the folder itself is tracked.
+packages/grimoires/*
+!packages/grimoires/package.json
+!packages/grimoires/README.md
+
 # Local overrides of the Compose stack
 docker-compose.override.yml
 
