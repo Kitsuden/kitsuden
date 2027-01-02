@@ -90,6 +90,9 @@ export interface AgentTrace {
   /** `tokensIn + tokensOut`: the API sends them per direction. */
   totalTokens: number;
   totalDurationMs: number;
+  /** US dollars, from the price of each model call. null = a model of the run has no price. */
+  estimatedCost?: number | null;
+  errorMessage?: string | null;
   metadata?: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
@@ -238,6 +241,23 @@ export interface AgentQuotaLimits {
   requestsPerMinute: number | null;
   writesPerDay: number | null;
   budgetUnitsPerDay: number | null;
+  /** Caps on what its runs spend on model calls: tokens in + out, and US dollars. null = no cap. */
+  modelTokensPerDay: number | null;
+  modelTokensPerMonth: number | null;
+  modelSpendUsdPerDay: number | null;
+  modelSpendUsdPerMonth: number | null;
+}
+
+/** What the agent's runs spent on model calls (UTC day and month). */
+export interface AgentModelSpend {
+  day: string;
+  month: string;
+  tokensToday: number;
+  tokensThisMonth: number;
+  usdToday: number;
+  usdThisMonth: number;
+  callsToday: number;
+  callsThisMonth: number;
 }
 
 export interface AgentQuotas {
@@ -249,6 +269,8 @@ export interface AgentQuotas {
     unitsToday: number;
     store: "valkey" | "postgres" | "memory";
   };
+  /** Model spend of its runs (null if migration 0108 is missing). */
+  modelSpend?: AgentModelSpend | null;
   /** Savings of the auto format versus compact JSON (null if migration 0052 is missing). */
   formatSavings?: AgentFormatSavings | null;
 }

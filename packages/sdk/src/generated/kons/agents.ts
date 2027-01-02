@@ -204,6 +204,10 @@ export type SaveQuotasBody = {
   requestsPerMinute?: number;
   writesPerDay?: number | null;
   budgetUnitsPerDay?: number | null;
+  modelTokensPerDay?: number | null;
+  modelTokensPerMonth?: number | null;
+  modelSpendUsdPerDay?: number | null;
+  modelSpendUsdPerMonth?: number | null;
 };
 
 /** Arguments of `agents.save-quotas`: path and query parameters flat, the body under `body` (same shape as its MCP tool). */
@@ -425,7 +429,7 @@ export interface AgentsApi {
   /**
    * An agent's quotas and today's usage
    *
-   * Requests per minute, writes and budget units per day (UTC), what was spent today, and formatSavings: bytes and estimated tokens the 'auto' format saved against compact JSON (per day, no personal data).
+   * Requests per minute, writes and budget units per day (UTC), what was spent today, the caps on what its runs spend on model calls (modelTokensPerDay/Month, modelSpendUsdPerDay/Month) with modelSpend (tokens, US dollars and calls today and this month), and formatSavings: bytes and estimated tokens the 'auto' format saved against compact JSON (per day, no personal data).
    *
    * REST: `GET /api/v1/agents/{id}/quotas` · scope `kon:agents:read-quotas`
    * idempotent (safe to retry)
@@ -495,7 +499,7 @@ export interface AgentsApi {
   /**
    * Change an agent's quotas
    *
-   * requestsPerMinute (≥ 1), writesPerDay and budgetUnitsPerDay (null = no daily limit).
+   * requestsPerMinute (≥ 1), writesPerDay and budgetUnitsPerDay (null = no daily limit). Caps on the model calls of its runs: modelTokensPerDay, modelTokensPerMonth (tokens in + out) and modelSpendUsdPerDay, modelSpendUsdPerMonth (US dollars, ≥ 0.01); null = no cap. A dollar cap refuses models without a price (KITSUDEN_MODEL_PRICES).
    *
    * REST: `PUT /api/v1/agents/{id}/quotas` · scope `kon:agents:save-quotas`
    * idempotent (safe to retry)

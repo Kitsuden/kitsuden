@@ -46467,7 +46467,7 @@
       "get": {
         "operationId": "agents.read-quotas",
         "summary": "An agent's quotas and today's usage",
-        "description": "Requests per minute, writes and budget units per day (UTC), what was spent today, and formatSavings: bytes and estimated tokens the 'auto' format saved against compact JSON (per day, no personal data).",
+        "description": "Requests per minute, writes and budget units per day (UTC), what was spent today, the caps on what its runs spend on model calls (modelTokensPerDay/Month, modelSpendUsdPerDay/Month) with modelSpend (tokens, US dollars and calls today and this month), and formatSavings: bytes and estimated tokens the 'auto' format saved against compact JSON (per day, no personal data).",
         "tags": [
           "kon-agents",
           "agents"
@@ -46629,7 +46629,7 @@
       "put": {
         "operationId": "agents.save-quotas",
         "summary": "Change an agent's quotas",
-        "description": "requestsPerMinute (≥ 1), writesPerDay and budgetUnitsPerDay (null = no daily limit).",
+        "description": "requestsPerMinute (≥ 1), writesPerDay and budgetUnitsPerDay (null = no daily limit). Caps on the model calls of its runs: modelTokensPerDay, modelTokensPerMonth (tokens in + out) and modelSpendUsdPerDay, modelSpendUsdPerMonth (US dollars, ≥ 0.01); null = no cap. A dollar cap refuses models without a price (KITSUDEN_MODEL_PRICES).",
         "tags": [
           "kon-agents",
           "agents"
@@ -46687,6 +46687,54 @@
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 100000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "modelTokensPerDay": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "modelTokensPerMonth": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "modelSpendUsdPerDay": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0.01,
+                        "maximum": 10000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "modelSpendUsdPerMonth": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0.01,
+                        "maximum": 10000000
                       },
                       {
                         "type": "null"

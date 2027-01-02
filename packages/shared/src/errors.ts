@@ -117,7 +117,7 @@ export const KITSUDEN_ERRORS = {
     title: "Agent quota exceeded",
     retryable: true,
     retryAfter: 3600,
-    hint: "This agent used up its daily writes or budget units. Wait `retry_after` seconds (until 00:00 UTC) or ask an admin to raise the quota.",
+    hint: "This agent used up its daily writes or budget units, or a cap on what its runs spend on model calls (`quota` says which). Wait `retry_after` seconds (until the window opens, UTC) or ask an admin to raise it.",
   },
   KITSUDEN_E_APPROVAL_REQUIRED: {
     status: 202,

@@ -28,6 +28,7 @@ import {
   agentTraceSteps,
   brainNotes,
 } from "@/db/schema";
+import { isModelSpendCapError, type ModelSpendCapError } from "@/lib/agent-model-spend";
 import {
   egressProblem,
   hostAllowedForCustomerData,
@@ -73,6 +74,7 @@ import {
   type ProcessorConfig,
 } from "./agent-processors";
 import { rememberPausedRun, type ResumeRequest } from "./agent-resume";
+import { errorKind, meterProvider, type RunMeter } from "./agent-run-meter";
 import { maybeScoreRun } from "./agent-scores";
 import { listAgentTools, listKonTools, executeAgentTool, storedToolName } from "./agent-tools";
 import { embeddingForColumn, embeddingsTarget } from "./embeddings";
@@ -85,6 +87,7 @@ import {
   type LLMMessage,
   type LLMProviderAdapter,
   type LLMProviderName,
+  type LLMResponse,
   type LLMTool,
 } from "./llm";
 import { getLlmCache } from "./llm-cache";
@@ -313,8 +316,14 @@ async function runWithOwnCredential(options: AgentEngineOptions): Promise<AgentE
   if (delegation) options = { ...options, enableMemory: false, enableBrainSearch: false };
   const { mintRunCredential, revokeShortToken } = await import("./agent-short-tokens");
   const credential = await mintRunCredential(options.agentId, scopes, crypto.randomUUID());
+  const progress: RunProgress = { startTime: Date.now() };
   try {
-    return await runAgentWithCredential(options, credential.id, delegation);
+    return await runAgentWithCredential(options, credential.id, delegation, progress);
+  } catch (err) {
+    // A run that throws (the provider failed, a spend cap on its first call) used to leave its
+    // trace `running` for ever, and whatever it had spent unrecorded on it.
+    await failTrace(progress, err);
+    throw err;
   } finally {
     await revokeShortToken(credential.id).catch((err: unknown) =>
       logger.warn({ err, agentId: options.agentId }, "Could not revoke a run credential")
@@ -365,9 +374,10 @@ function withoutProviderText(err: unknown, provider: string): Error {
 async function runAgentWithCredential(
   options: AgentEngineOptions,
   runCredentialId: string,
-  delegation?: { person: Delegate; scopes: string[] }
+  delegation: { person: Delegate; scopes: string[] } | undefined,
+  progress: RunProgress
 ): Promise<AgentEngineResult> {
-  const startTime = Date.now();
+  const startTime = progress.startTime;
   const sessionId = options.sessionId || crypto.randomUUID();
 
   // 1. Load agent
@@ -399,7 +409,7 @@ async function runAgentWithCredential(
   const settings = readRunSettings(agent.runSettings);
   const limits = effectiveLimits(settings, options.limits);
   const providerConfig = getLLMProviderConfig(settings);
-  const provider = createLLMProvider(providerConfig);
+  const unmeteredProvider = createLLMProvider(providerConfig);
 
   // 2b. Customer data (docs/agents/egress.md): one guard per run. What the
   // trigger carried and every tool result are tracked; what reaches a model or
@@ -426,10 +436,22 @@ async function runAgentWithCredential(
     sessionId
   );
 
+  // 3b. From here every model call of the run is counted (services/agent-run-meter.ts): a step
+  // each, the agent's spend caps before it and its spend after it.
+  const meter = meterProvider(unmeteredProvider, {
+    agentId: agent.id,
+    traceId: trace.id,
+    delegated: trace.delegated,
+    firstOrder: trace.firstOrder + 1,
+  });
+  const provider = meter.provider;
+  progress.trace = trace;
+  progress.meter = meter;
+
   // 4. Record user input
   await db.insert(agentTraceSteps).values({
     traceId: trace.id,
-    stepOrder: 0,
+    stepOrder: trace.firstOrder,
     stepType: "user_input",
     // Without the context the kon passed: it is what that person may read.
     content: trace.delegated ? prompt.forModel(options.message) : message,
@@ -440,7 +462,7 @@ async function runAgentWithCredential(
   for (const finding of [...input.findings, ...(input.tripwire ? [input.tripwire] : [])]) {
     await db.insert(agentTraceSteps).values({
       traceId: trace.id,
-      stepOrder: 1,
+      stepOrder: meter.nextOrder(),
       stepType: "system",
       toolName: finding.processor,
       content: `filter ${input.tripwire === finding ? "blocked" : "matched"} the message: ${finding.reason}`,
@@ -449,7 +471,7 @@ async function runAgentWithCredential(
   }
   if (input.tripwire) {
     const refusal = refusalFor(input.tripwire, "message");
-    await finalizeTrace(trace, refusal, 0, 0, provider, false, startTime);
+    await finalizeTrace(trace, meter, refusal, 0, 0, provider, false, startTime);
     return {
       response: refusal,
       blocked: { ...input.tripwire, where: "message" },
@@ -587,6 +609,7 @@ async function runAgentWithCredential(
     emit({ type: "text-delta", delta: cached.content });
     await finalizeTrace(
       trace,
+      meter,
       cached.content,
       cached.tokensIn,
       cached.tokensOut,
@@ -619,8 +642,42 @@ async function runAgentWithCredential(
   let totalTokensIn = 0;
   let totalTokensOut = 0;
   const executedToolCalls: AgentEngineResult["toolCalls"] = [];
+  // A spend cap is the API's own refusal, not the provider's text: it goes on as it is.
   const providerError = (err: unknown) =>
-    delegation ? withoutProviderText(err, provider.name) : err;
+    delegation && !isModelSpendCapError(err) ? withoutProviderText(err, provider.name) : err;
+
+  const stopAtSpendCap = async (cap: ModelSpendCapError): Promise<AgentEngineResult> => {
+    const stopped = `${cap.message} The run stopped before its next model call.`;
+    await finalizeTrace(
+      trace,
+      meter,
+      stopped,
+      totalTokensIn,
+      totalTokensOut,
+      provider,
+      false,
+      startTime
+    );
+    await afterRun(agent, trace.id, sessionId, options, stopped, true, executedToolCalls);
+    return {
+      response: stopped,
+      ...(options.output ? { outputError: stopped } : {}),
+      blocked: {
+        processor: "spend-cap",
+        reason: `spend-cap: ${cap.refusal.limit}`,
+        where: "answer",
+      },
+      traceId: trace.id,
+      sessionId,
+      provider: provider.name,
+      model: provider.defaultModel,
+      tokensIn: totalTokensIn,
+      tokensOut: totalTokensOut,
+      durationMs: Date.now() - startTime,
+      cached: false,
+      toolCalls: executedToolCalls,
+    };
+  };
 
   while (iteration < limits.maxSteps) {
     iteration++;
@@ -640,13 +697,22 @@ async function runAgentWithCredential(
     const streaming = Boolean(
       options.onEvent && provider.completeStream && !filtersOutput(processors) && !options.output
     );
-    const response = await (
-      streaming
-        ? provider.completeStream!(request, (delta) => emit({ type: "text-delta", delta }))
-        : provider.complete(request)
-    ).catch((err: unknown) => {
-      throw providerError(err);
-    });
+    let response: LLMResponse;
+    try {
+      response = await (
+        streaming
+          ? provider.completeStream!(request, (delta) => emit({ type: "text-delta", delta }))
+          : provider.complete(request)
+      ).catch((err: unknown) => {
+        throw providerError(err);
+      });
+    } catch (err) {
+      // The agent's spend cap (lib/agent-model-spend.ts), reached after this run already called
+      // the model: it stops here with what it did, like the token limit. Reached before its
+      // first call, the run never started: the error goes to whoever ran it.
+      if (!isModelSpendCapError(err) || meter.totals().calls === 0) throw err;
+      return await stopAtSpendCap(err);
+    }
     totalTokensIn += response.usage.promptTokens;
     totalTokensOut += response.usage.completionTokens;
     const final = !response.toolCalls || response.toolCalls.length === 0;
@@ -708,7 +774,7 @@ async function runAgentWithCredential(
     ]) {
       await db.insert(agentTraceSteps).values({
         traceId: trace.id,
-        stepOrder: iteration * 10 + 9,
+        stepOrder: meter.nextOrder(),
         stepType: "system",
         toolName: finding.processor,
         content: `filter ${output?.tripwire === finding ? "blocked" : "matched"} the answer: ${finding.reason}`,
@@ -725,6 +791,7 @@ async function runAgentWithCredential(
       const stopped = tokenLimitNotice(tokenLimit.maxTokens);
       await finalizeTrace(
         trace,
+        meter,
         stopped,
         totalTokensIn,
         totalTokensOut,
@@ -770,6 +837,7 @@ async function runAgentWithCredential(
       }
       await finalizeTrace(
         trace,
+        meter,
         response.content,
         totalTokensIn,
         totalTokensOut,
@@ -934,7 +1002,7 @@ async function runAgentWithCredential(
 
       await db.insert(agentTraceSteps).values({
         traceId: trace.id,
-        stepOrder: iteration * 10 + i,
+        stepOrder: meter.nextOrder(),
         stepType: "tool_call",
         toolName: loggedName,
         toolInput: trace.delegated
@@ -966,6 +1034,7 @@ async function runAgentWithCredential(
   const fallbackResponse = `I reached this agent's limit of ${limits.maxSteps} steps without a final answer. Please narrow your request.`;
   await finalizeTrace(
     trace,
+    meter,
     fallbackResponse,
     totalTokensIn,
     totalTokensOut,
@@ -1211,6 +1280,15 @@ function getBaseUrlForProvider(provider: string): string | undefined {
 interface RunTrace {
   id: string;
   delegated: boolean;
+  /** The first free `step_order`: 0 in a new trace, after its last step in a reused one. */
+  firstOrder: number;
+}
+
+/** What a run has so far, for whoever has to close its trace when it throws. */
+interface RunProgress {
+  startTime: number;
+  trace?: RunTrace;
+  meter?: RunMeter;
 }
 
 /**
@@ -1231,7 +1309,17 @@ async function createOrUpdateTrace(
       .where(eq(agentTraces.id, options.traceId))
       .limit(1);
     const reused = traceToReuse(trace, agentId);
-    if (reused) return { id: reused, delegated };
+    if (reused) {
+      const [last] = await db
+        .select({ order: sql<number | null>`max(${agentTraceSteps.stepOrder})` })
+        .from(agentTraceSteps)
+        .where(eq(agentTraceSteps.traceId, reused));
+      return {
+        id: reused,
+        delegated,
+        firstOrder: last?.order == null ? 0 : Number(last.order) + 1,
+      };
+    }
   }
 
   const [trace] = await db
@@ -1251,7 +1339,7 @@ async function createOrUpdateTrace(
     })
     .returning({ id: agentTraces.id });
 
-  return { id: trace.id, delegated };
+  return { id: trace.id, delegated, firstOrder: 0 };
 }
 
 /**
@@ -1644,9 +1732,16 @@ export async function saveConversationMemory(
 
 /**
  * Finalizes a trace with the LLM's response.
+ *
+ * The model calls are already steps of their own (services/agent-run-meter.ts), so the answer
+ * is put on the LAST of them: a trace's steps add up to its totals, and the session history
+ * (`loadSessionHistory`) still finds each answer in an `llm_call` step. A run that called no
+ * model (a cached answer, a message a filter blocked) gets one step for its answer, with no
+ * tokens: nothing was spent, and the trace says so instead of repeating what the first run cost.
  */
 async function finalizeTrace(
   trace: RunTrace,
+  meter: RunMeter,
   answer: string,
   tokensIn: number,
   tokensOut: number,
@@ -1657,18 +1752,34 @@ async function finalizeTrace(
 ): Promise<void> {
   const durationMs = Date.now() - startTime;
   const response = traceText(answer, trace.delegated);
+  const totals = meter.totals();
+  const lastCall = cached ? null : meter.lastCallStepId();
 
-  await db.insert(agentTraceSteps).values({
-    traceId: trace.id,
-    stepOrder: 99,
-    stepType: cached ? "memory_read" : "llm_call",
-    content: response,
-    durationMs,
-    tokensIn,
-    tokensOut,
-    metadata: { provider: provider.name, model: model || provider.defaultModel, cached },
-    createdAt: new Date(),
-  });
+  if (lastCall) {
+    await db
+      .update(agentTraceSteps)
+      .set({ content: response })
+      .where(eq(agentTraceSteps.id, lastCall));
+  } else {
+    await db.insert(agentTraceSteps).values({
+      traceId: trace.id,
+      stepOrder: meter.nextOrder(),
+      stepType: cached ? "memory_read" : "llm_call",
+      content: response,
+      durationMs,
+      tokensIn: 0,
+      tokensOut: 0,
+      costMicroUsd: 0,
+      metadata: {
+        provider: provider.name,
+        model: model || provider.defaultModel,
+        cached,
+        // What the answer cost the run that wrote it: saved here, not spent.
+        ...(cached ? { savedTokensIn: tokensIn, savedTokensOut: tokensOut } : {}),
+      },
+      createdAt: new Date(),
+    });
+  }
 
   await db
     .update(agentTraces)
@@ -1676,34 +1787,51 @@ async function finalizeTrace(
       output: { response, cached },
       status: "success",
       totalDurationMs: durationMs,
-      tokensIn,
-      tokensOut,
-      estimatedCost: estimateCost(provider, tokensIn, tokensOut),
+      tokensIn: cached ? 0 : totals.tokensIn,
+      tokensOut: cached ? 0 : totals.tokensOut,
+      estimatedCost: traceCost(totals),
       completedAt: new Date(),
     })
     .where(eq(agentTraces.id, trace.id));
 }
 
-/**
- * Simple cost estimate in USD, or `null` (unknown) for a model without a rate here: each
- * rate is the one of the provider's default model. By the model asked for, because the
- * answer may name a dated version of it.
- */
-function estimateCost(
-  provider: Pick<LLMProviderAdapter, "name" | "defaultModel">,
-  tokensIn: number,
-  tokensOut: number
-): number | null {
-  // It runs on the operator's own machine, whatever the model.
-  if (provider.name === "ollama") return 0;
-  const rates: Record<string, { in: number; out: number }> = {
-    "openai:gpt-4o-mini": { in: 0.000_000_15, out: 0.000_000_6 },
-    "anthropic:claude-opus-5-5": { in: 0.000_004, out: 0.000_020 },
-    "deepseek:deepseek-chat": { in: 0.000_000_14, out: 0.000_000_28 },
-  };
+/** A trace's cost in USD from its calls, or `null` (unknown) when one of them had no price. */
+function traceCost(totals: ReturnType<RunMeter["totals"]>): number | null {
+  return totals.unpriced ? null : totals.costMicroUsd / 1_000_000;
+}
 
-  const rate = rates[`${provider.name}:${provider.defaultModel}`];
-  return rate ? tokensIn * rate.in + tokensOut * rate.out : null;
+/**
+ * Closes the trace of a run that threw: `error`, why, and what it had already spent. Only a
+ * trace still `running`: one that ended well and failed afterwards (saving memory, scoring)
+ * keeps its answer. It never throws: the run's own error is the one that matters.
+ */
+async function failTrace(progress: RunProgress, err: unknown): Promise<void> {
+  const { trace, meter } = progress;
+  if (!trace || !meter) return;
+  try {
+    const totals = meter.totals();
+    const message = isModelSpendCapError(err)
+      ? err.message
+      : trace.delegated
+        ? `The run failed (${errorKind(err)}).`
+        : err instanceof Error
+          ? err.message
+          : String(err);
+    await db
+      .update(agentTraces)
+      .set({
+        status: "error",
+        errorMessage: message.slice(0, 2000),
+        totalDurationMs: Date.now() - progress.startTime,
+        tokensIn: totals.tokensIn,
+        tokensOut: totals.tokensOut,
+        estimatedCost: traceCost(totals),
+        completedAt: new Date(),
+      })
+      .where(and(eq(agentTraces.id, trace.id), eq(agentTraces.status, "running")));
+  } catch (closeErr) {
+    logger.warn({ err: closeErr, traceId: trace.id }, "Could not close the trace of a failed run");
+  }
 }
 
 /**
