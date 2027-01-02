@@ -19,7 +19,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { eq } from "drizzle-orm";
 
@@ -32,7 +32,19 @@ import * as coreSchema from "../db/schema-core";
 import { installedKons } from "../db/schema-core";
 
 import { readGrimoireKons } from "./grimoire-manifest";
-import { grimoireDir, konRoute, projectRoot, readManifestSync } from "./installed-kons";
+import {
+  grimoireDir,
+  isRemoteKonFolder,
+  konRoute,
+  projectRoot,
+  readManifestSync,
+} from "./installed-kons";
+
+/** The schema file exists and is not a remote kon's (in the package's folder or its `src/`). */
+function mayImport(file: string): boolean {
+  const folder = dirname(file);
+  return existsSync(file) && !isRemoteKonFolder(folder) && !isRemoteKonFolder(dirname(folder));
+}
 
 /**
  * Whether a kon keeps its tables out of the merged schema: kon.json `"schema": { "merge": false }`.
@@ -179,7 +191,7 @@ export async function buildMergedSchema(queries?: Database): Promise<Record<stri
 
       let targetPath = null;
       for (const p of possiblePaths) {
-        if (existsSync(p)) {
+        if (mayImport(p)) {
           targetPath = p;
           break;
         }
@@ -227,7 +239,7 @@ export async function buildMergedSchema(queries?: Database): Promise<Record<stri
           ];
 
           for (const p of npmPaths) {
-            if (existsSync(p)) {
+            if (mayImport(p)) {
               const mod = await import(p);
               for (const [key, value] of Object.entries(mod)) {
                 if (key === "default") continue;
@@ -267,7 +279,7 @@ export async function buildMergedSchema(queries?: Database): Promise<Record<stri
                 ];
 
                 for (const p of sourceUrlPaths) {
-                  if (existsSync(p)) {
+                  if (mayImport(p)) {
                     const mod = await import(p);
                     for (const [key, value] of Object.entries(mod)) {
                       if (key === "default") continue;

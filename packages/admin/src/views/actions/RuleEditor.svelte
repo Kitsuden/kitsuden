@@ -81,9 +81,11 @@
     /** The rule to edit, or `null` for a new one. */
     rule: EditableRule | null;
     onSaved: () => void;
+    /** A new rule opens listening to this event (an incoming webhook's `webhook:<slug>`). */
+    initialEvent?: string | null;
   }
 
-  let { open = $bindable(), rule, onSaved }: Props = $props();
+  let { open = $bindable(), rule, onSaved, initialEvent = null }: Props = $props();
 
   let draft = $state<RuleDraft>(emptyRule());
   let events = $state<CatalogEvent[]>([]);
@@ -112,6 +114,7 @@
     if (openedFor === key) return;
     openedFor = key;
     draft = rule ? fromRule(rule) : emptyRule();
+    if (!rule && initialEvent) draft.eventName = initialEvent;
     problem = null;
     dryRun = null;
     dryRunError = null;

@@ -46,7 +46,7 @@
  * until the next startup, and a console warning is shown instead of letting it slide.
  */
 
-import { toErrorEnvelope } from "@kitsuden/engine";
+import { setKonDbRole, toErrorEnvelope } from "@kitsuden/engine";
 import type { KonContext, KonDefinition } from "@kitsuden/shared";
 import type { Hono } from "hono";
 
@@ -61,11 +61,13 @@ import { withTransactionalRLS } from "../middleware/transactional-rls";
 
 import { inProduction } from "./environment";
 import { withHostContext, envForTheKon } from "./host-context";
-import { konMountPathProblem } from "./installed-kons";
+import { konMountPathProblem, readManifestSync } from "./installed-kons";
 import { inactiveKonBody } from "./kon-activation";
+import { konRoleName, konRunsAsRole } from "./kon-roles";
 import { registerKonRouter } from "./kon-routes";
 import { announceKon, bindKonContext } from "./kon-setup";
 import { logger } from "./logger";
+import { remoteKonModule } from "./remote-kon-module";
 import { runAsKon } from "./queue-kon-access";
 import { withoutLiveRequest } from "./requester";
 
@@ -289,8 +291,10 @@ export async function buildKonRouter(
     join(kon.path, "index.js"),
   ];
 
-  let mod: Record<string, unknown> | null = null;
-  for (const candidate of candidates) {
+  // A remote kon: built from its kon.json, and none of the package's files is imported.
+  const manifest = readManifestSync(kon.path);
+  let mod: Record<string, unknown> | null = remoteKonModule(kon.id, manifest);
+  for (const candidate of mod ? [] : candidates) {
     if (!existsSync(candidate)) continue;
     // In its kon scope, like at startup (lib/queue-kon-access.ts).
     mod = (await runAsKon(kon.id, () => import(pathToFileURL(candidate).href))) as Record<
@@ -317,6 +321,12 @@ export async function buildKonRouter(
       );
     }
     const { mergeKonEventDeclarations } = await import("@kitsuden/shared");
+    // Its Postgres role, if it opted in and this installation enforces it, like at startup
+    // (lib/kon-roles.ts).
+    if (konRunsAsRole(manifest as never, process.env)) {
+      setKonDbRole(exported.id, konRoleName(exported.id));
+      logger.info({ kon: exported.id }, "[Kons] runs as its own Postgres role");
+    }
     // Tied to this kon, like at startup (lib/kon-setup.ts).
     const konContext = bindKonContext(context, exported.id);
     await announceKon(

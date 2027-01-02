@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 
-import { konMountPathProblem } from "../installed-kons";
+import { isRemoteKonFolder, konMountPathProblem } from "../installed-kons";
 import { readSqlFile } from "../sql-file";
 
 import { satisfies, sharedNames, thirdPartyNpm, validRange } from "./registry-code";
@@ -121,7 +121,7 @@ export function withoutComments(statement: string): string {
 /** The kon's migration files, in order, under the names the history records them. */
 export function konMigrationFiles(konId: string, konDir: string) {
   const dir = join(konDir, "migrations");
-  if (!existsSync(dir)) return [];
+  if (!existsSync(dir) || isRemoteKonFolder(konDir)) return [];
   return readdirSync(dir)
     .filter((f) => f.endsWith(".sql"))
     .sort()

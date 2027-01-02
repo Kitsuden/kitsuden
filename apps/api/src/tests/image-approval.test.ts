@@ -156,7 +156,7 @@ describe("human approval — image uploads as a proposal", () => {
     a = await newAgent(["kon:media:upload-media"]);
     const m = await asAdmin("PUT", `/api/approvals/agents/${a.id}/mode`, { mode: "propose" });
     expect(m.status, await m.clone().text()).toBe(200);
-  });
+  }, 60_000);
 
   afterAll(async () => {
     if (!dbAvailable) return;

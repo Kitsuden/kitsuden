@@ -174,10 +174,47 @@
     },
     "database": {
       "type": "object",
-      "description": "Loose metadata. It does NOT support `tables`: that field here is invisible to the runtime.",
-      "not": {
-        "required": ["tables"]
+      "description": "Loose metadata. It does NOT support `tables`: that field here is invisible to the runtime. `isolation: \"role\"` asks that the kon's own code query as its Postgres role, where the installation enforces it (KITSUDEN_KON_ROLES=enforce).",
+      "not": { "required": ["tables"] },
+      "properties": {
+        "isolation": {
+          "type": "string",
+          "enum": ["role"],
+          "description": "\"role\": the kon's own code queries as `kitsuden_kon_<id>`, which reaches its `tables` and what it declares under `reads`."
+        }
       }
+    },
+    "remote": {
+      "type": "object",
+      "description": "For `kitsuden.runtime: \"remote\"`: the service that runs the kon's handlers. The core calls `<url>/operations/<operation id>` with a signed POST. The signing secret is not here: KITSUDEN_REMOTE_KON_SECRET_<SHORT_ID> in the API's environment.",
+      "required": ["url"],
+      "properties": {
+        "url": { "type": "string", "format": "uri" },
+        "timeoutMs": { "type": "integer", "minimum": 100, "maximum": 30000 }
+      }
+    },
+    "operations": {
+      "type": "array",
+      "description": "For a remote kon: its operations as data. Each is what `defineOperation` takes, with JSON Schema where a local kon has zod, and no `handle` and no `permission.policy`.",
+      "items": {
+        "type": "object",
+        "required": ["id", "method", "route", "summary", "description", "access", "output"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+          "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+          "route": { "type": "string", "pattern": "^/" },
+          "summary": { "type": "string" },
+          "description": { "type": "string" },
+          "access": { "enum": ["public", "session", "optional"] },
+          "permission": { "type": "object", "not": { "required": ["policy"] } },
+          "input": { "type": "object" },
+          "output": { "type": "object", "required": ["schema"] }
+        }
+      }
+    },
+    "schemas": {
+      "type": "object",
+      "description": "For a remote kon: JSON Schemas its operations refer to as `{ \"$ref\": \"#/schemas/<Name>\" }`."
     },
     "mount": {
       "type": "object",

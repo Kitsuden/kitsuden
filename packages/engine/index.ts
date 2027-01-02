@@ -470,6 +470,16 @@ export {
   background,
   rlsTransaction,
 } from "./src/rls-request";
+// ── A kon's Postgres role (docs/plans/kon-database-isolation.md) ──
+export {
+  asCoreServices,
+  currentDbRole,
+  konDbRole,
+  konsWithDbRole,
+  runAsKonDb,
+  setKonDbRole,
+  withoutDbRole,
+} from "./src/db-role";
 export type {
   TransactionalConnection,
   LostConfirmation,

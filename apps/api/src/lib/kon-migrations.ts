@@ -61,7 +61,7 @@ import {
   ddlConnectionConfigured,
   type DdlConnectionType,
 } from "./ddl-connection";
-import { installedKon, konRoute } from "./installed-kons";
+import { installedKon, isRemoteKonFolder, konRoute } from "./installed-kons";
 import { touchedObject } from "./kon-registry/ownership";
 import { adoptRenamed, type AppliedRow } from "./migration-history";
 import { withMigrationLock } from "./migration-lock";
@@ -183,7 +183,8 @@ export function migrationsDir(konId: string, installPath?: string): string | nul
         join(repoRoot(), "packages", "kons", `kon-${konId}`, "migrations"),
       ];
 
-  return candidates.find((c) => existsSync(c)) ?? null;
+  // A remote kon's SQL is not run either: its data lives in its own service.
+  return candidates.find((c) => existsSync(c) && !isRemoteKonFolder(dirname(c))) ?? null;
 }
 
 /**

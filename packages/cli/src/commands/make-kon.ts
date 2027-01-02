@@ -624,7 +624,8 @@ register${P}Policy();
  * operation and its MCP tool (\`${slug}__<id>\`).
  *
  * Rules for handlers (they run inside the request's RLS transaction):
- *   · queries IN SERIES (no \`Promise.all\` over the request's transaction);
+ *   · queries IN SERIES: the request's transaction runs one at a time, so \`Promise.all\` over
+ *     them gains nothing, and must never include an \`asSystem\` call;
  *   · a SQL error you want to tolerate goes inside \`withSavepoint\`;
  *   · \`ctx.db.asSystem(fn)\` only AFTER the application has authorized the action, for what the
  *     caller's own row security would not allow (counting other people's rows, an anonymous

@@ -55,7 +55,12 @@ import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 
 import { db } from "../src/db";
-import { konIdOf, installedKon, listInstalledKons } from "../src/lib/installed-kons";
+import {
+  konIdOf,
+  installedKon,
+  isRemoteKonFolder,
+  listInstalledKons,
+} from "../src/lib/installed-kons";
 import { adoptRenamed, hadChecksum } from "../src/lib/migration-history";
 import { withMigrationLock } from "../src/lib/migration-lock";
 import { readSqlFile, type SqlFile } from "../src/lib/sql-file";
@@ -233,7 +238,8 @@ async function konSources(all?: boolean): Promise<{ source: string; dir: string 
  */
 function konSource(route: string): { source: string; dir: string } | null {
   const dir = join(route, "migrations");
-  return existsSync(dir) ? { source: basename(route), dir } : null;
+  // A remote kon's package runs nothing here, SQL included (lib/remote-kon.ts).
+  return existsSync(dir) && !isRemoteKonFolder(route) ? { source: basename(route), dir } : null;
 }
 
 /** The ids passed with `--kon <id>` (or `--kon=<id>`). */

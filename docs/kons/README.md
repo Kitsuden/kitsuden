@@ -347,13 +347,20 @@ defineOperation({
 ## Rules for handlers (the request transaction)
 
 Every request to a kon runs in **one** Postgres transaction with the caller's
-identity set for RLS. `ctx.db.instance` resolves to that transaction. Three
+identity set for RLS. `ctx.db.instance` resolves to that transaction. Four
 rules follow:
 
-1. **No `Promise.all` over the request transaction.** It is one connection; it
-   runs one query at a time. Run the queries one after another, or use
-   `ctx.db.background(() => …)` for independent reads that may run outside
-   the transaction (they run as the system, so only for public data).
+1. **`Promise.all` over the request transaction is safe, and not faster.** It is one
+   connection, so the host queues the statements and runs them one after another: nothing
+   breaks and nothing is gained. For independent reads that should really run at once, use
+   `ctx.db.background(() => …)` (outside the transaction, as the system, so only for public
+   data). The one thing to avoid: inside `db.transaction(fn)` or `ctx.db.asSystem(fn)`, do not
+   await a promise that was created outside it and still has queries to run. It waits for the
+   queue that `fn` is holding, so the request never finishes
+   ([why](../install/kon-transactions.md#1-parallel-queries-promiseall)). And in lite mode
+   (PGlite) a plain query running in parallel with `asSystem` is **not** held back, so never put
+   an `asSystem` call and other queries in the same `Promise.all`: queries in series are still
+   the habit to keep in a kon.
 2. **Do not swallow SQL errors inside the transaction.** A failed statement
    aborts the whole transaction and every later query fails. If you want to
    tolerate a failure, run it in a savepoint: `withSavepoint(() => …)` (rethrows)
