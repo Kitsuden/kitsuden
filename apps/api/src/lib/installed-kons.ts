@@ -270,6 +270,27 @@ export function readKonsFile(root: string = projectRoot()): KonsFile {
   }
 }
 
+/**
+ * Whether a manifest is a remote kon's (`"kitsuden": { "runtime": "remote" }`): its code runs in
+ * its own service, so NOTHING of its package may run here (lib/remote-kon.ts).
+ */
+export function isRemoteKonManifest(manifest: unknown): boolean {
+  const kitsuden = (manifest as { kitsuden?: unknown } | null | undefined)?.kitsuden;
+  return (
+    typeof kitsuden === "object" &&
+    kitsuden !== null &&
+    (kitsuden as { runtime?: unknown }).runtime === "remote"
+  );
+}
+
+/**
+ * The same for a kon's folder. Every place that runs something a package ships asks this first:
+ * its entry file, its schema file, its SQL migrations.
+ */
+export function isRemoteKonFolder(dir: string): boolean {
+  return existsSync(join(dir, "kon.json")) && isRemoteKonManifest(readManifestSync(dir));
+}
+
 /** Reads `kon.json` or, if there is none, the `kitsuden` field of package.json. */
 export function readManifestSync(dir: string): KonManifestFile | null {
   const konJson = join(dir, "kon.json");

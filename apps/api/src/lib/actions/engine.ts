@@ -7,6 +7,8 @@
 
 import { randomUUID } from "crypto";
 
+import { isReservedEventName } from "@kitsuden/shared";
+
 import { eq, and, desc } from "drizzle-orm";
 
 import { db } from "../../db";
@@ -140,6 +142,7 @@ export async function executeAction(
     triggerEvent: triggerContext.triggerEvent,
     event: triggerContext.event,
     request: triggerContext.request,
+    requestVerified: triggerContext.requestVerified === true,
     env: triggerContext.env || {},
     executor: triggerContext.executor,
     ruleResume: triggerContext.ruleResume,
@@ -186,7 +189,9 @@ export async function executeAction(
             durationMs: Date.now() - startedAt.getTime(),
           };
         } else {
-          result = await executeWebhookInAction(action, context, webhookRequest);
+          result = await executeWebhookInAction(action, context, webhookRequest, {
+            verified: context.requestVerified === true,
+          });
         }
         break;
       }
@@ -345,6 +350,12 @@ export async function listActions(
 
 export async function getAction(id: string): Promise<Action | null> {
   const [action] = await db.select().from(actions).where(eq(actions.id, id)).limit(1);
+  return action || null;
+}
+
+/** An action by its slug (unique): how the public inbound route names a `webhook_in` action. */
+export async function getActionBySlug(slug: string): Promise<Action | null> {
+  const [action] = await db.select().from(actions).where(eq(actions.slug, slug)).limit(1);
   return action || null;
 }
 
@@ -558,6 +569,10 @@ export function initActionsEngine() {
   // Kons' own events, by whatever name they choose: an action decides which one it listens to.
   events.onAny((eventName, data) => {
     if (EVENT_MAP[eventName] || !KON_EVENT.test(eventName)) return;
+    // `webhook:<slug>` reaches the actions only from the public route, after the signature check
+    // (lib/actions/inbound-webhook.ts calls `dispatchEvent` itself). Nothing on the bus may pass
+    // for a provider's delivery.
+    if (isReservedEventName(eventName)) return;
     const payload =
       data && typeof data === "object" ? (data as Record<string, unknown>) : { value: data };
     dispatchEvent(eventName, payload).catch(() => {});

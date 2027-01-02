@@ -37,6 +37,19 @@ export function isKonEventName(name: unknown): name is string {
   return typeof name === "string" && KON_EVENT_NAME.test(name);
 }
 
+/**
+ * Event sources that belong to the core. `webhook:<slug>` is what an action hears after the core
+ * checked a provider's signature on `POST /api/hooks/<slug>`: if a kon could emit that name, its
+ * payload would reach those actions as if the provider had sent it.
+ */
+export const RESERVED_EVENT_SOURCES: readonly string[] = ["webhook"];
+
+export function isReservedEventName(name: unknown): boolean {
+  if (typeof name !== "string") return false;
+  const source = name.slice(0, Math.max(0, name.indexOf(":")));
+  return RESERVED_EVENT_SOURCES.includes(source.toLowerCase());
+}
+
 /** One event a kon emits. */
 export interface KonEventDeclaration {
   /** One sentence: what happened, in the past tense. */
@@ -146,6 +159,9 @@ export function konEventsProblem(declaration: KonEventsDeclaration | undefined):
   for (const [name, entry] of Object.entries(declaration.emits ?? {})) {
     if (!isKonEventName(name)) {
       return `event name "${name}" must look like "<source>:<entity>.<what-happened>"`;
+    }
+    if (isReservedEventName(name)) {
+      return `event name "${name}" uses a source reserved for the core: only the core emits "${name.split(":")[0]}:" events`;
     }
     if (!entry || typeof entry.description !== "string" || entry.description.trim() === "") {
       return `event "${name}" needs a description`;

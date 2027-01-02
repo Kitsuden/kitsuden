@@ -56,6 +56,7 @@ import { approvalsKon, proposalsKon } from "../../apps/api/src/routes/approvals"
 import { automationKon, secretAccessKon } from "../../apps/api/src/routes/automation";
 import { memoryKon } from "../../apps/api/src/routes/brain-memory";
 import { connectionsKon } from "../../apps/api/src/routes/connections";
+import { inboundWebhooksKon } from "../../apps/api/src/routes/inbound-webhooks";
 import { modelsKon } from "../../apps/api/src/routes/models";
 import { oauthKon } from "../../apps/api/src/routes/oauth-panel";
 import { adminPromotionKon, promotionKon } from "../../apps/api/src/routes/promotion";
@@ -98,6 +99,8 @@ const SDK_KONS: KonDefinition[] = [
   // The catalog and dry run of automation rules, and the access log of sealed secrets.
   automationKon as unknown as KonDefinition,
   secretAccessKon as unknown as KonDefinition,
+  // The public address of a `webhook_in` action.
+  inboundWebhooksKon as unknown as KonDefinition,
   // Views per subject and day (docs/analytics.md); it was kon-analytics.
   analyticsKon as unknown as KonDefinition,
   // Accounts at other services that kons use without seeing a credential (docs/connections.md).

@@ -30,6 +30,7 @@ describe("Actions Handlers (Unit)", () => {
         trigger: "manual",
         status: "active",
       }),
+      getActionBySlug: async () => null,
       createAction: async (data: any) => ({ id: "act-1", ...data }),
       updateAction: async (id: string, data: any) => ({ id, ...data }),
       deleteAction: async (id: string) => ({ id, name: "Test" }),

@@ -66,6 +66,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { sql } from "drizzle-orm";
 import type { Context, MiddlewareHandler, Next } from "hono";
 
+import { currentDbRole, roleStatement } from "./db-role";
 import {
   clearRequestTx,
   resolveExecutor,
@@ -235,6 +236,9 @@ const isTransactionEnd = (args: unknown[]) => {
   return text === "commit" || text === "rollback";
 };
 
+/** `ROLLBACK TO SAVEPOINT x`: it undoes the settings made since the savepoint, the role too. */
+const isRollbackTo = (args: unknown[]) => /^rollback\s+to\b/.test(textOf(args));
+
 /** An error that leaves the connection unusable (so it must be destroyed, not returned)? */
 function isConnectionError(err: unknown): boolean {
   const code = field(err, "code");
@@ -269,6 +273,12 @@ class LazyConnection implements PoolClient {
   private connectionError: unknown;
   /** COMMIT was sent and Postgres answered ROLLBACK: the transaction was aborted. */
   lostConfirmation = false;
+  /**
+   * The role the transaction is in (db-role.ts): `null` the application's, a name a kon's.
+   * `undefined` when it is not known: a `ROLLBACK TO SAVEPOINT` undoes a `SET LOCAL ROLE` made
+   * inside the savepoint, so after one the next query states its role again.
+   */
+  private role: string | null | undefined = null;
   /** The request's first SQL error (for the warning). */
   primerError: { code?: string; message: string } | undefined;
 
@@ -313,6 +323,8 @@ class LazyConnection implements PoolClient {
       return Promise.resolve(emptyResult());
     }
     const closing = this.phase === "closing" && isTransactionEnd(args);
+    // Read NOW, in the asker's own async context: the turn below may run in another's.
+    const wantedRole = currentDbRole();
     return laneOf(this.requestStatus).turn(async () => {
       if (this.finished) throw errorClosed();
       if (closing) {
@@ -322,6 +334,16 @@ class LazyConnection implements PoolClient {
       }
       const real = await this.open();
       try {
+        // Ending the transaction needs no role, and a ROLLBACK must work in an aborted one.
+        if (
+          !closing &&
+          this.role !== wantedRole &&
+          !(this.role === undefined && isRollbackTo(args))
+        ) {
+          await real.query(roleStatement(wantedRole, true));
+          this.role = wantedRole;
+        }
+        if (isRollbackTo(args)) this.role = undefined;
         const start = performance.now();
         const res = await real.query(...args);
         const measures = this.requestStatus.measures;
@@ -515,9 +537,52 @@ export function withLazyTransactions<P extends ConnectablePool>(pool: P): P {
       status.connection = connection;
       return Promise.resolve(connection);
     }
-    return original(callback);
+    // Outside a request's transaction (`background`, a queue handler): the asker's role for as
+    // long as the connection is out (db-role.ts).
+    const role = currentDbRole();
+    if (role === null) return original(callback);
+    const withRole = openReal().then((client) => lentAsRole(client, role));
+    if (callback === undefined) return withRole;
+    const done = callback as unknown as (err: unknown, client?: unknown, release?: unknown) => void;
+    withRole.then(
+      (client) => done(undefined, client, client.release.bind(client)),
+      (err) => done(err)
+    );
+    return undefined;
   };
   return pool;
+}
+
+/**
+ * A pool connection set to a kon's role until it is released. The role is set for the session
+ * (there is no transaction to scope it to) and reset before the connection goes back: the next
+ * borrower must never inherit it. If the reset fails the connection is destroyed, not returned.
+ */
+async function lentAsRole(client: PoolClient, role: string): Promise<PoolClient> {
+  const release = client.release.bind(client);
+  try {
+    await client.query(roleStatement(role, false));
+  } catch (err) {
+    release(err instanceof Error ? err : new Error(String(err)));
+    throw err;
+  }
+  let released = false;
+  client.release = ((err?: Error | boolean) => {
+    if (released) return;
+    released = true;
+    client.release = release;
+    if (err) return release(err);
+    // A transaction the borrower left open would keep the role: end it, then reset.
+    client
+      .query("ROLLBACK")
+      .then(() => client.query(roleStatement(null, false)))
+      .then(
+        () => release(),
+        (resetError: unknown) =>
+          release(resetError instanceof Error ? resetError : new Error(String(resetError)))
+      );
+  }) as PoolClient["release"];
+  return client;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

@@ -51,6 +51,16 @@ import { pathToFileURL } from "node:url";
 // loadModules from this very file — the facade here would create a cycle.
 // This holds for EVERYTHING that comes from the engine, not just registerKon: importing
 // `@kitsuden/engine` for a loose utility closes the same cycle. It already happened.
+
+import {
+  KITSUDEN_VERSION,
+  KONS_SDK_VERSION,
+  isReservedEventName,
+  mergeKonEventDeclarations,
+} from "@kitsuden/shared";
+import { and, eq, inArray, ne, sql as sqlTag } from "drizzle-orm";
+
+import { setKonDbRole } from "../../../../packages/engine/src/db-role";
 import { messageOf } from "../../../../packages/engine/src/errors";
 import { registerKon } from "../../../../packages/engine/src/kon";
 import {
@@ -63,10 +73,6 @@ import {
   theRequestDb as requestDb,
   background,
 } from "../../../../packages/engine/src/rls-request";
-
-import { KITSUDEN_VERSION, KONS_SDK_VERSION, mergeKonEventDeclarations } from "@kitsuden/shared";
-import { and, eq, inArray, ne, sql as sqlTag } from "drizzle-orm";
-
 import { db } from "../db";
 import { siteSettings, modules as modulesTable, installedKons } from "../db/schema";
 import { authUsers } from "../db/schema-core";
@@ -86,6 +92,7 @@ import { readGrimoireKons, readKonJsonManifest } from "./grimoire-manifest";
 import {
   konIdOf,
   installedKon,
+  isRemoteKonFolder,
   listInstalledKons,
   incompatibleSdkReason,
   konMountPathProblem,
@@ -99,6 +106,7 @@ import { layerKonConfig, savedKonConfig } from "./kon-config";
 import { registerKonDeclarations } from "./kon-declarations";
 import { konEntities } from "./kon-entities";
 import { registerKonHttp } from "./kon-http";
+import { konRoleName, konRunsAsRole } from "./kon-roles";
 import { registerKonRouter } from "./kon-routes";
 import { konSecrets } from "./kon-secrets";
 import { announceKon, bindKonContext, konAgentRunOptions } from "./kon-setup";
@@ -107,6 +115,7 @@ import { registerKonToolsets } from "./mcp-settings";
 import { runAsKon } from "./queue-kon-access";
 import { limiterEnabled, rateLimit } from "./rate-limiter";
 import { realtimeManager } from "./realtime";
+import { remoteKonModule } from "./remote-kon-module";
 import { sitePublicUrl, siteSocial } from "./site-settings";
 import {
   deleteObject,
@@ -533,6 +542,11 @@ export function createKonContext(): KonContext {
       // Only once the request's writes are committed: whoever reacts (an action, an agent) must find them, and
       // an event for a write that was rolled back must not go out at all.
       emit: (event: string, data: unknown) => {
+        // The core's own sources (`webhook:`) are not a kon's to emit: see `isReservedEventName`.
+        if (isReservedEventName(event)) {
+          logger.warn({ event }, "[Kons] a kon tried to emit an event reserved for the core");
+          return;
+        }
         afterCommit(() => events.emit(event, data));
       },
       on: (event: string, handler: (data: unknown) => void) => {
@@ -1415,7 +1429,11 @@ export async function loadKons(app: Hono<any>, existingContext?: KonContext): Pr
         join(kon.path, "index.js"),
       ];
 
-      for (const importPath of tryImports) {
+      // A remote kon: its operations come from kon.json and its code runs elsewhere. Nothing of
+      // the package is imported, whatever files it ships (lib/remote-kon.ts).
+      mod = remoteKonModule(kon.id, kon.manifest);
+
+      for (const importPath of mod ? [] : tryImports) {
         if (existsSync(importPath)) {
           try {
             // In its kon scope: a queue it registers at import is checked as this kon.
@@ -1486,6 +1504,15 @@ export async function loadKons(app: Hono<any>, existingContext?: KonContext): Pr
 
         // The context this kon receives: the shared one, with its kon-scoped services tied to its id
         // (lib/kon-setup.ts), so it cannot act as another kon.
+        // Opted in, here and in its kon.json: its own code queries as its Postgres role from now
+        // on (lib/kon-roles.ts). Before the context is bound, which wraps the core's services.
+        if (konRunsAsRole(kon.manifest as never, process.env)) {
+          setKonDbRole(konDef.id, konRoleName(konDef.id));
+          logger.info(
+            { kon: konDef.id, role: konRoleName(konDef.id) },
+            "[Kons] runs as its own Postgres role"
+          );
+        }
         const konContext = bindKonContext(context, konDef.id);
 
         // Create router with injected context
@@ -1766,7 +1793,7 @@ export async function candidateMountRoutes(
 
   if (manifest.mount?.path) {
     routes.push(manifest.mount.path);
-  } else {
+  } else if (!isRemoteKonFolder(route)) {
     try {
       for (const file of ["index.ts", join("dist", "index.js"), "index.js"]) {
         const candidate = join(route, file);

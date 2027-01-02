@@ -33,10 +33,116 @@ POST /api/actions
 
 ## Triggers
 
-The same as any stored action: `event`, `cron` and `manual`.
+The same as any stored action: `event`, `cron` and `manual`. A request from an outside service
+becomes an event too: see [incoming webhooks](#incoming-webhooks).
 
 `GET /api/automation/catalog` lists every event a rule can listen to (the core's and
 each loaded kon's, see [kon events](kons/events.md)) and every step it can use.
+
+## Incoming webhooks
+
+An outside service (a payment provider, a repository host, a form tool) can start a rule or a
+`code` action. It takes two stored actions and no kon:
+
+```json
+POST /api/actions
+{
+  "name": "Billing provider",
+  "slug": "billing",
+  "type": "webhook_in",
+  "trigger": "http",
+  "config": { "authType": "hmac", "secret": "<16 characters or more>" }
+}
+```
+
+That action has a public address: `POST /api/hooks/billing`. Give it to the provider, with the
+secret. Then any action listens to the event `webhook:billing`:
+
+```json
+POST /api/actions
+{
+  "name": "Mail the owner when an invoice is paid",
+  "type": "rule",
+  "trigger": "event",
+  "triggerConfig": {
+    "eventName": "webhook:billing",
+    "conditions": [{ "field": "body.type", "op": "eq", "value": "invoice.paid" }]
+  },
+  "config": { "steps": [{ "handler": "core:send-mail", "config": { "mailable": "billing.paid", "data": { "amount": "{{event.body.amount}}" } } }] }
+}
+```
+
+The event payload is `{ slug, method, headers, query, body, receivedAt }`. `body` is the parsed
+JSON when the sender's `Content-Type` says JSON, otherwise the text as it came.
+
+What the address does, in this order:
+
+1. **Looks up the action by slug.** A slug that is not an active `webhook_in` action answers 404,
+   the same for an unknown slug, another type of action and a paused one. Only slugs of lower-case
+   letters, digits and hyphens (100 at most) have an address.
+2. **Bounds the body**: 413 above 1 MB.
+3. **Checks the authentication over the raw bytes.** `hmac`: the signature, laid out as
+   `config.signatureScheme` says (below). `bearer`: the secret in `Authorization: Bearer …`. Both
+   compared in constant time. A request that fails gets 401 and **leaves nothing on the action**:
+   no execution in its history, and no failure counted, so a stranger cannot pause a hook by
+   sending unsigned requests. `none` accepts anyone and has to be written on purpose.
+4. **Drops a delivery it already took** (below), answering
+   `202 { "received": true, "duplicate": true }`.
+5. **Records the delivery without its credentials** (the signature, `Authorization`, cookies and
+   any header named like a token or key are dropped before anything is stored or handed on) and
+   answers `202 { "received": true }`.
+6. **Runs the actions that listen to `webhook:<slug>`**, after the answer. Nobody waits for
+   them: a write that would need human approval is refused with its alternative, as for a cron.
+
+### From the panel
+
+Actions → **New webhook** → **Incoming**: a name, a slug, HMAC or bearer, the signature scheme and a
+secret (there is a button that generates one). On saving, the panel shows the address to give the
+provider, the secret (once) and the event. "Create a rule for it" opens the rule editor with
+`webhook:<slug>` already chosen; the rule editor lists every active webhook's event.
+
+### Signature schemes
+
+`config.signatureScheme`, for `authType: "hmac"`. All three are HMAC-SHA256 with `config.secret`.
+
+| Scheme              | Header                                                                                  | What is signed                                                    |
+| ------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `body` (default)    | `X-Signature`, `X-Hub-Signature-256` or `X-Kitsuden-Signature`, hex, `sha256=` optional | The raw body. GitHub and most providers.                          |
+| `stripe`            | `Stripe-Signature: t=<unix seconds>,v1=<hex>`                                           | `<t>.<raw body>`                                                  |
+| `standard-webhooks` | `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64>`                     | `<id>.<timestamp>.<raw body>`; the secret is `whsec_<base64 key>` |
+
+The last two sign the time of the delivery: one that is more than five minutes old (or ahead) is
+refused, so a captured request cannot be sent again later. With `body` nothing in the signature
+says when it was made; the delivery id below is what stops a repeat. A scheme that is not in the
+table is refused when the action is saved.
+
+### Repeated deliveries
+
+A provider sends a delivery again when it did not get a 2xx in time, and the first copy may have
+arrived. Each delivery is remembered for three days by the id the provider gives it: the first of
+`webhook-id`, `svix-id`, `X-GitHub-Delivery`, `X-Gitlab-Event-UUID`, `X-Shopify-Webhook-Id`,
+`X-Kitsuden-Delivery`, or the header named in `config.deliveryIdHeader`. The second copy is
+answered 202 and runs nothing. A copy that arrives while the first is still being recorded gets
+409, so the provider tries again. A delivery that could not be recorded is forgotten: its retry
+runs.
+
+| `config.dedupe` | What is dropped                                                                                                                                                 |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| not set         | A delivery with an id already seen. Without an id header, nothing: two events may have the same body.                                                           |
+| `"body"`        | Also, when there is no id header, a delivery whose body is byte for byte one already seen. Stripe puts the event id in the body, so this is the setting for it. |
+| `"off"`         | Nothing.                                                                                                                                                        |
+
+The memory is the store behind `Idempotency-Key` (Valkey, with a Postgres table as the fallback).
+If neither answers, the delivery is processed and a warning is logged: running a repeat twice is
+the lesser harm next to refusing a provider. So keep steps that must never repeat safe on their
+own as well (`dedupeKey` on `core:enqueue`, `kitsuden.effect` in code).
+
+### `webhook:` is the core's
+
+Only the public address produces a `webhook:<slug>` event, after the check above. A kon that
+emits a name with that source is ignored (and logged), and a kon.json that declares one in
+`events.emits` does not load: otherwise any kon could pass a payload to those actions as if the
+provider had sent it.
 
 ## Conditions
 

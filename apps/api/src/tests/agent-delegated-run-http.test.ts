@@ -11,7 +11,7 @@ import { db } from "../db";
 import { agentIdentities, agentTraces, modules } from "../db/schema";
 import { app } from "../index";
 import { invalidateActiveKons } from "../lib/deferred-kons";
-import { mountHotKon, unmountHotKon } from "../lib/hot-kons";
+import { mountHotKon, stopHotKonSync, unmountHotKon } from "../lib/hot-kons";
 import { logger } from "../lib/logger";
 import { createAgent } from "../services/agent-auth";
 import { delegateOf } from "../services/agent-delegation";
@@ -60,6 +60,7 @@ beforeAll(async () => {
   agentId = agent.id;
   await db.insert(modules).values({ key: KON, name: "Delegated run test", enabled: true });
   invalidateActiveKons();
+  stopHotKonSync();
   const mounted = await mountHotKon(
     KON,
     join(import.meta.dir, "fixtures", "kon-delegated-run-test"),

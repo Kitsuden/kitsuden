@@ -25,7 +25,8 @@ import { z } from "zod";
 import { AppError } from "../../../../packages/engine/src/errors";
 import { operationsRouter, type AnyOperation } from "../../../../packages/engine/src/operations";
 import { isSecretColumn } from "../../../../packages/engine/src/secret-columns";
-import { getAction } from "../lib/actions";
+import { getAction, listActions } from "../lib/actions";
+import { inboundWebhookCatalogEvents } from "../lib/actions/inbound-webhook";
 import { registerCoreOperations } from "../lib/core-operations";
 import { eventCatalog } from "../lib/kon-contributions";
 import { requireAuth, optionalAuth } from "../middleware/auth";
@@ -117,7 +118,7 @@ export const automationOperations: AnyOperation[] = [
     tags: ["automation"],
     summary: "Events and steps available to rules",
     description:
-      "The events a rule can listen to (the core's, and the ones loaded kons declare with `events.emits`, each with its payload fields and who listens) and the steps it can use (`core:webhook`, `core:send-mail`, `core:run-agent`, `core:enqueue`, and the ones kons contribute), each with its config fields. `queues` are the job queues a kon opened to the `core:enqueue` step, each with the payload its handler expects.",
+      "The events a rule can listen to (the core's, the ones loaded kons declare with `events.emits`, each with its payload fields and who listens, and `webhook:<slug>` for every active incoming webhook) and the steps it can use (`core:webhook`, `core:send-mail`, `core:run-agent`, `core:enqueue`, and the ones kons contribute), each with its config fields. `queues` are the job queues a kon opened to the `core:enqueue` step, each with the payload its handler expects.",
     output: {
       schema: z.object({
         events: z.array(Event),
@@ -127,7 +128,12 @@ export const automationOperations: AnyOperation[] = [
     },
     mcp: { exclude: "Writing a rule is a person's task in the panel." },
     handle: async () => ({
-      events: eventCatalog(),
+      events: [
+        ...eventCatalog(),
+        ...inboundWebhookCatalogEvents(
+          await listActions({ type: "webhook_in", status: "active", limit: 200 })
+        ),
+      ],
       handlers: (await rules()).listRuleHandlers(),
       queues: (await rules()).listRuleQueues(),
     }),
