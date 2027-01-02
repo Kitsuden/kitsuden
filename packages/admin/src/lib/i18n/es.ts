@@ -934,6 +934,10 @@ const es = {
     duration: "Duración",
     tokens: "Tokens",
     steps: "Pasos",
+    cost: "Costo",
+    costUnknown: "sin precio",
+    costUnknownHelp:
+      "Un modelo de esta ejecución no tiene precio definido (KITSUDEN_MODEL_PRICES).",
     execution: "Ejecución",
     noStepsRecordedFor: "No hay pasos registrados para este trace",
     selectATraceToView: "Selecciona un trace para ver los detalles",
@@ -2805,6 +2809,21 @@ const es = {
     savingsResponses: "{count} respuestas, {compacted} fuera de JSON",
     savingsNone: "Todavía no hay respuestas medidas.",
     savingsUnavailable: "El ahorro no está disponible (aplica la migración 0052).",
+    spendTitle: "Gasto en modelos",
+    spendHelp:
+      "Lo que gastan las ejecuciones de este agente en llamadas al modelo, contado por Kitsuden en cada llamada. Un tope detiene la siguiente llamada una vez alcanzado, así que la llamada que lo cruza sí se paga. Días y meses en UTC. Un tope en dólares rechaza los modelos sin precio (KITSUDEN_MODEL_PRICES).",
+    spendTokensToday: "Tokens hoy",
+    spendTokensMonth: "Tokens este mes",
+    spendUsdToday: "Gasto hoy",
+    spendUsdMonth: "Gasto este mes",
+    spendCalls: "{count} llamadas al modelo",
+    spendNote:
+      "Gasto en modelos de {day} y {month} (UTC). Las llamadas que un agente externo hace con su propia clave no se ven aquí.",
+    spendUnavailable: "El gasto en modelos no está disponible (aplica la migración 0108).",
+    tokensPerDay: "Tokens por día",
+    tokensPerMonth: "Tokens por mes",
+    usdPerDay: "Dólares (USD) por día",
+    usdPerMonth: "Dólares (USD) por mes",
   },
   agentMcpSettings: {
     title: "Ajustes MCP",

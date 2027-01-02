@@ -19,7 +19,7 @@
  * The application role that is made a member of each kon role is APP_DB_USER, or the user of
  * DATABASE_URL.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 import {
@@ -54,9 +54,11 @@ function fail(message: string): never {
 
 function sourceFiles(directory: string, root = directory): { path: string; source: string }[] {
   const files: { path: string; source: string }[] = [];
-  for (const name of readdirSync(directory)) {
+  // The type comes with the listing: no separate check of a path that is read afterwards.
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const { name } = entry;
     const full = join(directory, name);
-    if (statSync(full).isDirectory()) {
+    if (entry.isDirectory()) {
       if (!SKIPPED_DIRECTORIES.has(name)) files.push(...sourceFiles(full, root));
     } else if (/\.ts$/.test(name) && !/\.(test|spec|d)\.ts$/.test(name)) {
       files.push({

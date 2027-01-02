@@ -41,3 +41,9 @@ description = "Fake setup token in the history of the setup-link test (b5c5768);
 condition = "AND"
 paths = ['''^packages/admin/src/lib/setup-token\.test\.ts$''']
 regexes = ['''abcdefghijklmnop_0123456789''']
+
+[[allowlists]]
+description = "Made-up secrets of the incoming webhook form's test: counting hex digits, and the base64 of the words 'a-standard-webhooks'"
+condition = "AND"
+paths = ['''^packages/admin/src/views/actions/inbound-webhook-draft\.test\.ts$''']
+regexes = ['''^0123456789abcdef0123456789abcdef$''', '''whsec_YS1zdGFuZGFyZC13ZWJob29rcw==''']

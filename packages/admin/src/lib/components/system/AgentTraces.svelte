@@ -50,6 +50,15 @@
     return `${(ms / 1000).toFixed(2)}s`;
   }
 
+  /** The run's cost in US dollars, or that it is not known (a model without a price). */
+  function formatCost(usd?: number | null): string {
+    if (usd == null) return t("tracesPage.costUnknown");
+    return `$${usd.toLocaleString(localeFormat(), {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: usd > 0 && usd < 0.01 ? 6 : 2,
+    })}`;
+  }
+
   function formatDate(date: string): string {
     return new Date(date).toLocaleString(localeFormat(), {
       day: "2-digit",
@@ -204,6 +213,15 @@
                 {selectedTrace.totalTokens.toLocaleString(localeFormat())}
               </p>
               <p class="text-xs text-kitsuden-subtle">{t("tracesPage.tokens")}</p>
+            </div>
+            <div class="text-center" data-testid="trace-cost">
+              <p
+                class="text-2xl font-semibold text-kitsuden-text"
+                title={selectedTrace.estimatedCost == null ? t("tracesPage.costUnknownHelp") : ""}
+              >
+                {formatCost(selectedTrace.estimatedCost)}
+              </p>
+              <p class="text-xs text-kitsuden-subtle">{t("tracesPage.cost")}</p>
             </div>
             <div class="text-center">
               <p class="text-2xl font-semibold text-kitsuden-text">

@@ -83,6 +83,7 @@ import {
 } from "../db/schema";
 import { listDecisions } from "../lib/agent-decisions";
 import { frictionReport } from "../lib/agent-friction";
+import { modelSpendUsage } from "../lib/agent-model-spend";
 import { agentUsage } from "../lib/agent-quotas";
 import { snapshotAgent } from "../lib/agent-versions";
 import { registerCoreOperations } from "../lib/core-operations";
@@ -580,11 +581,42 @@ async function saveRequireDpop(c: Context): Promise<Response> {
 
 // ── Quotas ──────────────────────────────────────────────────────────────────
 
+const MICRO = 1_000_000;
+const toUsd = (micro: number | null | undefined) => (micro == null ? null : micro / MICRO);
+
 const limitsOf = (a: Agent) => ({
   requestsPerMinute: a.rateLimit ?? null,
   writesPerDay: a.writesPerDay ?? null,
   budgetUnitsPerDay: a.budgetUnitsPerDay ?? null,
+  // What its runs may spend on model calls (lib/agent-model-spend.ts). Dollars here, micro-USD stored.
+  modelTokensPerDay: a.tokensPerDay ?? null,
+  modelTokensPerMonth: a.tokensPerMonth ?? null,
+  modelSpendUsdPerDay: toUsd(a.spendMicroUsdPerDay),
+  modelSpendUsdPerMonth: toUsd(a.spendMicroUsdPerMonth),
 });
+
+/**
+ * What the agent's runs spent on model calls today and this month. If the columns are
+ * not there yet (migration 0108 not applied), the other quotas can still be seen.
+ */
+async function modelSpendWithoutBreaking(agentId: string) {
+  try {
+    const u = await modelSpendUsage(agentId);
+    return {
+      day: u.day,
+      month: u.month,
+      tokensToday: u.tokensToday,
+      tokensThisMonth: u.tokensThisMonth,
+      usdToday: u.microUsdToday / MICRO,
+      usdThisMonth: u.microUsdThisMonth / MICRO,
+      callsToday: u.callsToday,
+      callsThisMonth: u.callsThisMonth,
+    };
+  } catch (err) {
+    logger.warn({ err, agentId }, "[agents] could not read the model spend");
+    return null;
+  }
+}
 
 async function readQuotas(c: Context): Promise<Response> {
   const a = await agentById(c.req.param("id") ?? "");
@@ -592,6 +624,7 @@ async function readQuotas(c: Context): Promise<Response> {
   return c.json({
     limits: limitsOf(a),
     usage: await agentUsage(a.id),
+    modelSpend: await modelSpendWithoutBreaking(a.id),
     formatSavings: await savingsWithoutBreaking(a.id),
   });
 }
@@ -610,12 +643,19 @@ async function savingsWithoutBreaking(agentId: string) {
 }
 
 const Limit = (max: number) => z.number().int().min(1).max(max).nullable().optional();
+const Usd = z.number().min(0.01).max(10_000_000).nullable().optional();
+const toMicro = (usd: number | null) => (usd === null ? null : Math.round(usd * MICRO));
 const Quotas = z
   .object({
     // There is always a per-minute limit (without it, an agent's loop takes the API down).
     requestsPerMinute: z.number().int().min(1).max(100_000).optional(),
     writesPerDay: Limit(10_000_000),
     budgetUnitsPerDay: Limit(100_000_000),
+    modelTokensPerDay: Limit(1_000_000_000_000),
+    modelTokensPerMonth: Limit(1_000_000_000_000),
+    // US dollars, to the cent or finer; stored as micro-USD. The smallest cap is one cent.
+    modelSpendUsdPerDay: Usd,
+    modelSpendUsdPerMonth: Usd,
   })
   .strict();
 
@@ -628,6 +668,12 @@ async function saveQuotas(c: Context): Promise<Response> {
   if (r.data.requestsPerMinute !== undefined) changes.rateLimit = r.data.requestsPerMinute;
   if (r.data.writesPerDay !== undefined) changes.writesPerDay = r.data.writesPerDay;
   if (r.data.budgetUnitsPerDay !== undefined) changes.budgetUnitsPerDay = r.data.budgetUnitsPerDay;
+  if (r.data.modelTokensPerDay !== undefined) changes.tokensPerDay = r.data.modelTokensPerDay;
+  if (r.data.modelTokensPerMonth !== undefined) changes.tokensPerMonth = r.data.modelTokensPerMonth;
+  if (r.data.modelSpendUsdPerDay !== undefined)
+    changes.spendMicroUsdPerDay = toMicro(r.data.modelSpendUsdPerDay);
+  if (r.data.modelSpendUsdPerMonth !== undefined)
+    changes.spendMicroUsdPerMonth = toMicro(r.data.modelSpendUsdPerMonth);
   const [updated] = await db
     .update(agentIdentities)
     .set(changes)
@@ -637,6 +683,7 @@ async function saveQuotas(c: Context): Promise<Response> {
   return c.json({
     limits: limitsOf(updated!),
     usage: await agentUsage(a.id),
+    modelSpend: await modelSpendWithoutBreaking(a.id),
     formatSavings: await savingsWithoutBreaking(a.id),
   });
 }
@@ -1133,7 +1180,7 @@ export const agentOperations: AnyOperation[] = [
     route: "/agents/:id/quotas",
     summary: "An agent's quotas and today's usage",
     description:
-      "Requests per minute, writes and budget units per day (UTC), what was spent today, and formatSavings: bytes and estimated tokens the 'auto' format saved against compact JSON (per day, no personal data).",
+      "Requests per minute, writes and budget units per day (UTC), what was spent today, the caps on what its runs spend on model calls (modelTokensPerDay/Month, modelSpendUsdPerDay/Month) with modelSpend (tokens, US dollars and calls today and this month), and formatSavings: bytes and estimated tokens the 'auto' format saved against compact JSON (per day, no personal data).",
     input: { params: AgentParam },
     output: { schema: Obj },
     errors: ["KITSUDEN_E_NOT_FOUND"],
@@ -1146,7 +1193,7 @@ export const agentOperations: AnyOperation[] = [
     route: "/agents/:id/quotas",
     summary: "Change an agent's quotas",
     description:
-      "requestsPerMinute (≥ 1), writesPerDay and budgetUnitsPerDay (null = no daily limit).",
+      "requestsPerMinute (≥ 1), writesPerDay and budgetUnitsPerDay (null = no daily limit). Caps on the model calls of its runs: modelTokensPerDay, modelTokensPerMonth (tokens in + out) and modelSpendUsdPerDay, modelSpendUsdPerMonth (US dollars, ≥ 0.01); null = no cap. A dollar cap refuses models without a price (KITSUDEN_MODEL_PRICES).",
     input: { params: AgentParam, body: Quotas, validatesHandler: true },
     output: { schema: Obj },
     errors: ["KITSUDEN_E_NOT_FOUND"],

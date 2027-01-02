@@ -148,6 +148,21 @@ kitsuden kon remove blog                      # tables and data stay
 overwrite a copy with local changes unless `--force`. Details:
 [docs/kons/installing.md](../../docs/kons/installing.md).
 
+## `kitsuden kon eval <kon>`
+
+Runs the cases in the kon's `evals/*.eval.json` in a disposable lite instance: no Docker, no
+`.env` read, nothing left behind. The case's own solution must pass and an agent that does nothing
+must fail, or it exits 1.
+
+```bash
+kitsuden kon eval crm                                 # free: checks the cases
+kitsuden kon eval crm --file pipeline --case win-deal
+kitsuden kon eval crm --harness internal              # in a kons repository: also cases with SQL
+kitsuden kon eval crm --model --yes --max-usd 0.50    # also a model; this spends money
+```
+
+The format and the options: [docs/kons/evals.md](../../docs/kons/evals.md).
+
 ## `kitsuden install <kon...>`
 
 Installs kons from npm, like `pip install` plus `INSTALLED_APPS`: each kon is its own package,
@@ -188,6 +203,11 @@ Starts the API for development. With no `DATABASE_URL` (in the environment or `.
 `@kitsuden/server` it migrates and then serves, restarting when your own files change
 (`--no-watch` to turn that off); in a checkout it runs `pnpm dev` (`--api-only` or `--admin-only` for one
 of them). `--port` and `--host` override `PORT` and `HOST`.
+
+When the installed `@kitsuden/server` ships the admin panel, the panel is on the same address
+as the API, and `kitsuden dev` opens it in your browser once the server answers (`GET /live`):
+its first screen creates the first administrator. It opens once per run, not on each restart,
+and only at a terminal with `CI` unset and with `HOST` naming this machine; `--no-open` turns it off.
 
 Lite mode is one process at a time: while `kitsuden dev` holds `.kitsuden/data`, `migrate`,
 `createadmin` and `install` stop with a message instead of writing changes the running server
@@ -340,6 +360,7 @@ pnpm --filter @kitsuden/cli test
 
 - `tests/new.test.mjs` runs `kitsuden new` in a temporary folder with an API URL where nothing listens. It checks what was copied, the package name and `.env`. Then it runs `pnpm install` and `pnpm build` on the new project, so it needs network access. Set `KITSUDEN_CLI_SKIP_INSTALL=1` to skip that last step.
 - `tests/kon.test.mjs` runs `kon add|list|remove` with the built CLI on a fake project and a fake kons repository in a temporary folder: copy without `node_modules`, kon dependencies (manifest and peers), the migration runner called with `--kon <id>`, SDK refusal, local-change protection, `--link`, `--enable`, and `remove` refusing a kon another one depends on.
+- `tests/kon-eval.test.mjs` covers the case format, how a case is run and graded, and the environment given to the disposable instance. It starts no server.
 - `tests/make-kon.test.mjs` generates a standalone kons repository in a temporary folder with `make kon` (one kon without options, one with `--fields` covering every type) and the other generators, links it to this checkout (`link-core`, `pnpm install --offline`), and runs there the generated route tests, `tsc --noEmit` on each kon and `kon-sync --check`. It also checks the `--fields` errors (nothing is written) and plans a kon inside a project. The real repository is not modified. It is not in `pnpm test`: run it with `node --test tests/make-kon.test.mjs` or `pnpm test:all`.
 - `tests/init-templates.test.mjs` runs `init --template` for each template, `init` with the removed template names, and `new --grimoire commerce` in a temporary folder, without a database: the files each one writes and the names it refuses.
 - `tests/templates.e2e.test.mjs` runs every template end to end: `init`, then `setup` on a database of its own on the test Postgres, the API reads in `template.json`, `pnpm build` of the site, its pages with the sample text, and `doctor` with no failure. It drops each database and role at the end; `KITSUDEN_E2E_TEMPLATES=commerce,worlds` runs only those. It is skipped unless `KITSUDEN_E2E_ADMIN_URL` gives the test server's superuser URL (port 5434; it refuses 5432 and any name without `test` or with `prod`); `KITSUDEN_KONS_SOURCE` says where the kons are.

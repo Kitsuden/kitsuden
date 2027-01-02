@@ -73,6 +73,8 @@ installed into a project. See also:
 - [publishing.md](publishing.md) — layout, manifest, dependencies, CI and releases of a kon;
 - [registry.md](registry.md) — signed, versioned kon registry: `kon add <id>@<range>`, publish, verify, lockfile;
 - [one-click-install.md](one-click-install.md) — installing a kon from the panel out of a signed registry, without a restart or an image rebuild;
+- [evals.md](evals.md) — `kitsuden kon eval`: cases that say whether an agent can do its job with
+  the kon's tools, and what each run costs.
 - [contract-testing.md](contract-testing.md) — Schemathesis against the SDK operations, and its baseline.
 
 ---

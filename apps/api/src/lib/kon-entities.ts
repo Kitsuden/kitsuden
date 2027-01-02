@@ -59,7 +59,7 @@ import {
 } from "../../../../packages/engine/src/record-history";
 import { resolveExecutor, useRequest } from "../../../../packages/engine/src/request-scope";
 import { afterCommit } from "../../../../packages/engine/src/rls-request";
-import { db } from "../db";
+import { db, isLiteMode } from "../db";
 
 import { events } from "./events";
 import { logger } from "./logger";
@@ -76,6 +76,20 @@ function rowsOf(result: unknown): Row[] {
 /** The request's connection (whoever is asking), or the system outside a request. */
 function ex(): typeof db {
   return resolveExecutor(db) as typeof db;
+}
+
+/**
+ * The system's connection, for an entity's DEFINITION (whether an entity exists is not a
+ * row-policy question).
+ *
+ * In lite mode there is ONE connection and a request's transaction holds it: a definition
+ * read on the global `db` from inside a request waited for that same request for ever, and
+ * the whole API stopped answering (any kon operation that validates an entity's fields, such
+ * as creating a CRM company). Lite mode's only role is a superuser, so the request's own
+ * connection reads the same rows.
+ */
+function system(): typeof db {
+  return isLiteMode && useRequest()?.tx ? ex() : db;
 }
 
 function knownFieldType(type: string): boolean {
@@ -128,7 +142,9 @@ async function storeEntity(konId: string, entity: KonEntityDefinition): Promise<
   const settings = entity.settings === undefined ? null : JSON.stringify(entity.settings);
   try {
     const existing = rowsOf(
-      await db.execute(sql`SELECT id, kon_id FROM data_sets WHERE slug = ${entity.slug} LIMIT 1`)
+      await system().execute(
+        sql`SELECT id, kon_id FROM data_sets WHERE slug = ${entity.slug} LIMIT 1`
+      )
     )[0];
     if (existing && existing.kon_id !== konId) {
       return existing.kon_id
@@ -136,7 +152,7 @@ async function storeEntity(konId: string, entity: KonEntityDefinition): Promise<
         : `there is already a dataset "${entity.slug}" that no kon owns; choose another slug`;
     }
     if (existing) {
-      await db.execute(sql`
+      await system().execute(sql`
         UPDATE data_sets
            SET name = ${entity.name},
                description = ${entity.description ?? null},
@@ -150,7 +166,7 @@ async function storeEntity(konId: string, entity: KonEntityDefinition): Promise<
                (${entity.name}, ${entity.description ?? null}, ${entity.icon ?? null},
                 ${schema}::jsonb, ${policy}::jsonb, ${settings}::jsonb)`);
     } else {
-      await db.execute(sql`
+      await system().execute(sql`
         INSERT INTO data_sets (name, slug, description, icon, schema, policy_json, kon_id, kon_settings)
         VALUES (${entity.name}, ${entity.slug}, ${entity.description ?? null},
                 ${entity.icon ?? null}, ${schema}::jsonb, ${policy}::jsonb, ${konId},
@@ -210,7 +226,7 @@ interface Entity {
 async function entity(slug: string): Promise<Entity | null> {
   if (typeof slug !== "string" || !KON_ENTITY_SLUG.test(slug)) return null;
   const row = rowsOf(
-    await db.execute(sql`
+    await system().execute(sql`
       SELECT id, slug, name, description, icon, schema, policy_json, kon_id, kon_settings
         FROM data_sets
        WHERE slug = ${slug} AND kon_id IS NOT NULL
@@ -350,7 +366,7 @@ export const konEntities: KonEntities = {
     if (!found || found.konId !== konId) return false;
     if (!options.withRecords) {
       const counted = rowsOf(
-        await db.execute(
+        await system().execute(
           sql`SELECT count(*)::int AS n FROM data_entries WHERE data_set_id = ${found.id}`
         )
       )[0];
@@ -361,14 +377,14 @@ export const konEntities: KonEntities = {
         );
       }
     }
-    await db.execute(sql`DELETE FROM data_sets WHERE id = ${found.id} AND kon_id = ${konId}`);
+    await system().execute(sql`DELETE FROM data_sets WHERE id = ${found.id} AND kon_id = ${konId}`);
     return true;
   },
 
   async definitions(konId) {
     requireKonId(konId);
     const rows = rowsOf(
-      await db.execute(sql`
+      await system().execute(sql`
         SELECT id, slug, name, description, icon, schema, policy_json, kon_id, kon_settings
           FROM data_sets WHERE kon_id = ${konId} ORDER BY slug`)
     );

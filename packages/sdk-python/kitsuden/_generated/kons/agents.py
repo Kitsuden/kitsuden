@@ -42,6 +42,10 @@ class SaveQuotasBody(TypedDict, total=False):
     requestsPerMinute: int
     writesPerDay: Optional[int]
     budgetUnitsPerDay: Optional[int]
+    modelTokensPerDay: Optional[int]
+    modelTokensPerMonth: Optional[int]
+    modelSpendUsdPerDay: Optional[float]
+    modelSpendUsdPerMonth: Optional[float]
 
 
 class SaveRunSettingsBody(TypedDict, total=False):
@@ -592,7 +596,7 @@ class AgentsApi(KonApi):
     def read_quotas(self, *, id: Union[str, int], request_options: Optional[RequestOptions] = None) -> Outcome[ReadQuotasResult]:
         """An agent's quotas and today's usage
 
-        Requests per minute, writes and budget units per day (UTC), what was spent today, and formatSavings: bytes and estimated tokens the 'auto' format saved against compact JSON (per day, no personal data).
+        Requests per minute, writes and budget units per day (UTC), what was spent today, the caps on what its runs spend on model calls (modelTokensPerDay/Month, modelSpendUsdPerDay/Month) with modelSpend (tokens, US dollars and calls today and this month), and formatSavings: bytes and estimated tokens the 'auto' format saved against compact JSON (per day, no personal data).
 
         REST: `GET /api/v1/agents/{id}/quotas` · scope `kon:agents:read-quotas`
         idempotent (safe to retry)
@@ -669,7 +673,7 @@ class AgentsApi(KonApi):
     def save_quotas(self, *, id: Union[str, int], body: SaveQuotasBody, request_options: Optional[RequestOptions] = None) -> Outcome[SaveQuotasResult]:
         """Change an agent's quotas
 
-        requestsPerMinute (≥ 1), writesPerDay and budgetUnitsPerDay (null = no daily limit).
+        requestsPerMinute (≥ 1), writesPerDay and budgetUnitsPerDay (null = no daily limit). Caps on the model calls of its runs: modelTokensPerDay, modelTokensPerMonth (tokens in + out) and modelSpendUsdPerDay, modelSpendUsdPerMonth (US dollars, ≥ 0.01); null = no cap. A dollar cap refuses models without a price (KITSUDEN_MODEL_PRICES).
 
         REST: `PUT /api/v1/agents/{id}/quotas` · scope `kon:agents:save-quotas`
         idempotent (safe to retry)
@@ -850,7 +854,7 @@ class AsyncAgentsApi(AsyncKonApi):
     async def read_quotas(self, *, id: Union[str, int], request_options: Optional[RequestOptions] = None) -> Outcome[ReadQuotasResult]:
         """An agent's quotas and today's usage
 
-        Requests per minute, writes and budget units per day (UTC), what was spent today, and formatSavings: bytes and estimated tokens the 'auto' format saved against compact JSON (per day, no personal data).
+        Requests per minute, writes and budget units per day (UTC), what was spent today, the caps on what its runs spend on model calls (modelTokensPerDay/Month, modelSpendUsdPerDay/Month) with modelSpend (tokens, US dollars and calls today and this month), and formatSavings: bytes and estimated tokens the 'auto' format saved against compact JSON (per day, no personal data).
 
         REST: `GET /api/v1/agents/{id}/quotas` · scope `kon:agents:read-quotas`
         idempotent (safe to retry)
@@ -927,7 +931,7 @@ class AsyncAgentsApi(AsyncKonApi):
     async def save_quotas(self, *, id: Union[str, int], body: SaveQuotasBody, request_options: Optional[RequestOptions] = None) -> Outcome[SaveQuotasResult]:
         """Change an agent's quotas
 
-        requestsPerMinute (≥ 1), writesPerDay and budgetUnitsPerDay (null = no daily limit).
+        requestsPerMinute (≥ 1), writesPerDay and budgetUnitsPerDay (null = no daily limit). Caps on the model calls of its runs: modelTokensPerDay, modelTokensPerMonth (tokens in + out) and modelSpendUsdPerDay, modelSpendUsdPerMonth (US dollars, ≥ 0.01); null = no cap. A dollar cap refuses models without a price (KITSUDEN_MODEL_PRICES).
 
         REST: `PUT /api/v1/agents/{id}/quotas` · scope `kon:agents:save-quotas`
         idempotent (safe to retry)
